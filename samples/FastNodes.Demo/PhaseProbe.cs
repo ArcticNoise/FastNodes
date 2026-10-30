@@ -95,6 +95,8 @@ namespace FastNodes.Demo
                 LiveRenders = d.LiveRenders - _d0.LiveRenders,
                 VisibilityChanges = d.VisibilityChanges - _d0.VisibilityChanges,
                 CacheModeChanges = d.CacheModeChanges - _d0.CacheModeChanges,
+                VisibleCacheModeChanges = d.VisibleCacheModeChanges - _d0.VisibleCacheModeChanges,
+                CacheScaleRefreshes = d.CacheScaleRefreshes - _d0.CacheScaleRefreshes,
                 ZIndexChanges = d.ZIndexChanges - _d0.ZIndexChanges,
                 ContainersPrepared = d.ContainersPrepared - _d0.ContainersPrepared,
                 ContainerPrepareMs = d.ContainerPrepareMs - _d0.ContainerPrepareMs,

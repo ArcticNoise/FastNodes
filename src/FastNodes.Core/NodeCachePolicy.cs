@@ -23,5 +23,22 @@ namespace FastNodes.Core
             if (minVisible <= 0) return true;
             return cachedNow ? visible * 4 >= minVisible * 3 : visible >= minVisible;
         }
+
+        /// <summary>Zoom-in past this factor of the cached scale re-renders the node bitmaps: an upscaled bitmap is soft.</summary>
+        public const double RescaleUp = 1.01;
+
+        /// <summary>
+        /// Zoom-out below this factor of the cached scale re-renders them: a bitmap downscaled further starts to alias and
+        /// holds more texture than it shows. Between the two the existing bitmaps are kept, so a zoom-out costs no re-render.
+        /// </summary>
+        public const double RescaleDown = 0.6;
+
+        /// <summary>
+        /// Whether a settled zoom at <paramref name="target"/> device scale needs the node bitmaps rendered again. Each re-render
+        /// re-rasterizes every visible node on the render thread (run 5: frames of about 250 ms at 500 nodes), so a zoom-out
+        /// within <see cref="RescaleDown"/> keeps the sharper, larger bitmaps instead.
+        /// </summary>
+        public static bool NeedsRescale(double cached, double target)
+            => target > cached * RescaleUp || target < cached * RescaleDown;
     }
 }

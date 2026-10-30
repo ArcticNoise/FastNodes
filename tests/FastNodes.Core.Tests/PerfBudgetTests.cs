@@ -104,4 +104,28 @@ public class PerfBudgetTests
         Assert.False(PerfBudget.ForInstrumentation("100/1000", true, 33.9, 16.9).Ok);
         Assert.True(PerfBudget.ForInstrumentation("100/1000", true, 17.2, 16.9).Ok);
     }
+
+    [Fact]
+    public void Run_5_zoom_at_500_fails_on_p99_and_mid_gesture_rescales()
+    {
+        // Windows run 5, 500/5000 overview_zoom: 72 frames, 40 of about 250 ms after a mid-gesture settle, 11 rescales.
+        var frames = Frames(16.7, 72, 250, 40);
+        var c = new PhaseCounters { CacheScaleRefreshes = 11, VisibleCacheModeChanges = 3000 };
+        var failed = PerfBudget.ForPhase("500/5000", true, "overview_zoom", frames, c).Where(r => !r.Ok).Select(r => r.Name).ToList();
+        Assert.Contains(failed, n => n.Contains("p99", StringComparison.Ordinal));
+        Assert.Contains(failed, n => n.Contains("rescales", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_short_settle_burst_passes_p95_but_not_p99()
+    {
+        // 100 frames, 3 of 120 ms: invisible to p95, caught by p99.
+        var results = PerfBudget.ForPhase("100/1000", true, "overview_zoom_pause", Frames(16.7, 100, 120, 3), new PhaseCounters()).ToList();
+        Assert.True(results.Single(r => r.Name.Contains("p95", StringComparison.Ordinal)).Ok);
+        Assert.False(results.Single(r => r.Name.Contains("p99", StringComparison.Ordinal)).Ok);
+    }
+
+    [Fact]
+    public void A_zoom_with_one_final_rescale_and_smooth_frames_passes()
+        => Assert.All(PerfBudget.ForPhase("500/5000", true, "overview_zoom", Frames(16.7, 72), new PhaseCounters { CacheScaleRefreshes = 1 }), r => Assert.True(r.Ok, r.ToString()));
 }

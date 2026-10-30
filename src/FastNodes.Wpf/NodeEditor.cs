@@ -375,9 +375,10 @@ namespace FastNodes
 
         /// <summary>
         /// Most on-screen nodes that get a new bitmap cache in one frame. Each one is re-rasterized by the render thread, so
-        /// a settle with hundreds of nodes spreads over a few frames instead of one long one. Default 64.
+        /// a settle with hundreds of nodes spreads over many frames instead of a few long ones. Default 4: run 5 at 500 nodes
+        /// had frames of about 250 ms while 64 a frame rolled out, roughly 4 ms of render thread per node.
         /// </summary>
-        public static int NodeCacheChangesPerFrame { get; set; } = 64;
+        public static int NodeCacheChangesPerFrame { get; set; } = 4;
 
         public static readonly DependencyProperty ConnectionRenderingProperty = DependencyProperty.Register(
             nameof(ConnectionRendering), typeof(ConnectionRenderFeatures), typeof(NodeEditor),
@@ -519,12 +520,12 @@ namespace FastNodes
 
         private void OnZoomSettled()
         {
-            if (_nodeCache != null && Math.Abs(_nodeCache.RenderAtScale - TargetNodeCacheScale()) > 0.005)
+            if (_nodeCache != null && NodeCachePolicy.NeedsRescale(_nodeCache.RenderAtScale, TargetNodeCacheScale()))
             {
                 _nodeCache = null;
                 Diagnostics.CacheScaleRefreshes++;
-                _cullDirty = true;
             }
+            _cullDirty = true; // resumes a cache rollout the gesture paused
             MarkStaticIfViewEscapes();
             Schedule();
         }
@@ -1253,6 +1254,9 @@ namespace FastNodes
                 if (c.CacheMode != null && !ReferenceEquals(c.CacheMode, c.EditorCache)) continue; // the app's own cache
                 if (cache != null && c.Visibility == Visibility.Visible)
                 {
+                    // Mid-zoom a new cache would be stale by the next step and its re-rasterization would land in the
+                    // gesture. Paused, not dirty: the settle marks the cull dirty again.
+                    if (ZoomSettling) continue;
                     // A node's first frame draws it live. Caching it in that frame would rasterize it twice on the render
                     // thread (live content plus bitmap) when a load already makes that frame the longest. A node with no
                     // size yet is skipped; getting a size marks the cull dirty again.

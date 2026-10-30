@@ -72,4 +72,14 @@ public class NodeCachePolicyTests
         Assert.False(NodeCachePolicy.WantCache(true, true, 5000, 2.01, 2, 150));
         Assert.True(NodeCachePolicy.WantCache(true, false, 1, 1, 2, 0));
     }
+
+    [Theory]
+    [InlineData(1.0, 1.0, false)]
+    [InlineData(1.0, 1.005, false)]
+    [InlineData(1.0, 1.02, true)]   // any real zoom-in: an upscaled bitmap is soft
+    [InlineData(1.0, 0.8, false)]   // zoom-out keeps the larger bitmaps
+    [InlineData(1.0, 0.61, false)]
+    [InlineData(1.0, 0.59, true)]   // far enough out to alias and waste texture
+    public void Node_bitmaps_rescale_on_zoom_in_and_only_far_zoom_out(double cached, double target, bool expected)
+        => Assert.Equal(expected, NodeCachePolicy.NeedsRescale(cached, target));
 }

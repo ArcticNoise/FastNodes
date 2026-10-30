@@ -96,6 +96,9 @@ namespace FastNodes.Demo
         public long Gc0, Gc1, Gc2, RenderOps, LayoutPasses, CanvasMeasures, CanvasArranges, DirectArranges, ContainerArranges, SocketAnchorUpdates;
         public long StaticRenders, LiveRenders, VisibilityChanges, CacheModeChanges, ZIndexChanges;
 
+        /// <summary>Cache changes on visible nodes, and node bitmap rescales after a zoom settled. Not CSV columns.</summary>
+        public long VisibleCacheModeChanges, CacheScaleRefreshes;
+
         /// <summary>UI-thread milliseconds building connection geometry per layer. Rasterizing it happens on the render thread, in other CPU.</summary>
         public double StaticRenderMs, LiveRenderMs, RigidRenderMs;
         public long RigidRenders, RigidMoves;
@@ -236,7 +239,27 @@ namespace FastNodes.Demo
     /// </summary>
     public static class PerfBudget
     {
-        public static readonly string[] FramePhases = { "overview_pan", "overview_zoom", "closeup_pan", "closeup_drag_one_node", "closeup_drag_all_nodes" };
+        public static readonly string[] FramePhases = { "overview_pan", "overview_zoom", "overview_zoom_pause", "closeup_pan", "closeup_drag_one_node", "closeup_drag_all_nodes", "closeup_after_drag_idle" };
+
+        /// <summary>Zoom phases also get a p99 limit: a settle burst is a handful of frames, under p95's radar.</summary>
+        public static readonly string[] ZoomPhases = { "overview_zoom", "overview_zoom_pause" };
+
+        /// <summary>
+        /// p99 frame limit for zoom phases: three 60 Hz frames at 100/1000, four at 500/5000. Run 5's 500/5000 overview_zoom had
+        /// p99 about 250 ms (one node bitmap rollout frame after another) and would fail.
+        /// </summary>
+        public static double? ZoomP99Limit(string preset) => preset switch
+        {
+            "100/1000" => 50,
+            "500/5000" => 67,
+            _ => null,
+        };
+
+        /// <summary>
+        /// Node bitmap rescales allowed in overview_zoom, which zooms without pausing: the one at the end. More means a settle
+        /// fired mid-gesture, which is what fed run 5's regression.
+        /// </summary>
+        public const int ZoomRescalesAllowed = 1;
 
         public static (double P50, double P95)? FrameLimits(string preset) => preset switch
         {
@@ -262,7 +285,15 @@ namespace FastNodes.Demo
                 yield return new BudgetResult(ScenarioReport.Line($"{preset} {phase} frame p50<={lim.Value.P50:F1}ms"), p50 <= lim.Value.P50, ScenarioReport.Line($"p50={p50:F1}ms"));
                 yield return new BudgetResult(ScenarioReport.Line($"{preset} {phase} frame p95<={lim.Value.P95:F1}ms"), p95 <= lim.Value.P95, ScenarioReport.Line($"p95={p95:F1}ms"));
             }
+            if (Array.IndexOf(ZoomPhases, phase) >= 0 && ZoomP99Limit(preset) is double p99Limit)
+            {
+                double p99 = frames.Percentile(99);
+                yield return new BudgetResult(ScenarioReport.Line($"{preset} {phase} frame p99<={p99Limit:F0}ms"), p99 <= p99Limit, ScenarioReport.Line($"p99={p99:F1}ms max={frames.Max:F1}ms"));
+            }
             if (c == null) yield break;
+            if (phase == "overview_zoom")
+                yield return new BudgetResult(ScenarioReport.Line($"{preset} {phase} node bitmap rescales<={ZoomRescalesAllowed}"), c.CacheScaleRefreshes <= ZoomRescalesAllowed,
+                    ScenarioReport.Line($"rescales={c.CacheScaleRefreshes} visible cache changes={c.VisibleCacheModeChanges}"));
             bool drag = phase.StartsWith("closeup_drag", StringComparison.Ordinal);
             long canvas = c.CanvasMeasures + c.CanvasArranges;
             if (drag)

@@ -211,6 +211,9 @@ namespace FastNodes.Demo
             await MeasureInstrumentation(preset, cull);
             await Measure(preset, cull, "overview_pan", PanCircle(90, 120));
             await Measure(preset, cull, "overview_zoom", ZoomInOut(EditorCenterDevice(), 6));
+            await SettleZoom();
+            await Measure(preset, cull, "overview_zoom_pause", ZoomWithPauses(EditorCenterDevice()));
+            await SettleZoom();
             // Not measured: the same zoom-in, with a dump and a screen grab mid-gesture and after the settle.
             if (Diagnose(cull)) await DiagnoseZoom(preset, 6, grab: nodes == 100);
 
@@ -451,6 +454,30 @@ namespace FastNodes.Demo
             for (int i = 0; i < notches; i++) { Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero); await Frames(4); }
             for (int i = 0; i < notches; i++) { Native.mouse_event(Native.Wheel, 0, 0, -120, UIntPtr.Zero); await Frames(4); }
         };
+
+        /// <summary>
+        /// Zoom in 3 notches, pause past the settle delay, 3 more, pause, then 6 out. Each pause settles mid-gesture, the case
+        /// that turned run 5's 500/5000 overview_zoom into a run of 250 ms frames. Pauses count frames, so the window keeps rendering.
+        /// </summary>
+        private Func<Task> ZoomWithPauses(Point at) => async () =>
+        {
+            Native.SetCursorPos((int)at.X, (int)at.Y);
+            await Frames(2);
+            int pause = (int)Math.Ceiling((NodeEditor.ZoomSettleDelay.TotalMilliseconds + 150) / 16.7);
+            for (int i = 0; i < 3; i++) { Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero); await Frames(4); }
+            await Frames(pause);
+            for (int i = 0; i < 3; i++) { Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero); await Frames(4); }
+            await Frames(pause);
+            for (int i = 0; i < 6; i++) { Native.mouse_event(Native.Wheel, 0, 0, -120, UIntPtr.Zero); await Frames(4); }
+            await Frames(pause);
+        };
+
+        /// <summary>Waits past the zoom settle and the node bitmap rollout, so the next phase starts quiet.</summary>
+        private async Task SettleZoom()
+        {
+            await Task.Delay(NodeEditor.ZoomSettleDelay + TimeSpan.FromMilliseconds(100));
+            await Frames(10 + _ed.NodeCount / Math.Max(1, NodeEditor.NodeCacheChangesPerFrame));
+        }
 
         private Func<Task> DragCircle(Point start, double radius, int steps, Func<Task>? mid = null) => async () =>
         {
