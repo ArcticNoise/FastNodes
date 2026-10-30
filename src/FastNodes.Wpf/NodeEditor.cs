@@ -28,9 +28,6 @@ namespace FastNodes
         public const string PartConnections = "PART_Connections";
         public const string PartOverlay = "PART_Overlay";
 
-        /// <summary>Connections are drawn for this much extra world space around the view, as a fraction of its size per side.</summary>
-        private const double Overscan = 0.5;
-
         static NodeEditor()
         {
             DefaultStyleKeyProperty.OverrideMetadata(typeof(NodeEditor), new FrameworkPropertyMetadata(typeof(NodeEditor)));
@@ -59,14 +56,19 @@ namespace FastNodes
         private DrawingLayer? _connLayer;
         private DrawingLayer? _overlay;
 
-        private bool _hooked, _staticDirty, _liveDirty, _overlayDirty, _cullDirty;
-        private bool _liveActive;
-        private readonly HashSet<ConnectionId> _live = new HashSet<ConnectionId>();
+        private bool _hooked, _staticDirty, _liveDirty, _rigidDirty, _overlayDirty, _cullDirty;
+        private readonly DragSplit _drag = new DragSplit();
         private readonly List<ConnectionId> _query = new List<ConnectionId>();
         private readonly List<NodeId> _scratchNodes = new List<NodeId>();
-        private readonly List<PenBatch> _batches = new List<PenBatch>();
-        private Box _drawnRegion;
-        private bool _hasDrawnRegion;
+        private readonly StrokeGroups<Pen> _groups = new StrokeGroups<Pen>();
+        private readonly List<GeometryBatch> _batches = new List<GeometryBatch>();
+        private readonly TranslateTransform _rigidShift = new TranslateTransform();
+        private LayerCachePlan _staticPlan, _rigidPlan;
+        private bool _hasStaticPlan;
+        private int _lastGeometries;
+        private DrawingBrush? _gridTile;
+        private double _gridTileSpacing, _gridTileDot;
+        private Brush? _gridTileBrush;
         private int _drawnConnVersion = -1;
         private PendingConnection? _pending;
         private Socket? _dropTarget;
@@ -353,28 +355,63 @@ namespace FastNodes
             set => SetValue(NodeCacheMaxScaleProperty, value);
         }
 
-        public static readonly DependencyProperty CacheConnectionsWhileZoomingProperty = DependencyProperty.Register(
-            nameof(CacheConnectionsWhileZooming), typeof(bool), typeof(NodeEditor),
-            new PropertyMetadata(true, OnCacheSettingChanged));
+        public static readonly DependencyProperty ConnectionRenderingProperty = DependencyProperty.Register(
+            nameof(ConnectionRendering), typeof(ConnectionRenderFeatures), typeof(NodeEditor),
+            new PropertyMetadata(ConnectionRenderFeatures.All, OnLookChanged));
 
         /// <summary>
-        /// While a zoom gesture runs, composite the connection layer from one bitmap instead of re-tessellating every curve at
-        /// each zoom step. The live vector layer comes back when zooming stops. Default true.
+        /// Which connection rendering mechanisms are on: bitmap cache, stroke batching, live drag layer, rigid drag translation.
+        /// Default <see cref="ConnectionRenderFeatures.All"/>. Turn one off to measure what it saves.
         /// </summary>
-        public bool CacheConnectionsWhileZooming
+        public ConnectionRenderFeatures ConnectionRendering
         {
-            get => (bool)GetValue(CacheConnectionsWhileZoomingProperty);
-            set => SetValue(CacheConnectionsWhileZoomingProperty, value);
+            get => (ConnectionRenderFeatures)GetValue(ConnectionRenderingProperty);
+            set => SetValue(ConnectionRenderingProperty, value);
         }
 
-        /// <summary>How long after the last zoom step caches are re-rendered at the new scale.</summary>
-        public static TimeSpan ZoomSettleDelay { get; set; } = TimeSpan.FromMilliseconds(180);
+        private bool Has(ConnectionRenderFeatures f) => (ConnectionRendering & f) == f;
+
+        /// <summary>Largest connection-cache bitmap edge in device pixels. Default 4096, which every tier-2 GPU supports.</summary>
+        public static int MaxCachePixels { get; set; } = LayerCache.DefaultMaxPixels;
+
+        public static readonly DependencyProperty GridSpacingProperty = DependencyProperty.Register(
+            nameof(GridSpacing), typeof(double), typeof(NodeEditor),
+            new PropertyMetadata(0.0, OnLookChanged), v => v is double d && d >= 0 && !double.IsInfinity(d));
+
+        /// <summary>
+        /// World distance between grid dots at zoom 1; 0 draws no grid. The editor doubles or halves it to keep dots 16 to 64
+        /// screen pixels apart. The grid is drawn under the connections into the same cached bitmap, so it costs nothing to pan.
+        /// </summary>
+        public double GridSpacing
+        {
+            get => (double)GetValue(GridSpacingProperty);
+            set => SetValue(GridSpacingProperty, value);
+        }
+
+        public static readonly DependencyProperty GridBrushProperty = DependencyProperty.Register(
+            nameof(GridBrush), typeof(Brush), typeof(NodeEditor),
+            new PropertyMetadata(Frozen(Color.FromRgb(0x30, 0x34, 0x3C)), OnLookChanged));
+
+        /// <summary>Fill of the grid dots. The editor's <see cref="Control.Background"/> shows between them.</summary>
+        public Brush? GridBrush
+        {
+            get => (Brush?)GetValue(GridBrushProperty);
+            set => SetValue(GridBrushProperty, value);
+        }
+
+        /// <summary>Grid dot edge in screen pixels.</summary>
+        private const double GridDotPixels = 1.5;
+
+        /// <summary>
+        /// How long after the last zoom step caches are re-rendered at the new scale. Default 250 ms: longer than the gap
+        /// between wheel notches on a slow frame, so a wheel spin re-renders once at the end instead of after every notch.
+        /// </summary>
+        public static TimeSpan ZoomSettleDelay { get; set; } = TimeSpan.FromMilliseconds(250);
 
         private static void OnCacheSettingChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
             var ed = (NodeEditor)d;
             ed._nodeCache = null;
-            ed.EndConnectionCache();
             ed._cullDirty = true;
             ed.Schedule();
         }
@@ -386,7 +423,6 @@ namespace FastNodes
         private BitmapCache? _nodeCache, _appliedNodeCache;
         private DispatcherTimer? _settleTimer;
         private double _lastZoom = double.NaN;
-        private bool _connCached;
 
         private double DeviceScale
         {
@@ -412,22 +448,11 @@ namespace FastNodes
             return _nodeCache;
         }
 
+        /// <summary>A zoom gesture is running: the cached connection bitmap stretches until it settles.</summary>
+        private bool ZoomSettling => _settleTimer != null && _settleTimer.IsEnabled;
+
         private void OnZoomStep()
         {
-            if (CacheConnectionsWhileZooming && !_connCached && _connLayer != null && _hasDrawnRegion)
-            {
-                Rect bounds = VisualTreeHelper.GetDescendantBounds(_connLayer);
-                double maxDim = bounds.IsEmpty ? 0 : Math.Max(bounds.Width, bounds.Height);
-                if (maxDim > 0)
-                {
-                    // Texture edge of at most 4096 device pixels, which every tier-2 GPU supports.
-                    double scale = Math.Min(_ctl.Viewport.Zoom * DeviceScale, 4096 / maxDim);
-                    var cache = new BitmapCache(scale) { EnableClearType = false, SnapsToDevicePixels = false };
-                    cache.Freeze();
-                    _connLayer.CacheMode = cache;
-                    _connCached = true;
-                }
-            }
             if (_settleTimer == null)
             {
                 _settleTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = ZoomSettleDelay };
@@ -447,16 +472,8 @@ namespace FastNodes
                 Diagnostics.CacheScaleRefreshes++;
                 _cullDirty = true;
             }
-            if (EndConnectionCache()) _staticDirty = true;
+            MarkStaticIfViewEscapes();
             Schedule();
-        }
-
-        private bool EndConnectionCache()
-        {
-            if (!_connCached || _connLayer == null) return false;
-            _connLayer.CacheMode = null;
-            _connCached = false;
-            return true;
         }
 
         #endregion
@@ -470,7 +487,7 @@ namespace FastNodes
         public int DrawnConnectionCount { get; private set; }
 
         /// <summary>Connections redrawn per frame while nodes are dragged.</summary>
-        public int LiveConnectionCount => _live.Count;
+        public int LiveConnectionCount => _drag.All.Count;
 
         /// <summary>UI-thread milliseconds spent building connection geometry in the last frame that drew any.</summary>
         public double LastConnectionRenderMilliseconds { get; private set; }
@@ -562,8 +579,7 @@ namespace FastNodes
                 _ctl.Forget(id);
                 _graph.RemoveNode(id);
                 _nodes[id.Value] = null;
-                _live.Clear();
-                _liveActive = false;
+                if (_drag.Active) { _drag.Clear(); _rigidDirty = _liveDirty = true; }
             }
             c.Id = null;
             c.Editor = null;
@@ -788,7 +804,7 @@ namespace FastNodes
         private void DropConnection(ConnectionId cid, object item)
         {
             _ctl.Forget(cid);
-            _live.Remove(cid);
+            _drag.Remove(cid);
             _graph.Disconnect(cid);
             _connItems[cid.Value] = null;
             _connByItem.Remove(item);
@@ -834,19 +850,25 @@ namespace FastNodes
             }
             finally { _syncLocation = false; }
 
-            if (_ctl.Mode == InteractionMode.DraggingNodes)
+            if (_ctl.Mode == InteractionMode.DraggingNodes && Has(ConnectionRenderFeatures.LiveDragLayer))
             {
-                if (!_liveActive)
+                if (!_drag.Active)
                 {
-                    _liveActive = true;
-                    _live.Clear();
-                    _graph.ConnectionsOfNodes(nodes, _live);
+                    // Split once per drag: the static layer drops every attached connection, the rigid layer takes the ones
+                    // with both ends moving, and the live layer redraws the rest each step.
+                    _drag.Begin(_graph, nodes, Has(ConnectionRenderFeatures.RigidDrag));
                     for (int i = 0; i < nodes.Count; i++) { var c = _nodes[nodes[i].Value]; if (c != null) c.IsDragging = true; }
                     _staticDirty = true;
+                    _rigidDirty = true;
                 }
                 _liveDirty = true;
             }
-            else _staticDirty = true;
+            else
+            {
+                if (_ctl.Mode == InteractionMode.DraggingNodes)
+                    for (int i = 0; i < nodes.Count; i++) { var c = _nodes[nodes[i].Value]; if (c != null && !c.IsDragging) c.IsDragging = true; }
+                _staticDirty = true;
+            }
             _cullDirty = true;
             Schedule();
         }
@@ -865,7 +887,7 @@ namespace FastNodes
             }
             finally { _syncSelection = false; }
             int selConns = _ctl.SelectedConnections.Count;
-            if (selConns > 0 || _lastSelectedConnectionCount > 0) { _staticDirty = true; _liveDirty = _liveActive; Schedule(); }
+            if (selConns > 0 || _lastSelectedConnectionCount > 0) { _staticDirty = true; _liveDirty = _rigidDirty = _drag.Active; Schedule(); }
             _lastSelectedConnectionCount = selConns;
         }
 
@@ -1018,12 +1040,17 @@ namespace FastNodes
 
         private void AfterGesture()
         {
-            if (_liveActive && _ctl.Mode != InteractionMode.DraggingNodes)
+            if (_ctl.Mode == InteractionMode.DraggingNodes) return;
+            bool wasDragging = false;
+            foreach (var c in _nodes) if (c != null && c.IsDragging) { c.IsDragging = false; wasDragging = true; }
+            if (_drag.Active)
             {
-                _liveActive = false;
-                foreach (var c in _nodes) if (c != null && c.IsDragging) c.IsDragging = false;
-                _live.Clear();
-                _liveDirty = true;
+                _drag.Clear();
+                _liveDirty = _rigidDirty = true;
+                wasDragging = true;
+            }
+            if (wasDragging)
+            {
                 _staticDirty = true;
                 Schedule();
             }
@@ -1043,24 +1070,22 @@ namespace FastNodes
         {
             var ed = (NodeEditor)d;
             ed._pens.Clear();
-            ed._staticDirty = ed._liveDirty = ed._overlayDirty = true;
+            ed._staticDirty = ed._liveDirty = ed._rigidDirty = ed._overlayDirty = true;
             ed.Schedule();
         }
 
         private void MarkAllConnectionsDirty()
         {
-            if (_liveActive) _liveDirty = true;
+            if (_drag.Active) _liveDirty = _rigidDirty = true;
             else _staticDirty = true;
             Schedule();
         }
 
         private void MarkStaticIfViewEscapes()
         {
-            if (!_hasDrawnRegion) { _staticDirty = true; return; }
-            Box view = _ctl.Viewport.VisibleWorld(ActualWidth, ActualHeight);
-            double viewArea = view.Width * view.Height, drawnArea = _drawnRegion.Width * _drawnRegion.Height;
-            // Redraw when the view leaves the drawn region, or when zooming in left far more geometry than needed.
-            if (!_drawnRegion.ContainsBox(view) || drawnArea > viewArea * 9) _staticDirty = true;
+            if (!_hasStaticPlan) { _staticDirty = true; return; }
+            // Mid-zoom the bitmap stretches; it is redrawn only if the view leaves it. Once settled, a new scale redraws it sharp.
+            if (LayerCache.NeedsRedraw(_staticPlan, ViewWorld(), DeviceScalePerWorld, !ZoomSettling)) _staticDirty = true;
         }
 
         private void Schedule()
@@ -1083,7 +1108,8 @@ namespace FastNodes
             if (!IsLoaded) return;
             long t0 = EditorDiagnostics.Now();
             var d = Diagnostics;
-            if (_graph.ConnectionVersion != _drawnConnVersion && !_liveActive) _staticDirty = true;
+            if (_graph.ConnectionVersion != _drawnConnVersion && !_drag.Active) _staticDirty = true;
+            if (_drag.Active && !_rigidDirty) TrackRigid();
             if (_cullDirty)
             {
                 _cullDirty = false;
@@ -1091,7 +1117,7 @@ namespace FastNodes
                 CullContainers();
                 d.CullMs += EditorDiagnostics.Since(tc);
             }
-            if (_staticDirty || _liveDirty)
+            if (_staticDirty || _liveDirty || _rigidDirty)
             {
                 _renderWatch.Restart();
                 if (_staticDirty)
@@ -1102,6 +1128,17 @@ namespace FastNodes
                     d.StaticRenders++;
                     d.StaticRenderMs += EditorDiagnostics.Since(ts);
                     d.LastStaticDrawn = DrawnConnectionCount;
+                    d.LastStaticGeometries = _lastGeometries;
+                    d.LastStaticCacheWidth = _staticPlan.Cached ? (int)Math.Ceiling(_staticPlan.PixelWidth) : 0;
+                    d.LastStaticCacheHeight = _staticPlan.Cached ? (int)Math.Ceiling(_staticPlan.PixelHeight) : 0;
+                }
+                if (_rigidDirty)
+                {
+                    _rigidDirty = false;
+                    long tr = EditorDiagnostics.Now();
+                    RenderRigid();
+                    d.RigidRenders++;
+                    d.RigidRenderMs += EditorDiagnostics.Since(tr);
                 }
                 if (_liveDirty)
                 {
@@ -1145,35 +1182,158 @@ namespace FastNodes
             _appliedNodeCache = cache;
         }
 
+        protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+        {
+            base.OnDpiChanged(oldDpi, newDpi);
+            _nodeCache = null;
+            _staticDirty = _rigidDirty = _liveDirty = _cullDirty = true;
+            Schedule();
+        }
+
+        private Box ViewWorld() => _ctl.Viewport.VisibleWorld(ActualWidth, ActualHeight);
+
+        /// <summary>Device pixels per world unit: zoom times the monitor DPI scale.</summary>
+        private double DeviceScalePerWorld => _ctl.Viewport.Zoom * DeviceScale;
+
+        private LayerCachePlan PlanLayer(Box view)
+            => LayerCache.Plan(view, DeviceScalePerWorld, Has(ConnectionRenderFeatures.Cache), MaxCachePixels);
+
         private void RenderStatic()
         {
             if (_connLayer == null) return;
-            Box view = _ctl.Viewport.VisibleWorld(ActualWidth, ActualHeight);
-            _drawnRegion = view.Inflate(Math.Max(view.Width, view.Height) * Overscan);
-            _hasDrawnRegion = true;
+            _staticPlan = PlanLayer(ViewWorld());
+            _hasStaticPlan = true;
             _drawnConnVersion = _graph.ConnectionVersion;
             _query.Clear();
-            _graph.QueryConnections(_drawnRegion, _query);
+            _graph.QueryConnections(_staticPlan.Region, _query);
             BeginBatches();
             int drawn = 0;
             for (int i = 0; i < _query.Count; i++)
             {
                 var id = _query[i];
-                if (_liveActive && _live.Contains(id)) continue;
+                if (_drag.Active && _drag.All.Contains(id)) continue;
                 AddCurve(id);
                 drawn++;
             }
             DrawnConnectionCount = drawn;
-            using (var dc = _connLayer[0].RenderOpen()) FlushBatches(dc);
+            Present(_connLayer[0], _staticPlan, grid: true);
+        }
+
+        /// <summary>Connections with both ends on the dragged nodes: drawn once at the current positions, then moved by a transform.</summary>
+        private void RenderRigid()
+        {
+            if (_connLayer == null) return;
+            var visual = _connLayer[1];
+            _rigidShift.X = _rigidShift.Y = 0;
+            if (!ReferenceEquals(visual.Transform, _rigidShift)) visual.Transform = _rigidShift;
+            BeginBatches();
+            if (_drag.Active && _drag.Rigid.Count > 0)
+            {
+                _rigidPlan = PlanLayer(ViewWorld());
+                for (int i = 0; i < _drag.Rigid.Count; i++)
+                    if (_rigidPlan.Region.Intersects(_graph.GetCurve(_drag.Rigid[i]).Bounds)) AddCurve(_drag.Rigid[i]);
+                _drag.Rebase(_graph);
+                Present(visual, _rigidPlan, grid: false);
+            }
+            else Present(visual, null, grid: false);
+        }
+
+        /// <summary>
+        /// Each frame of a drag: move the rigid layer by the common node offset. If the nodes stopped moving together, or the
+        /// shifted view left the drawn region, redraw instead.
+        /// </summary>
+        private void TrackRigid()
+        {
+            if (_drag.Rigid.Count == 0) return;
+            if (!_drag.TryCommonOffset(_graph, out var offset))
+            {
+                _drag.Demote();
+                _rigidDirty = _liveDirty = true;
+                return;
+            }
+            Box view = ViewWorld();
+            var local = new Box(view.X - offset.X, view.Y - offset.Y, view.Width, view.Height);
+            if (LayerCache.NeedsRedraw(_rigidPlan, local, DeviceScalePerWorld, !ZoomSettling)) { _rigidDirty = true; return; }
+            if (_rigidShift.X != offset.X || _rigidShift.Y != offset.Y)
+            {
+                _rigidShift.X = offset.X;
+                _rigidShift.Y = offset.Y;
+                Diagnostics.RigidMoves++;
+            }
         }
 
         private void RenderLive()
         {
             if (_connLayer == null) return;
             BeginBatches();
-            if (_liveActive)
-                foreach (var id in _live) AddCurve(id);
-            using (var dc = _connLayer[1].RenderOpen()) FlushBatches(dc);
+            if (_drag.Active)
+                for (int i = 0; i < _drag.Boundary.Count; i++) AddCurve(_drag.Boundary[i]);
+            Present(_connLayer[2], null, grid: false);
+        }
+
+        /// <summary>
+        /// Writes the pending geometry groups into <paramref name="visual"/>. A cached plan clips the content to its region, so
+        /// the bitmap has a known size, and puts a bitmap cache at the plan's scale on the visual.
+        /// </summary>
+        private void Present(DrawingVisual visual, LayerCachePlan? plan, bool grid)
+        {
+            bool cached = plan.HasValue && plan.Value.Cached;
+            using (var dc = visual.RenderOpen())
+            {
+                if (cached)
+                {
+                    var clip = new RectangleGeometry(plan!.Value.Region.ToRect());
+                    clip.Freeze();
+                    dc.PushClip(clip);
+                }
+                if (grid && plan.HasValue) DrawGrid(dc, plan.Value.Region);
+                _lastGeometries = _groups.Count;
+                FlushBatches(dc);
+                if (cached) dc.Pop();
+            }
+            if (cached)
+            {
+                double scale = plan!.Value.Scale;
+                if (!(visual.CacheMode is BitmapCache bc && bc.RenderAtScale == scale))
+                {
+                    var cache = new BitmapCache(scale) { EnableClearType = false, SnapsToDevicePixels = false };
+                    cache.Freeze();
+                    visual.CacheMode = cache;
+                }
+            }
+            else if (visual.CacheMode != null) visual.CacheMode = null;
+        }
+
+        private void DrawGrid(DrawingContext dc, Box region)
+        {
+            var brush = GridBrush;
+            double zoom = _ctl.Viewport.Zoom;
+            double spacing = LayerCache.GridSpacing(GridSpacing, zoom);
+            if (brush == null || spacing <= 0) return;
+            double dot = GridDotPixels / zoom;
+            if (_gridTile == null || _gridTileSpacing != spacing || _gridTileDot != dot || !ReferenceEquals(_gridTileBrush, brush))
+            {
+                // One tile in world units, anchored at the world origin, so dots stay put as the view moves.
+                var group = new DrawingGroup();
+                group.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, spacing, spacing))));
+                group.Children.Add(new GeometryDrawing(brush, null, new RectangleGeometry(new Rect(0, 0, dot, dot))));
+                var tile = new DrawingBrush(group)
+                {
+                    TileMode = TileMode.Tile,
+                    Viewport = new Rect(0, 0, spacing, spacing),
+                    ViewportUnits = BrushMappingMode.Absolute,
+                    Viewbox = new Rect(0, 0, spacing, spacing),
+                    ViewboxUnits = BrushMappingMode.Absolute,
+                    Stretch = Stretch.Fill,
+                };
+                RenderOptions.SetCachingHint(tile, CachingHint.Cache);
+                tile.Freeze();
+                _gridTile = tile;
+                _gridTileSpacing = spacing;
+                _gridTileDot = dot;
+                _gridTileBrush = brush;
+            }
+            dc.DrawRectangle(_gridTile, null, region.ToRect());
         }
 
         private void RenderOverlay()
@@ -1208,19 +1368,17 @@ namespace FastNodes
             }
         }
 
-        private sealed class PenBatch
+        private sealed class GeometryBatch
         {
-            public Pen Pen = null!;
             public StreamGeometry Geometry = null!;
             public StreamGeometryContext Context = null!;
         }
 
-        private int _batchCount;
-
         private void BeginBatches()
         {
             _pens.Thickness = ConnectionThickness;
-            _batchCount = 0;
+            _groups.Batch = Has(ConnectionRenderFeatures.Batch);
+            _groups.Clear();
         }
 
         private void AddCurve(ConnectionId id)
@@ -1232,14 +1390,11 @@ namespace FastNodes
             var pen = _pens.Get(brush);
             if (pen == null) return;
 
-            PenBatch? batch = null;
-            for (int i = 0; i < _batchCount; i++)
-                if (ReferenceEquals(_batches[i].Pen, pen)) { batch = _batches[i]; break; }
-            if (batch == null)
+            int g = _groups.Add(pen, out bool created);
+            if (g == _batches.Count) _batches.Add(new GeometryBatch());
+            var batch = _batches[g];
+            if (created)
             {
-                if (_batchCount == _batches.Count) _batches.Add(new PenBatch());
-                batch = _batches[_batchCount++];
-                batch.Pen = pen;
                 batch.Geometry = new StreamGeometry();
                 batch.Context = batch.Geometry.Open();
             }
@@ -1250,17 +1405,18 @@ namespace FastNodes
 
         private void FlushBatches(DrawingContext dc)
         {
-            for (int i = 0; i < _batchCount; i++)
+            for (int i = 0; i < _groups.Count; i++)
             {
                 var b = _batches[i];
                 b.Context.Close();
                 b.Geometry.Freeze();
-                dc.DrawGeometry(null, b.Pen, b.Geometry);
+                dc.DrawGeometry(null, _groups.KeyAt(i), b.Geometry);
                 b.Geometry = null!;
                 b.Context = null!;
-                b.Pen = null!;
             }
-            _batchCount = 0;
+            _groups.Clear();
+            // Without batching there is one entry per connection; do not keep thousands of empty holders around.
+            if (_batches.Count > 64) _batches.RemoveRange(64, _batches.Count - 64);
         }
 
         #endregion

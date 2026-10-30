@@ -52,8 +52,22 @@ namespace FastNodes
         public long LiveRenders { get; internal set; }
         public double LiveRenderMs { get; internal set; }
 
+        /// <summary>Draws of the rigid drag layer: connections with both ends on moving nodes, drawn once and then translated.</summary>
+        public long RigidRenders { get; internal set; }
+        public double RigidRenderMs { get; internal set; }
+
+        /// <summary>Drag steps that moved the rigid layer by a transform instead of redrawing it.</summary>
+        public long RigidMoves { get; internal set; }
+
         /// <summary>Connections drawn by the last static render.</summary>
         public int LastStaticDrawn { get; internal set; }
+
+        /// <summary>Bitmap size of the last static render in device pixels; 0 when it rendered as vectors.</summary>
+        public int LastStaticCacheWidth { get; internal set; }
+        public int LastStaticCacheHeight { get; internal set; }
+
+        /// <summary>Geometries the last static render submitted: one per stroke when batching, one per connection otherwise.</summary>
+        public int LastStaticGeometries { get; internal set; }
 
         public EditorDiagnostics Snapshot() => (EditorDiagnostics)MemberwiseClone();
 
@@ -61,10 +75,10 @@ namespace FastNodes
         {
             CanvasMeasures = CanvasArranges = DirectArranges = ContainerArranges = SocketAnchorUpdates = 0;
             SocketRegistrations = ContainersPrepared = EditorFrames = VisibilityChanges = CacheModeChanges = 0;
-            CacheScaleRefreshes = ZIndexChanges = StaticRenders = LiveRenders = 0;
+            CacheScaleRefreshes = ZIndexChanges = StaticRenders = LiveRenders = RigidRenders = RigidMoves = 0;
             CanvasMeasureMs = CanvasArrangeMs = SocketRegistrationMs = ContainerPrepareMs = 0;
-            EditorFrameMs = CullMs = StaticRenderMs = LiveRenderMs = 0;
-            LastStaticDrawn = 0;
+            EditorFrameMs = CullMs = StaticRenderMs = LiveRenderMs = RigidRenderMs = 0;
+            LastStaticDrawn = LastStaticCacheWidth = LastStaticCacheHeight = LastStaticGeometries = 0;
         }
 
         internal static long Now() => Stopwatch.GetTimestamp();

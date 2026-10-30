@@ -13,7 +13,7 @@ namespace FastNodes
     {
         private readonly DrawingVisual[] _visuals;
 
-        public DrawingLayer() : this(2) { }
+        public DrawingLayer() : this(3) { }
 
         internal DrawingLayer(int count)
         {
