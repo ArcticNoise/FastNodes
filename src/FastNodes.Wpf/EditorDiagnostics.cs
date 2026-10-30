@@ -67,6 +67,10 @@ namespace FastNodes
         /// <summary>Starts a new <see cref="NodeSharpMaxMs"/> window, for example at the start of a measured phase.</summary>
         public void ResetNodeSharpMax() => NodeSharpMaxMs = 0;
 
+        /// <summary>Requests for a full static redraw by call site, for tracing what forced one.</summary>
+        public System.Collections.Generic.Dictionary<string, long> StaticDirtySources { get; } = new();
+        internal void CountStaticDirty(string site) => StaticDirtySources[site] = StaticDirtySources.TryGetValue(site, out var v) ? v + 1 : 1;
+
         public long ZIndexChanges { get; internal set; }
 
         public long StaticRenders { get; internal set; }

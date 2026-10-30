@@ -752,8 +752,27 @@ namespace FastNodes
             if (!s.Id.HasValue || !c.IsAncestorOf(s)) return;
             Diagnostics.SocketAnchorUpdates++;
             Point center = s.TransformToAncestor(c).Transform(new Point(s.ActualWidth / 2, s.ActualHeight / 2));
-            _graph.SetSocketAnchor(s.Id.Value, center.ToVec(), Math.Max(s.ActualWidth, s.ActualHeight) / 2);
-            if (_graph.ConnectionCountOf(s.Id.Value) > 0) MarkAllConnectionsDirty();
+            var id = s.Id.Value;
+            if (_graph.ConnectionCountOf(id) == 0)
+            {
+                _graph.SetSocketAnchor(id, center.ToVec(), Math.Max(s.ActualWidth, s.ActualHeight) / 2);
+                return;
+            }
+            // One socket moved: only the tiles its connections cross, before and after, redraw. A full static redraw here
+            // re-rasterized every tile in one frame; a press at overview nudges anchors, and the drag then started 200+ ms late.
+            bool local = !(_drag.Active && !_dragHeld) && CanRefreshTilesLocally();
+            if (local) StaleTilesUnder(_graph.ConnectionsOfSocketRaw(id));
+            int before = _graph.ConnectionVersion;
+            _graph.SetSocketAnchor(id, center.ToVec(), Math.Max(s.ActualWidth, s.ActualHeight) / 2);
+            if (_graph.ConnectionVersion == before) return;
+            if (local)
+            {
+                StaleTilesUnder(_graph.ConnectionsOfSocketRaw(id));
+                _drawnConnVersion = _graph.ConnectionVersion; // the stale tiles cover the whole change
+                _tileWork = true;
+                Schedule();
+            }
+            else MarkAllConnectionsDirty();
         }
 
         internal void OnSocketDirectionChanged(Socket s)

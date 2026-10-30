@@ -125,6 +125,29 @@ namespace FastNodes
             return drawnTiles > 0;
         }
 
+        /// <summary>
+        /// True when a local connection change can redraw just the tiles it touches: tiles are up, one level is shown, and
+        /// nothing else is waiting on a full redraw (the version check below would otherwise lose it).
+        /// </summary>
+        private bool CanRefreshTilesLocally()
+            => UseTiles && _tilesShown && _tileCur != null && _tilePrev == null && !_staticDirty && _graph.ConnectionVersion == _drawnConnVersion;
+
+        /// <summary>Marks the current level's drawn tiles under these connections stale; each redraws in place, old bitmap up until then.</summary>
+        private void StaleTilesUnder(IReadOnlyList<int> connections)
+        {
+            var cur = _tileCur!;
+            for (int i = 0; i < connections.Count; i++)
+            {
+                Box b = _graph.GetCurve(new ConnectionId(connections[i])).Bounds.Inflate(TileStrokeReach);
+                _tileDrop.Clear();
+                TilePlan.Enumerate(b, cur.World, _tileDrop);
+                foreach (var k in _tileDrop) if (cur.Tiles.ContainsKey(k)) _tileStale.Add(k);
+            }
+        }
+
+        /// <summary>World distance a stroke, its arrow or its glow can reach past the curve's control box.</summary>
+        private const double TileStrokeReach = 16;
+
         private bool Covers(TileLevel level, Box view)
         {
             _tileDrop.Clear();
