@@ -24,8 +24,8 @@ namespace FastNodes
         public static readonly DependencyProperty LocationProperty = DependencyProperty.Register(
             nameof(Location), typeof(Point), typeof(NodeContainer),
             new FrameworkPropertyMetadata(default(Point),
-                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault | FrameworkPropertyMetadataOptions.AffectsParentArrange,
-                (d, e) => ((NodeContainer)d).Editor?.OnContainerLocationChanged((NodeContainer)d)));
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                (d, e) => ((NodeContainer)d).OnLocationChanged()));
 
         /// <summary>Top-left corner in world coordinates.</summary>
         public Point Location
@@ -84,6 +84,7 @@ namespace FastNodes
 
         protected override Size ArrangeOverride(Size arrangeBounds)
         {
+            if (Editor != null) Editor.Diagnostics.ContainerArranges++;
             _inArrange = true;
             Size size = base.ArrangeOverride(arrangeBounds);
             _inArrange = false;
@@ -122,6 +123,15 @@ namespace FastNodes
         {
             if (!Sockets.Remove(socket)) return;
             Editor?.UnregisterSocket(socket);
+        }
+
+        private void OnLocationChanged()
+        {
+            // No AffectsParentArrange: that would re-arrange every node on each move. Arrange only this one.
+            var parent = System.Windows.Media.VisualTreeHelper.GetParent(this);
+            if (parent is NodeCanvas canvas) canvas.Place(this, Editor?.Diagnostics);
+            else (parent as UIElement)?.InvalidateArrange();
+            Editor?.OnContainerLocationChanged(this);
         }
 
         private void OnIsSelectedChanged()

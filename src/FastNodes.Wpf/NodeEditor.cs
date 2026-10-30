@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using FastNodes.Core;
 
 namespace FastNodes
@@ -325,6 +326,139 @@ namespace FastNodes
             set => SetValue(CullNodesProperty, value);
         }
 
+        public static readonly DependencyProperty CacheNodesProperty = DependencyProperty.Register(
+            nameof(CacheNodes), typeof(bool), typeof(NodeEditor),
+            new PropertyMetadata(true, OnCacheSettingChanged));
+
+        /// <summary>
+        /// Renders each node into a bitmap cache sized for the current zoom, so pan, zoom and drag composite one texture per
+        /// node instead of every element in its template. The cache is re-rendered at the new scale once zooming stops,
+        /// so text is briefly soft right after a zoom. Default true. Turn it off if your nodes animate their content constantly
+        /// or you set <see cref="UIElement.CacheMode"/> on containers yourself.
+        /// </summary>
+        public bool CacheNodes
+        {
+            get => (bool)GetValue(CacheNodesProperty);
+            set => SetValue(CacheNodesProperty, value);
+        }
+
+        public static readonly DependencyProperty NodeCacheMaxScaleProperty = DependencyProperty.Register(
+            nameof(NodeCacheMaxScale), typeof(double), typeof(NodeEditor),
+            new PropertyMetadata(2.0, OnCacheSettingChanged), v => v is double d && d > 0 && !double.IsInfinity(d));
+
+        /// <summary>Above this device scale (zoom times DPI scale) nodes render live instead of cached, to bound texture memory. Default 2.</summary>
+        public double NodeCacheMaxScale
+        {
+            get => (double)GetValue(NodeCacheMaxScaleProperty);
+            set => SetValue(NodeCacheMaxScaleProperty, value);
+        }
+
+        public static readonly DependencyProperty CacheConnectionsWhileZoomingProperty = DependencyProperty.Register(
+            nameof(CacheConnectionsWhileZooming), typeof(bool), typeof(NodeEditor),
+            new PropertyMetadata(true, OnCacheSettingChanged));
+
+        /// <summary>
+        /// While a zoom gesture runs, composite the connection layer from one bitmap instead of re-tessellating every curve at
+        /// each zoom step. The live vector layer comes back when zooming stops. Default true.
+        /// </summary>
+        public bool CacheConnectionsWhileZooming
+        {
+            get => (bool)GetValue(CacheConnectionsWhileZoomingProperty);
+            set => SetValue(CacheConnectionsWhileZoomingProperty, value);
+        }
+
+        /// <summary>How long after the last zoom step caches are re-rendered at the new scale.</summary>
+        public static TimeSpan ZoomSettleDelay { get; set; } = TimeSpan.FromMilliseconds(180);
+
+        private static void OnCacheSettingChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            var ed = (NodeEditor)d;
+            ed._nodeCache = null;
+            ed.EndConnectionCache();
+            ed._cullDirty = true;
+            ed.Schedule();
+        }
+
+        #endregion
+
+        #region Bitmap caches
+
+        private BitmapCache? _nodeCache, _appliedNodeCache;
+        private DispatcherTimer? _settleTimer;
+        private double _lastZoom = double.NaN;
+        private bool _connCached;
+
+        private double DeviceScale
+        {
+            get
+            {
+                double s = VisualTreeHelper.GetDpi(this).DpiScaleX;
+                return s > 0 ? s : 1;
+            }
+        }
+
+        private double TargetNodeCacheScale() => Math.Round(Math.Max(0.05, _ctl.Viewport.Zoom * DeviceScale), 2);
+
+        private BitmapCache? CurrentNodeCache()
+        {
+            if (!CacheNodes) return null;
+            double scale = TargetNodeCacheScale();
+            if (scale > NodeCacheMaxScale) return null;
+            if (_nodeCache == null)
+            {
+                _nodeCache = new BitmapCache(scale) { EnableClearType = false, SnapsToDevicePixels = false };
+                _nodeCache.Freeze();
+            }
+            return _nodeCache;
+        }
+
+        private void OnZoomStep()
+        {
+            if (CacheConnectionsWhileZooming && !_connCached && _connLayer != null && _hasDrawnRegion)
+            {
+                Rect bounds = VisualTreeHelper.GetDescendantBounds(_connLayer);
+                double maxDim = bounds.IsEmpty ? 0 : Math.Max(bounds.Width, bounds.Height);
+                if (maxDim > 0)
+                {
+                    // Texture edge of at most 4096 device pixels, which every tier-2 GPU supports.
+                    double scale = Math.Min(_ctl.Viewport.Zoom * DeviceScale, 4096 / maxDim);
+                    var cache = new BitmapCache(scale) { EnableClearType = false, SnapsToDevicePixels = false };
+                    cache.Freeze();
+                    _connLayer.CacheMode = cache;
+                    _connCached = true;
+                }
+            }
+            if (_settleTimer == null)
+            {
+                _settleTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = ZoomSettleDelay };
+                _settleTimer.Tick += (_, __) => OnZoomSettled();
+            }
+            _settleTimer.Stop();
+            _settleTimer.Interval = ZoomSettleDelay;
+            _settleTimer.Start();
+        }
+
+        private void OnZoomSettled()
+        {
+            _settleTimer?.Stop();
+            if (_nodeCache != null && Math.Abs(_nodeCache.RenderAtScale - TargetNodeCacheScale()) > 0.005)
+            {
+                _nodeCache = null;
+                Diagnostics.CacheScaleRefreshes++;
+                _cullDirty = true;
+            }
+            if (EndConnectionCache()) _staticDirty = true;
+            Schedule();
+        }
+
+        private bool EndConnectionCache()
+        {
+            if (!_connCached || _connLayer == null) return false;
+            _connLayer.CacheMode = null;
+            _connCached = false;
+            return true;
+        }
+
         #endregion
 
         #region Stats
@@ -342,6 +476,9 @@ namespace FastNodes
         public double LastConnectionRenderMilliseconds { get; private set; }
 
         public int VisibleNodeCount { get; private set; }
+
+        /// <summary>Counters for layout passes, socket work, culling and connection drawing. See <see cref="EditorDiagnostics"/>.</summary>
+        public EditorDiagnostics Diagnostics { get; } = new EditorDiagnostics();
 
         public InteractionMode Mode => _ctl.Mode;
 
@@ -399,6 +536,7 @@ namespace FastNodes
 
         protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
         {
+            long t0 = EditorDiagnostics.Now();
             base.PrepareContainerForItemOverride(element, item);
             var c = (NodeContainer)element;
             c.Editor = this;
@@ -410,6 +548,8 @@ namespace FastNodes
             if (c.IsSelected) OnContainerSelectionChanged(c);
             _cullDirty = true;
             Schedule();
+            Diagnostics.ContainersPrepared++;
+            Diagnostics.ContainerPrepareMs += EditorDiagnostics.Since(t0);
         }
 
         protected override void ClearContainerForItemOverride(DependencyObject element, object item)
@@ -468,6 +608,7 @@ namespace FastNodes
             if (!c.Id.HasValue || s.Id.HasValue) return;
             object? item = s.Identity;
             if (item == null) return;
+            long t0 = EditorDiagnostics.Now();
             var id = _graph.AddSocket(c.Id.Value, s.Direction, Vec.Zero, 0);
             s.Id = id;
             s.RegisteredItem = item;
@@ -480,6 +621,8 @@ namespace FastNodes
                 foreach (var conn in list)
                     if (_unresolved.Remove(conn)) TryResolve(conn);
             }
+            Diagnostics.SocketRegistrations++;
+            Diagnostics.SocketRegistrationMs += EditorDiagnostics.Since(t0);
         }
 
         internal void UnregisterSocket(Socket s)
@@ -512,6 +655,7 @@ namespace FastNodes
         internal void UpdateSocketAnchor(NodeContainer c, Socket s)
         {
             if (!s.Id.HasValue || !c.IsAncestorOf(s)) return;
+            Diagnostics.SocketAnchorUpdates++;
             Point center = s.TransformToAncestor(c).Transform(new Point(s.ActualWidth / 2, s.ActualHeight / 2));
             _graph.SetSocketAnchor(s.Id.Value, center.ToVec(), Math.Max(s.ActualWidth, s.ActualHeight) / 2);
             if (_graph.ConnectionCountOf(s.Id.Value) > 0) MarkAllConnectionsDirty();
@@ -666,6 +810,8 @@ namespace FastNodes
             }
             finally { _syncViewport = false; }
             _view.Matrix = new Matrix(vp.Zoom, 0, 0, vp.Zoom, vp.Offset.X, vp.Offset.Y);
+            if (!double.IsNaN(_lastZoom) && vp.Zoom != _lastZoom) OnZoomStep();
+            _lastZoom = vp.Zoom;
             _cullDirty = true;
             MarkStaticIfViewEscapes();
             Schedule();
@@ -683,7 +829,7 @@ namespace FastNodes
                     var b = _graph.GetNodeBounds(nodes[i]);
                     c.Location = new Point(b.X, b.Y);
                     int z = _graph.GetZ(nodes[i]);
-                    if (Panel.GetZIndex(c) != z) Panel.SetZIndex(c, z);
+                    if (Panel.GetZIndex(c) != z) { Panel.SetZIndex(c, z); Diagnostics.ZIndexChanges++; }
                 }
             }
             finally { _syncLocation = false; }
@@ -935,22 +1081,48 @@ namespace FastNodes
         {
             Unhook();
             if (!IsLoaded) return;
+            long t0 = EditorDiagnostics.Now();
+            var d = Diagnostics;
             if (_graph.ConnectionVersion != _drawnConnVersion && !_liveActive) _staticDirty = true;
-            if (_cullDirty) { _cullDirty = false; CullContainers(); }
+            if (_cullDirty)
+            {
+                _cullDirty = false;
+                long tc = EditorDiagnostics.Now();
+                CullContainers();
+                d.CullMs += EditorDiagnostics.Since(tc);
+            }
             if (_staticDirty || _liveDirty)
             {
                 _renderWatch.Restart();
-                if (_staticDirty) { _staticDirty = false; RenderStatic(); }
-                if (_liveDirty) { _liveDirty = false; RenderLive(); }
+                if (_staticDirty)
+                {
+                    _staticDirty = false;
+                    long ts = EditorDiagnostics.Now();
+                    RenderStatic();
+                    d.StaticRenders++;
+                    d.StaticRenderMs += EditorDiagnostics.Since(ts);
+                    d.LastStaticDrawn = DrawnConnectionCount;
+                }
+                if (_liveDirty)
+                {
+                    _liveDirty = false;
+                    long tl = EditorDiagnostics.Now();
+                    RenderLive();
+                    d.LiveRenders++;
+                    d.LiveRenderMs += EditorDiagnostics.Since(tl);
+                }
                 _renderWatch.Stop();
                 LastConnectionRenderMilliseconds = _renderWatch.Elapsed.TotalMilliseconds;
             }
             if (_overlayDirty) { _overlayDirty = false; RenderOverlay(); }
+            d.EditorFrames++;
+            d.EditorFrameMs += EditorDiagnostics.Since(t0);
         }
 
         private void CullContainers()
         {
             bool cull = CullNodes;
+            BitmapCache? cache = CurrentNodeCache();
             Box view = _ctl.Viewport.VisibleWorld(ActualWidth, ActualHeight);
             Box keep = view.Inflate(Math.Max(view.Width, view.Height) * 0.1);
             int visible = 0;
@@ -961,10 +1133,16 @@ namespace FastNodes
                 // Nodes not measured yet have no size; keep them visible so they can measure.
                 bool show = !cull || b.Width == 0 || c.IsDragging || keep.Intersects(b);
                 var want = show ? Visibility.Visible : Visibility.Hidden;
-                if (c.Visibility != want) c.Visibility = want;
+                if (c.Visibility != want) { c.Visibility = want; Diagnostics.VisibilityChanges++; }
                 if (show) visible++;
+                if (!ReferenceEquals(c.CacheMode, cache) && (c.CacheMode == null || c.CacheMode is BitmapCache bc && bc.IsFrozen && ReferenceEquals(bc, _appliedNodeCache)))
+                {
+                    c.CacheMode = cache;
+                    Diagnostics.CacheModeChanges++;
+                }
             }
             VisibleNodeCount = visible;
+            _appliedNodeCache = cache;
         }
 
         private void RenderStatic()
