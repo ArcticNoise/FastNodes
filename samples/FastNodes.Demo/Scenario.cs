@@ -426,7 +426,7 @@ namespace FastNodes.Demo
                 {
                     _perfRows.Add(ScenarioReport.PerfRow(preset, cull, phase, f, r, _ed.DrawnConnectionCount, _ed.VisibleNodeCount, Environment.WorkingSet / 1048576));
                     Log($"{ScenarioReport.PerfLine(preset, cull, phase, f, r, _ed.DrawnConnectionCount, _ed.VisibleNodeCount)}");
-                    _idleP95[(preset, cull, phase)] = f.Percentile(95);
+                    _idle[(preset, cull, phase)] = (f.Percentile(95), f.Mean);
                     return;
                 }
                 c.NodeCount = _ed.NodeCount;
@@ -435,16 +435,16 @@ namespace FastNodes.Demo
                 Log($"{ScenarioReport.PerfLine(preset, cull, phase, f, r, _ed.DrawnConnectionCount, _ed.VisibleNodeCount)}");
                 Log($"COST {preset} cull={ScenarioReport.OnOff(cull)} {phase}: {c.Summary(f.Count)}");
                 if (cull) _costs.Add(new PhaseCost(phase, f.Count, f.Percentile(95), c));
-                _idleP95[(preset, cull, phase)] = f.Percentile(95);
+                _idle[(preset, cull, phase)] = (f.Percentile(95), f.Mean);
                 foreach (var res in PerfBudget.ForPhase(preset, cull, phase, f, c)) Budget(res);
             }
             finally { _w.HudEnabled = hud; }
         }
 
-        private readonly Dictionary<(string, bool, string), double> _idleP95 = new Dictionary<(string, bool, string), double>();
+        private readonly Dictionary<(string, bool, string), (double P95, double Mean)> _idle = new Dictionary<(string, bool, string), (double P95, double Mean)>();
 
         /// <summary>
-        /// Idle under each instrumentation piece alone, then the budget that the measured setup costs at most a few ms of p95 over none.
+        /// Idle under each instrumentation piece alone, then the budget that the measured setup adds little mean frame time over none.
         /// </summary>
         private async Task MeasureInstrumentation(string preset, bool cull)
         {
@@ -453,7 +453,9 @@ namespace FastNodes.Demo
             await Measure(preset, cull, "overview_idle_probe", Idle(120), Instrumentation.Dispatcher);
             await Measure(preset, cull, "overview_idle_cycles", Idle(120), Instrumentation.Cycles);
             await Measure(preset, cull, "overview_idle_dwm", Idle(120), Instrumentation.Dwm);
-            Budget(PerfBudget.ForInstrumentation(preset, cull, _idleP95[(preset, cull, "overview_idle")], _idleP95[(preset, cull, "overview_idle_lowinst")]));
+            var measured = _idle[(preset, cull, "overview_idle")];
+            var none = _idle[(preset, cull, "overview_idle_lowinst")];
+            Budget(PerfBudget.ForInstrumentation(preset, cull, measured.Mean, none.Mean, measured.P95, none.P95));
         }
 
         private void LogMonitors(string when)

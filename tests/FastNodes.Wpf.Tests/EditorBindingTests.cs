@@ -265,6 +265,7 @@ namespace FastNodes.Wpf.Tests
         [Fact]
         public void Few_nodes_render_live_and_an_app_cache_mode_is_left_alone() => Sta(f =>
         {
+            f.Editor.NodeCacheMinVisible = 150; // the default is 0 since 26d9aba, so set a threshold above 3 nodes
             Frames(3);
             var containers = Descendants<NodeContainer>(f.Editor).ToList();
             Assert.Equal(3, containers.Count);
