@@ -6,9 +6,18 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Deterministic>true</Deterministic>
+    <!-- Run the .NET analyzers on every TFM (net48 and netstandard2.0 included) so the culture rules in .editorconfig apply everywhere. -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <!-- Meziantou rules start off; .editorconfig turns on only the culture rules. -->
+    <MeziantouAnalysisMode>None</MeziantouAnalysisMode>
     <Version>0.1.0</Version>
     <Authors>FastNodes contributors</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
+  <!-- Analyzer only (PrivateAssets=all): flags culture-sensitive formatting inside interpolated strings and concatenation,
+       which CA1305 does not see. Configured in .editorconfig. Not shipped in the package. -->
+  <ItemGroup>
+    <PackageReference Include="Meziantou.Analyzer" Version="3.0.317" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers" />
+  </ItemGroup>
 </Project>

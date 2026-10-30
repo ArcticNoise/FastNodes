@@ -79,6 +79,6 @@ namespace FastNodes.Core
         }
 
         public override string ToString()
-            => $"n={Count} mean={Mean:F2}ms p50={Percentile(50):F2} p95={Percentile(95):F2} p99={Percentile(99):F2} max={Max:F2} fps={Fps:F1}";
+            => FormattableString.Invariant($"n={Count} mean={Mean:F2}ms p50={Percentile(50):F2} p95={Percentile(95):F2} p99={Percentile(99):F2} max={Max:F2} fps={Fps:F1}");
     }
 }

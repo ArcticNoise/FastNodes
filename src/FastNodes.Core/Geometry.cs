@@ -29,7 +29,7 @@ namespace FastNodes.Core
         public bool Equals(Vec other) => X == other.X && Y == other.Y;
         public override bool Equals(object? obj) => obj is Vec v && Equals(v);
         public override int GetHashCode() => unchecked((X.GetHashCode() * 397) ^ Y.GetHashCode());
-        public override string ToString() => $"({X:0.###}, {Y:0.###})";
+        public override string ToString() => FormattableString.Invariant($"({X:0.###}, {Y:0.###})");
     }
 
     /// <summary>Axis-aligned rectangle. Width and height are never negative.</summary>
@@ -77,6 +77,6 @@ namespace FastNodes.Core
         public bool Equals(Box o) => X == o.X && Y == o.Y && Width == o.Width && Height == o.Height;
         public override bool Equals(object? obj) => obj is Box b && Equals(b);
         public override int GetHashCode() => unchecked((((X.GetHashCode() * 397) ^ Y.GetHashCode()) * 397 ^ Width.GetHashCode()) * 397 ^ Height.GetHashCode());
-        public override string ToString() => $"[{X:0.###}, {Y:0.###}, {Width:0.###} x {Height:0.###}]";
+        public override string ToString() => FormattableString.Invariant($"[{X:0.###}, {Y:0.###}, {Width:0.###} x {Height:0.###}]");
     }
 }

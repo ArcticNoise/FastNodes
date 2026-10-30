@@ -133,8 +133,20 @@ Real frame times need Windows. Run `verify/run-verification.ps1`; it writes `per
 
 ```powershell
 # from the repo root, on a Windows machine with the .NET 8 SDK
-pwsh -File verify/run-verification.ps1            # build, tests, scenario, PNGs, MP4, perf log -> .\artifacts
-pwsh -File verify/run-verification.ps1 -SkipVideo # no ffmpeg
+powershell -ExecutionPolicy Bypass -File verify/run-verification.ps1            # Windows PowerShell 5.1
+pwsh -File verify/run-verification.ps1                                         # or PowerShell 7
+pwsh -File verify/run-verification.ps1 -SkipVideo                              # no ffmpeg
 ```
 
-Do not touch the mouse while it runs: the scenario uses real OS input.
+Do not touch the mouse while it runs. The scenario uses real OS input.
+A failing stage does not stop the run. The script ends with a summary table (also in `artifacts/summary.csv`)
+and exits 1 if any stage failed. Only a failed build stops it early.
+
+## Culture
+
+Text that a program reads back (`scenario.log`, `perf.csv`, every `ToString` in the library) is written with
+`CultureInfo.InvariantCulture`, so a comma-decimal locale such as ru-RU produces the same files as en-US.
+The build enforces this. `.editorconfig` makes CA1304, CA1305, CA1307, CA1309, CA1310, CA1311 and the Meziantou
+culture rules (MA0011, MA0074, MA0075, MA0076, including inside `ToString` overrides) errors.
+The Core test assembly runs under ru-RU on every machine and fails if the runtime has no real culture data.
+UI text in the demo (the FPS overlay, node titles) uses `CultureInfo.CurrentCulture` on purpose.

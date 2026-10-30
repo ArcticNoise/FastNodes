@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -155,12 +156,12 @@ namespace FastNodes.Demo
     {
         private static readonly PortType[] Kinds = { PortType.Number, PortType.Color, PortType.Text, PortType.Any };
 
-        public StressNode(int index, Point p, int kind) : base("Node " + index, p)
+        public StressNode(int index, Point p, int kind) : base("Node " + index.ToString(CultureInfo.CurrentCulture), p)
         {
             Kind = kind;
             var t = Kinds[kind % Kinds.Length];
-            for (int i = 0; i < SyntheticGraph.SocketsPerSide; i++) In("in " + i, t);
-            for (int i = 0; i < SyntheticGraph.SocketsPerSide; i++) Out("out " + i, t);
+            for (int i = 0; i < SyntheticGraph.SocketsPerSide; i++) In("in " + i.ToString(CultureInfo.CurrentCulture), t);
+            for (int i = 0; i < SyntheticGraph.SocketsPerSide; i++) Out("out " + i.ToString(CultureInfo.CurrentCulture), t);
         }
 
         public int Kind { get; }
@@ -271,7 +272,7 @@ namespace FastNodes.Demo
             NumberA = NumberB = null; Math = null; Color = null; Output = null; Note = null;
             Nodes = new ObservableCollection<NodeViewModel>(nodes);
             Connections = new ObservableCollection<ConnectionViewModel>(conns);
-            Preset = $"{nodeCount} nodes / {linkCount} connections";
+            Preset = string.Create(CultureInfo.CurrentCulture, $"{nodeCount} nodes / {linkCount} connections");
         }
     }
 }

@@ -108,8 +108,8 @@ public class MemberPathTests
     public void Missing_property_names_the_type_and_member()
     {
         var ex = Assert.Throws<InvalidOperationException>(() => new MemberPath("Nope").GetValue(new Socket("a")));
-        Assert.Contains("Nope", ex.Message);
-        Assert.Contains("Socket", ex.Message);
+        Assert.Contains("Nope", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Socket", ex.Message, StringComparison.Ordinal);
     }
 }
 
@@ -127,7 +127,7 @@ public class FrameTimeStatsTests
         Assert.Equal(1, s.Percentile(0));
         Assert.Equal(100, s.Max);
         Assert.Equal(1000 / 50.5, s.Fps, 9);
-        Assert.Contains("p95=95.00", s.ToString());
+        Assert.Contains("p95=95.00", s.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

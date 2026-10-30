@@ -62,6 +62,6 @@ namespace FastNodes.Core
         public bool Equals(Viewport o) => Zoom == o.Zoom && Offset == o.Offset;
         public override bool Equals(object? obj) => obj is Viewport v && Equals(v);
         public override int GetHashCode() => unchecked(Zoom.GetHashCode() * 397 ^ Offset.GetHashCode());
-        public override string ToString() => $"zoom {Zoom:0.###} offset {Offset}";
+        public override string ToString() => FormattableString.Invariant($"zoom {Zoom:0.###} offset {Offset}");
     }
 }

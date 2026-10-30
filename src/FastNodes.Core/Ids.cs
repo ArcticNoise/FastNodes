@@ -11,7 +11,7 @@ namespace FastNodes.Core
         public override int GetHashCode() => Value;
         public static bool operator ==(NodeId a, NodeId b) => a.Value == b.Value;
         public static bool operator !=(NodeId a, NodeId b) => a.Value != b.Value;
-        public override string ToString() => "node#" + Value;
+        public override string ToString() => "node#" + Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     public readonly struct SocketId : IEquatable<SocketId>
@@ -23,7 +23,7 @@ namespace FastNodes.Core
         public override int GetHashCode() => Value;
         public static bool operator ==(SocketId a, SocketId b) => a.Value == b.Value;
         public static bool operator !=(SocketId a, SocketId b) => a.Value != b.Value;
-        public override string ToString() => "socket#" + Value;
+        public override string ToString() => "socket#" + Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     public readonly struct ConnectionId : IEquatable<ConnectionId>
@@ -35,7 +35,7 @@ namespace FastNodes.Core
         public override int GetHashCode() => Value;
         public static bool operator ==(ConnectionId a, ConnectionId b) => a.Value == b.Value;
         public static bool operator !=(ConnectionId a, ConnectionId b) => a.Value != b.Value;
-        public override string ToString() => "connection#" + Value;
+        public override string ToString() => "connection#" + Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>Which way data flows through a socket. Connections always run Output → Input.</summary>

@@ -12,6 +12,10 @@
     <PackageReference Include="coverlet.collector" Version="6.0.2" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Pure formatting code from the demo (no WPF types), compiled here so its culture behavior is tested on any OS. -->
+    <Compile Include="..\..\samples\FastNodes.Demo\ScenarioReport.cs" Link="Linked\ScenarioReport.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\FastNodes.Core\FastNodes.Core.csproj" />
   </ItemGroup>
 </Project>

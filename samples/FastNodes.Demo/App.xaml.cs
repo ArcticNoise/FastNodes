@@ -25,7 +25,7 @@ namespace FastNodes.Demo
                     try { code = await scenario.RunAsync(); }
                     catch (Exception ex)
                     {
-                        scenario.Log("FATAL " + ex);
+                        scenario.Log($"FATAL {ex}");
                         code = 2;
                     }
                     scenario.Flush();

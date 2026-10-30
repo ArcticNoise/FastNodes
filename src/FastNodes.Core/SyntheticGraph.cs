@@ -50,7 +50,7 @@ namespace FastNodes.Core
                 g.Nodes.Add(new NodeSpec(new Box(col * ColumnSpacing, row * RowSpacing, NodeWidth, NodeHeight), i % kinds));
             }
             int maxLinks = nodeCount * SocketsPerSide * SocketsPerSide * 3;
-            if (linkCount > maxLinks) throw new ArgumentOutOfRangeException(nameof(linkCount), $"At most {maxLinks} links fit {nodeCount} nodes.");
+            if (linkCount > maxLinks) throw new ArgumentOutOfRangeException(nameof(linkCount), FormattableString.Invariant($"At most {maxLinks} links fit {nodeCount} nodes."));
             var seen = new HashSet<long>();
             int guard = 0;
             while (g.Links.Count < linkCount && guard++ < linkCount * 50)
@@ -69,7 +69,7 @@ namespace FastNodes.Core
                 if (!seen.Add(key)) continue;
                 g.Links.Add(new LinkSpec(src, so, dst, ti));
             }
-            if (g.Links.Count < linkCount) throw new InvalidOperationException($"Generated {g.Links.Count} of {linkCount} links.");
+            if (g.Links.Count < linkCount) throw new InvalidOperationException(FormattableString.Invariant($"Generated {g.Links.Count} of {linkCount} links."));
             return g;
         }
 

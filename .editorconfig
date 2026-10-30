@@ -1,0 +1,20 @@
+root = true
+
+[*.cs]
+# Culture safety. Text that a program writes or reads must name its culture.
+# Machine-readable output uses CultureInfo.InvariantCulture; UI text may pass CurrentCulture explicitly.
+dotnet_diagnostic.CA1304.severity = error   # specify CultureInfo
+dotnet_diagnostic.CA1305.severity = error   # specify IFormatProvider
+dotnet_diagnostic.CA1307.severity = error   # specify StringComparison for clarity
+dotnet_diagnostic.CA1309.severity = error   # use ordinal StringComparison
+dotnet_diagnostic.CA1310.severity = error   # specify StringComparison for correctness
+dotnet_diagnostic.CA1311.severity = error   # specify a culture or use an invariant version
+# CA1305 does not look inside interpolated strings or string concatenation. Meziantou does.
+dotnet_diagnostic.MA0011.severity = error   # IFormatProvider is missing
+dotnet_diagnostic.MA0074.severity = error   # avoid implicit culture-sensitive methods
+dotnet_diagnostic.MA0075.severity = error   # implicit culture-sensitive ToString
+dotnet_diagnostic.MA0076.severity = error   # implicit culture-sensitive ToString in interpolated strings
+# Meziantou skips ToString overrides by default. The first culture bug here was in one (FrameTimeStats.ToString), so check them too.
+MA0011.exclude_tostring_methods = false
+MA0075.exclude_tostring_methods = false
+MA0076.exclude_tostring_methods = false

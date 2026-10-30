@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Diagnostics;
 using System.Windows;
@@ -52,10 +53,12 @@ namespace FastNodes.Demo
 
         private void UpdateHud()
         {
+            // On-screen text for a person, so it follows the user's culture on purpose. Nothing parses it.
+            var c = CultureInfo.CurrentCulture;
             Hud.Text =
-                $"fps {Frames.Fps,6:F1}  frame p50 {Frames.Percentile(50),5:F1}  p95 {Frames.Percentile(95),5:F1}  max {Frames.Max,6:F1} ms\n" +
-                $"nodes {Editor.NodeCount} (visible {Editor.VisibleNodeCount})  connections {Editor.ConnectionCount} (drawn {Editor.DrawnConnectionCount}, live {Editor.LiveConnectionCount})\n" +
-                $"connection layer {Editor.LastConnectionRenderMilliseconds,5:F2} ms  zoom {Editor.Zoom:F2}  mode {Editor.Mode}  mem {Environment.WorkingSet / 1048576} MB";
+                string.Create(c, $"fps {Frames.Fps,6:F1}  frame p50 {Frames.Percentile(50),5:F1}  p95 {Frames.Percentile(95),5:F1}  max {Frames.Max,6:F1} ms\n") +
+                string.Create(c, $"nodes {Editor.NodeCount} (visible {Editor.VisibleNodeCount})  connections {Editor.ConnectionCount} (drawn {Editor.DrawnConnectionCount}, live {Editor.LiveConnectionCount})\n") +
+                string.Create(c, $"connection layer {Editor.LastConnectionRenderMilliseconds,5:F2} ms  zoom {Editor.Zoom:F2}  mode {Editor.Mode}  mem {Environment.WorkingSet / 1048576} MB");
         }
 
         private void OnFit(object sender, RoutedEventArgs e) => Editor.FitToContent();
