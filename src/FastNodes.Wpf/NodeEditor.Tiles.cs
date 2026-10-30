@@ -86,6 +86,9 @@ namespace FastNodes
             TilePlan.Prioritize(_tileKeys, view, cur.World);
 
             // A content change shows no stale tiles: the visible ones all draw this frame, the margin over the next ones.
+            // Margin work waits a frame when node caches changed this frame; both land on the render thread next frame.
+            if (!content && _lastNodeCacheFrame == _frame && (_tilePrev != null ? Covers(_tilePrev, view) || Covers(cur, view) : Covers(cur, view)))
+            { _tileWork = true; Schedule(); return false; }
             int budget = Math.Max(1, StaticTileFrameBudget);
             int cost = 0, drawnTiles = 0, i = 0;
             for (; i < _tileKeys.Count; i++)
@@ -107,6 +110,7 @@ namespace FastNodes
 
             if (_tilePrev != null && Covers(cur, view)) DropLevel(ref _tilePrev);
             if (more) { _tileWork = true; Schedule(); }
+            if (drawnTiles > 0) _lastTileFrame = _frame;
             Diagnostics.StaticTiles += drawnTiles;
             Diagnostics.StaticTileConnections += cost;
             DrawnConnectionCount = cost;

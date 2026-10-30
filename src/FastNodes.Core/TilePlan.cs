@@ -35,10 +35,10 @@ namespace FastNodes.Core
         public const double KeepMargin = 0.5;
 
         /// <summary>
-        /// Connections drawn per frame before the tile loop stops. A guess to calibrate with frames.csv tile_conns against
-        /// other_mcycles: home run C measured 300 to 800 Mcycles (80 to 210 ms) for one re-raster of about 5000 connections.
+        /// Connections drawn per frame before the tile loop stops. Home run G (4K, 150%) measured the frame after a tile draw
+        /// of 300 to 360 connections at 100 to 160 Mcycles on the render thread at 100/1000 overview, so 150 aims at one frame.
         /// </summary>
-        public const int DefaultFrameBudget = 300;
+        public const int DefaultFrameBudget = 150;
 
         /// <summary>World edge of a tile at <paramref name="scale"/> device pixels per world unit.</summary>
         public static double WorldSize(double scale) => TilePixels / scale;

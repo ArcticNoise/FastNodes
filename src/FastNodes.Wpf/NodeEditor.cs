@@ -449,6 +449,8 @@ namespace FastNodes
         #region Bitmap caches
 
         private BitmapCache? _nodeCache;
+        private const double NodeCachePixelUnit = 20000;
+        private long _lastNodeCacheFrame = -10, _lastTileFrame = -10;
         private double? _nodeCacheLead; // scale for the next node cache when a zoom-in gesture re-renders ahead of the zoom
         private readonly NodeSharpClock _nodeSharp = new NodeSharpClock();
         private bool _nodesCached;
@@ -1392,8 +1394,14 @@ namespace FastNodes
             // (500/5000 zoom) showed each frame that switched N hidden nodes followed by a stall of about 3 Mcycles per node
             // (376 nodes then 1199 Mcycles, 244 then 693). So every new cache shares NodeCacheChangesPerFrame, visible nodes
             // first, and a node's first frame is skipped.
-            int budget = NodeCacheChangesPerFrame;
+            // Cost units: 1 per node plus 1 per NodeCachePixelUnit device pixels (home run G: 16 visible switches cost about
+            // 80 Mcycles at 100/1000 overview, where nodes are big, and 35 at 500/5000). Tile frames and cache frames are
+            // kept apart: a frame right after a tile draw adds no new caches, and when tiles wait the cache yields a frame.
+            double budget = NodeCacheChangesPerFrame * 1.5;
             bool deferred = false;
+            if (cache != null && (_lastTileFrame == _frame - 1 || (_tileWork && _lastNodeCacheFrame == _frame - 1 && _lastTileFrame < _frame - 1)))
+            { budget = 0; }
+            int changed = 0;
             for (int pass = 0; pass < 2; pass++)
             {
                 foreach (var c in _nodes)
@@ -1409,7 +1417,9 @@ namespace FastNodes
                         if (c.SizedFrame < 0) continue;
                         if (_frame - c.SizedFrame < 2) { deferred = true; continue; }
                         if (budget <= 0) { deferred = true; continue; }
-                        budget--;
+                        double px = c.ActualWidth * c.ActualHeight * scale * scale;
+                        budget -= 1 + px / NodeCachePixelUnit;
+                        changed++;
                         if (visibleNode) Diagnostics.VisibleCacheModeChanges++;
                     }
                     else if (pass == 1) continue;
@@ -1418,6 +1428,7 @@ namespace FastNodes
                     Diagnostics.CacheModeChanges++;
                 }
             }
+            if (changed > 0) _lastNodeCacheFrame = _frame;
             if (deferred) { _cullDirty = true; Schedule(); }
             if (_nodeSharp.Waiting && _nodeSharp.Frame(NowMs(), VisibleNodesSharp(scale)) is double softMs)
             {
