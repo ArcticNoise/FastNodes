@@ -50,6 +50,17 @@ namespace FastNodes.Core
         /// </summary>
         public const int DefaultChangesPerFrame = 16;
 
+        /// <summary>A rollout of a new node bitmap aims to finish within this many frames, however many nodes are visible.</summary>
+        public const int RolloutFrames = 12;
+
+        /// <summary>
+        /// Visible nodes that may switch to a new bitmap this frame: at least <paramref name="perFrame"/>, and enough to switch
+        /// all <paramref name="visible"/> nodes in <see cref="RolloutFrames"/> frames. Home run 1 (500/5000, about 360 visible)
+        /// took 22 to 23 frames at 16 a frame, so nodes stayed soft 546 to 608 ms at 60 Hz and 1225 ms while recording video.
+        /// </summary>
+        public static int ChangesThisFrame(int perFrame, int visible)
+            => Math.Max(perFrame, (visible + RolloutFrames - 1) / RolloutFrames);
+
         /// <summary>
         /// A bitmap rendered during a zoom-in gesture is this much larger than the zoom that triggered it, so the next steps
         /// shrink it (sharp) instead of stretching it (soft), and the settle has nothing left to re-render.
