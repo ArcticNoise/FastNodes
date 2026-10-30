@@ -51,6 +51,22 @@ namespace FastNodes
         /// <summary>Times the node bitmap cache scale was refreshed after a zoom settled.</summary>
         public long CacheScaleRefreshes { get; internal set; }
 
+        /// <summary>Times a zoom-in gesture re-rendered the node bitmaps ahead of the zoom, before the settle.</summary>
+        public long GestureCacheRescales { get; internal set; }
+
+        /// <summary>
+        /// Zoom steps after which every visible node was seen sharp, and the last such wait: milliseconds from the last zoom
+        /// step to the first cull pass with no visible node stretched up. The render thread draws that pass a frame later.
+        /// </summary>
+        public long NodeSharpEvents { get; internal set; }
+        public double LastNodeSharpMs { get; internal set; }
+
+        /// <summary>Longest such wait since <see cref="ResetNodeSharpMax"/> or <see cref="Reset"/>.</summary>
+        public double NodeSharpMaxMs { get; internal set; }
+
+        /// <summary>Starts a new <see cref="NodeSharpMaxMs"/> window, for example at the start of a measured phase.</summary>
+        public void ResetNodeSharpMax() => NodeSharpMaxMs = 0;
+
         public long ZIndexChanges { get; internal set; }
 
         public long StaticRenders { get; internal set; }
@@ -84,9 +100,9 @@ namespace FastNodes
         {
             CanvasMeasures = CanvasArranges = DirectArranges = ContainerArranges = SocketAnchorUpdates = 0;
             SocketRegistrations = ContainersPrepared = EditorFrames = VisibilityChanges = CacheModeChanges = VisibleCacheModeChanges = NodesRealizedLate = 0;
-            CacheScaleRefreshes = ZIndexChanges = StaticRenders = LiveRenders = RigidRenders = GridRenders = RigidMoves = 0;
+            CacheScaleRefreshes = GestureCacheRescales = NodeSharpEvents = ZIndexChanges = StaticRenders = LiveRenders = RigidRenders = GridRenders = RigidMoves = 0;
             CanvasMeasureMs = CanvasArrangeMs = SocketRegistrationMs = ContainerPrepareMs = 0;
-            EditorFrameMs = CullMs = StaticRenderMs = LiveRenderMs = RigidRenderMs = 0;
+            EditorFrameMs = CullMs = LastNodeSharpMs = NodeSharpMaxMs = StaticRenderMs = LiveRenderMs = RigidRenderMs = 0;
             LastStaticDrawn = LastStaticCacheWidth = LastStaticCacheHeight = LastStaticGeometries = 0;
         }
 

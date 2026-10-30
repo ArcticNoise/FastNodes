@@ -35,6 +35,14 @@ namespace FastNodes
         /// </summary>
         GridLayer = 16,
 
-        All = Cache | Batch | LiveDragLayer | RigidDrag | GridLayer,
+        /// <summary>
+        /// With <see cref="Batch"/>, a layer that is rasterized into a bitmap (static, rigid) still draws one geometry per
+        /// connection; only vector layers batch. Run 6: each re-raster of a batched cached layer was followed by a 160 to 350 ms
+        /// frame at 1000 connections, while unbatched vector connections redrew every frame at a steady 33 ms. The guess is that
+        /// anti-aliasing one geometry of hundreds of overlapping strokes costs far more than the strokes one by one.
+        /// </summary>
+        SplitCached = 32,
+
+        All = Cache | Batch | LiveDragLayer | RigidDrag | GridLayer | SplitCached,
     }
 }

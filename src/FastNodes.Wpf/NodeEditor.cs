@@ -337,10 +337,11 @@ namespace FastNodes
         /// <summary>
         /// Renders each node into a bitmap cache sized for the current zoom, so pan, zoom and drag composite one texture per
         /// node instead of every element in its template. Only when at least <see cref="NodeCacheMinVisible"/> nodes are on
-        /// screen: fewer nodes draw live, which is sharp at every zoom. While cached, a zoom stretches the bitmaps (soft text)
-        /// until <see cref="ZoomSettleDelay"/> after the last zoom step was shown; then they re-render at the new scale, at most
-        /// <see cref="NodeCacheChangesPerFrame"/> nodes a frame. Default true. Turn it off if your nodes animate their content
-        /// constantly. A <see cref="UIElement.CacheMode"/> you set on a container yourself is left alone.
+        /// screen: fewer nodes draw live, which is sharp at every zoom. While cached, a zoom-in re-renders the bitmaps during
+        /// the gesture, 1.5x ahead of the zoom, so the next steps shrink them instead of stretching them. A zoom-out keeps them
+        /// until <see cref="ZoomSettleDelay"/> after the last step was shown. Either way at most
+        /// <see cref="NodeCacheChangesPerFrame"/> visible nodes re-render a frame. Default true. Turn it off if your nodes
+        /// animate their content constantly. A <see cref="UIElement.CacheMode"/> you set on a container yourself is left alone.
         /// </summary>
         public bool CacheNodes
         {
@@ -375,10 +376,10 @@ namespace FastNodes
 
         /// <summary>
         /// Most on-screen nodes that get a new bitmap cache in one frame. Each one is re-rasterized by the render thread, so
-        /// a settle with hundreds of nodes spreads over many frames instead of a few long ones. Default 4: run 5 at 500 nodes
-        /// had frames of about 250 ms while 64 a frame rolled out, roughly 4 ms of render thread per node.
+        /// hundreds of nodes spread over many frames instead of a few long ones. Default 16
+        /// (<see cref="NodeCachePolicy.DefaultChangesPerFrame"/>): run 6 measured about 0.4 to 1 ms of render thread per node.
         /// </summary>
-        public static int NodeCacheChangesPerFrame { get; set; } = 4;
+        public static int NodeCacheChangesPerFrame { get; set; } = NodeCachePolicy.DefaultChangesPerFrame;
 
         public static readonly DependencyProperty ConnectionRenderingProperty = DependencyProperty.Register(
             nameof(ConnectionRendering), typeof(ConnectionRenderFeatures), typeof(NodeEditor),
@@ -438,6 +439,7 @@ namespace FastNodes
         {
             var ed = (NodeEditor)d;
             ed._nodeCache = null;
+            ed._nodeCacheLead = null;
             ed._cullDirty = true;
             ed.Schedule();
         }
@@ -447,6 +449,8 @@ namespace FastNodes
         #region Bitmap caches
 
         private BitmapCache? _nodeCache;
+        private double? _nodeCacheLead; // scale for the next node cache when a zoom-in gesture re-renders ahead of the zoom
+        private readonly NodeSharpClock _nodeSharp = new NodeSharpClock();
         private bool _nodesCached;
         private DispatcherTimer? _settleTimer;
         private SettleClock? _settle;
@@ -467,7 +471,7 @@ namespace FastNodes
         {
             if (_nodeCache == null)
             {
-                _nodeCache = new BitmapCache(scale) { EnableClearType = false, SnapsToDevicePixels = false };
+                _nodeCache = new BitmapCache(_nodeCacheLead ?? scale) { EnableClearType = false, SnapsToDevicePixels = false };
                 _nodeCache.Freeze();
             }
             return _nodeCache;
@@ -488,7 +492,17 @@ namespace FastNodes
             // A new gesture picks up a changed ZoomSettleDelay.
             if (_settle == null || !_settle.Settling) _settle = new SettleClock(ZoomSettleDelay.TotalMilliseconds);
             _settleTimer.Stop();
-            _settle.Step(NowMs());
+            double now = NowMs();
+            _settle.Step(now);
+            _nodeSharp.Step(now);
+            // A zoom-in stretches the node bitmaps: re-render them now, ahead of the zoom, instead of after the settle.
+            if (_nodeCache != null && NodeCachePolicy.GestureRescale(_nodeCache.RenderAtScale, TargetNodeCacheScale(), NodeCacheMaxScale) is double lead)
+            {
+                _nodeCache = null;
+                _nodeCacheLead = lead;
+                Diagnostics.GestureCacheRescales++;
+            }
+            _cullDirty = true; // rolls out a new cache and times the soft nodes
             Schedule(); // the countdown starts from the frames that show this step
         }
 
@@ -523,6 +537,7 @@ namespace FastNodes
             if (_nodeCache != null && NodeCachePolicy.NeedsRescale(_nodeCache.RenderAtScale, TargetNodeCacheScale()))
             {
                 _nodeCache = null;
+                _nodeCacheLead = null;
                 Diagnostics.CacheScaleRefreshes++;
             }
             _cullDirty = true; // resumes a cache rollout the gesture paused
@@ -1368,9 +1383,8 @@ namespace FastNodes
                 if (c.CacheMode != null && !ReferenceEquals(c.CacheMode, c.EditorCache)) continue; // the app's own cache
                 if (cache != null && c.Visibility == Visibility.Visible)
                 {
-                    // Mid-zoom a new cache would be stale by the next step and its re-rasterization would land in the
-                    // gesture. Paused, not dirty: the settle marks the cull dirty again.
-                    if (ZoomSettling) continue;
+                    // 0.1.4 paused this during a zoom gesture and rolled out 4 a frame after it: run 6 showed nodes soft for
+                    // 1.4 to 2.1 s after the settle at 500 nodes. A gesture now only makes a new cache once per 1.5x zoom-in.
                     // A node's first frame draws it live. Caching it in that frame would rasterize it twice on the render
                     // thread (live content plus bitmap) when a load already makes that frame the longest. A node with no
                     // size yet is skipped; getting a size marks the cull dirty again.
@@ -1385,6 +1399,30 @@ namespace FastNodes
                 Diagnostics.CacheModeChanges++;
             }
             if (deferred) { _cullDirty = true; Schedule(); }
+            if (_nodeSharp.Waiting && _nodeSharp.Frame(NowMs(), VisibleNodesSharp(scale)) is double softMs)
+            {
+                Diagnostics.NodeSharpEvents++;
+                Diagnostics.LastNodeSharpMs = softMs;
+                Diagnostics.NodeSharpMaxMs = Math.Max(Diagnostics.NodeSharpMaxMs, softMs);
+            }
+        }
+
+        /// <summary>
+        /// Milliseconds since the last zoom step while some visible node still shows a bitmap stretched up, else 0. See
+        /// <see cref="EditorDiagnostics.LastNodeSharpMs"/> for finished waits.
+        /// </summary>
+        public double NodesSoftForMs => _nodeSharp.SoftFor(NowMs());
+
+        /// <summary>Every visible node draws live or through a bitmap not stretched up at <paramref name="scale"/>.</summary>
+        private bool VisibleNodesSharp(double scale)
+        {
+            foreach (var c in _nodes)
+            {
+                if (c == null || c.Visibility != Visibility.Visible) continue;
+                if (!ReferenceEquals(c.CacheMode, c.EditorCache)) continue; // the app's own cache is the app's choice
+                if (!NodeCachePolicy.IsSharp((c.CacheMode as BitmapCache)?.RenderAtScale, scale)) return false;
+            }
+            return true;
         }
 
         protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
@@ -1423,7 +1461,7 @@ namespace FastNodes
             RenderGridLayer(gridLayer);
             _query.Clear();
             _graph.QueryConnections(_staticPlan.Region, _query);
-            BeginBatches();
+            BeginBatches(_staticPlan.Cached);
             int drawn = 0;
             for (int i = 0; i < _query.Count; i++)
             {
@@ -1466,16 +1504,20 @@ namespace FastNodes
             var visual = _connLayer[2];
             _rigidShift.X = _rigidShift.Y = 0;
             if (!ReferenceEquals(visual.Transform, _rigidShift)) visual.Transform = _rigidShift;
-            BeginBatches();
             if (_drag.Active && _drag.Rigid.Count > 0)
             {
                 _rigidPlan = PlanLayer(ViewWorld());
+                BeginBatches(_rigidPlan.Cached);
                 for (int i = 0; i < _drag.Rigid.Count; i++)
                     if (_rigidPlan.Region.Intersects(_graph.GetCurve(_drag.Rigid[i]).Bounds)) AddCurve(_drag.Rigid[i]);
                 _drag.Rebase(_graph);
                 Present(visual, _rigidPlan, grid: false);
             }
-            else Present(visual, null, grid: false);
+            else
+            {
+                BeginBatches();
+                Present(visual, null, grid: false);
+            }
         }
 
         /// <summary>
@@ -1631,10 +1673,11 @@ namespace FastNodes
             public StreamGeometryContext Context = null!;
         }
 
-        private void BeginBatches()
+        /// <param name="cachedLayer">The geometry is rasterized into a bitmap; see <see cref="ConnectionRenderFeatures.SplitCached"/>.</param>
+        private void BeginBatches(bool cachedLayer = false)
         {
             _pens.Thickness = ConnectionThickness;
-            _groups.Batch = Has(ConnectionRenderFeatures.Batch);
+            _groups.Batch = Has(ConnectionRenderFeatures.Batch) && !(cachedLayer && Has(ConnectionRenderFeatures.SplitCached));
             _groups.Clear();
         }
 
