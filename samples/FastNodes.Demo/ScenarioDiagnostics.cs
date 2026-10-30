@@ -22,8 +22,8 @@ namespace FastNodes.Demo
         private int _dump;
         private readonly List<string> _frameRows = new List<string>
         {
-            "preset,cull,phase,frame,t_ms,interval_ms,render_interval_ms,static_renders,grid_renders,cache_changes,cache_refreshes,vis_changes,editor_ms,"
-            + "ui_mcycles,other_mcycles,dwm_period_ms,dwm_since_vblank_ms,dwm_refreshes,dwm_frames,dwm_missed,dwm_dropped",
+            "preset,cull,phase,frame,t_ms,interval_ms,render_interval_ms,static_renders,grid_renders,cache_changes,visible_cache_changes,cache_refreshes,vis_changes,editor_ms,"
+            + "static_px_w,static_px_h,ui_mcycles,other_mcycles,dwm_period_ms,dwm_since_vblank_ms,dwm_refreshes,dwm_frames,dwm_missed,dwm_dropped",
         };
 
         private bool Diagnose(bool cull) => cull && !_video;
@@ -70,44 +70,75 @@ namespace FastNodes.Demo
         }
 
         /// <summary>
-        /// Per-frame rows for frames.csv while a measured phase runs. Dispose to stop. interval_ms is the Stopwatch delta at the frame
-        /// callback, render_interval_ms the RenderingTime delta. Light skips the cycle and DWM reads, leaving those columns empty.
+        /// Per-frame samples for frames.csv while a measured phase runs. Dispose to stop and format the rows. The frame callback only
+        /// copies numbers into a preallocated list; strings are built after the phase, so formatting never lands inside a measured frame.
+        /// interval_ms is the Stopwatch delta at the frame callback, render_interval_ms the RenderingTime delta.
+        /// <paramref name="inst"/> picks the per-frame reads: <see cref="Instrumentation.Cycles"/> adds the UI and process cycle
+        /// counters, <see cref="Instrumentation.Dwm"/> the DWM timing read. Columns for reads that are off stay empty.
         /// </summary>
-        private IDisposable FrameTimeline(string preset, bool cull, string phase, bool light = false)
+        private IDisposable FrameTimeline(string preset, bool cull, string phase, Instrumentation inst)
         {
             var d = _ed.Diagnostics;
+            bool cycles = (inst & Instrumentation.Cycles) != 0, dwmOn = (inst & Instrumentation.Dwm) != 0;
+            var samples = new List<FrameSample>(512);
             var sw = Stopwatch.StartNew();
-            double last = 0;
-            long st = d.StaticRenders, ca = d.CacheModeChanges, re = d.CacheScaleRefreshes, vi = d.VisibilityChanges, gr = d.GridRenders;
-            double ed = d.EditorFrameMs;
-            ulong ui = light ? 0 : DisplayTiming.ThreadCycles(), proc = light ? 0 : DisplayTiming.ProcessCycles();
-            DisplayTiming.DwmTimingInfo dwm = default;
-            bool hasDwm = !light && DisplayTiming.Dwm(out dwm);
-            int frame = 0;
-            void OnFrame()
-            {
-                double t = sw.Elapsed.TotalMilliseconds;
-                string extra = ",,,,,,,,";
-                if (!light)
-                {
-                    ulong ui1 = DisplayTiming.ThreadCycles(), proc1 = DisplayTiming.ProcessCycles();
-                    double uiM = (ui1 - ui) / 1e6, otherM = ((proc1 - proc) - (ui1 - ui)) / 1e6;
-                    ui = ui1; proc = proc1;
-                    string dwmCols = ",,,,,";
-                    if (hasDwm && DisplayTiming.Dwm(out var now))
-                    {
-                        double sinceVBlank = DisplayTiming.QpcToMs(Stopwatch.GetTimestamp() - (long)now.QpcVBlank);
-                        dwmCols = ScenarioReport.Line($"{DisplayTiming.PeriodMs(now):F3},{sinceVBlank:F2},{now.CRefresh - dwm.CRefresh},{now.CFrame - dwm.CFrame},{now.CFramesMissed - dwm.CFramesMissed},{now.CFramesDropped - dwm.CFramesDropped}");
-                        dwm = now;
-                    }
-                    extra = ScenarioReport.Line($",{uiM:F3},{otherM:F3},{dwmCols}");
-                }
-                _frameRows.Add(ScenarioReport.Line($"{preset},{ScenarioReport.OnOff(cull)},{phase},{frame++},{t:F2},{t - last:F2},{_w.LastRenderingIntervalMs:F2},{d.StaticRenders - st},{d.GridRenders - gr},{d.CacheModeChanges - ca},{d.CacheScaleRefreshes - re},{d.VisibilityChanges - vi},{d.EditorFrameMs - ed:F2}{extra}"));
-                last = t;
-                st = d.StaticRenders; gr = d.GridRenders; ca = d.CacheModeChanges; re = d.CacheScaleRefreshes; vi = d.VisibilityChanges; ed = d.EditorFrameMs;
-            }
+            DisplayTiming.DwmTimingInfo dwm0 = default;
+            bool hasDwm = dwmOn && DisplayTiming.Dwm(out dwm0);
+            var first = FrameSample.Take(d, _w, sw, cycles, hasDwm);
+            void OnFrame() => samples.Add(FrameSample.Take(d, _w, sw, cycles, hasDwm));
             _w.FrameRendered += OnFrame;
-            return new Unsubscribe(() => _w.FrameRendered -= OnFrame);
+            return new Unsubscribe(() =>
+            {
+                _w.FrameRendered -= OnFrame;
+                var prev = first;
+                for (int i = 0; i < samples.Count; i++)
+                {
+                    var s = samples[i];
+                    _frameRows.Add(s.Row(preset, cull, phase, i, prev, cycles, hasDwm));
+                    prev = s;
+                }
+            });
+        }
+
+        /// <summary>Raw numbers read at one frame callback. Deltas against the previous sample become one frames.csv row.</summary>
+        private readonly struct FrameSample
+        {
+            private readonly double _t, _renderInterval, _editorMs;
+            private readonly long _static, _grid, _cache, _visCache, _refresh, _vis, _ui, _proc;
+            private readonly int _staticW, _staticH;
+            private readonly DisplayTiming.DwmTimingInfo _dwm;
+            private readonly long _sinceVBlankQpc;
+
+            private FrameSample(EditorDiagnostics d, MainWindow w, Stopwatch sw, bool cycles, bool dwm)
+            {
+                _t = sw.Elapsed.TotalMilliseconds;
+                _renderInterval = w.LastRenderingIntervalMs;
+                _static = d.StaticRenders; _grid = d.GridRenders; _cache = d.CacheModeChanges; _visCache = d.VisibleCacheModeChanges;
+                _refresh = d.CacheScaleRefreshes; _vis = d.VisibilityChanges; _editorMs = d.EditorFrameMs;
+                _staticW = d.LastStaticCacheWidth; _staticH = d.LastStaticCacheHeight;
+                // Signed: the two counters are read a moment apart, so process minus UI can dip below zero on a quiet frame.
+                _ui = cycles ? (long)DisplayTiming.ThreadCycles() : 0;
+                _proc = cycles ? (long)DisplayTiming.ProcessCycles() : 0;
+                _dwm = default;
+                _sinceVBlankQpc = 0;
+                if (dwm && DisplayTiming.Dwm(out var now))
+                {
+                    _dwm = now;
+                    _sinceVBlankQpc = Stopwatch.GetTimestamp() - (long)now.QpcVBlank;
+                }
+            }
+
+            public static FrameSample Take(EditorDiagnostics d, MainWindow w, Stopwatch sw, bool cycles, bool dwm) => new FrameSample(d, w, sw, cycles, dwm);
+
+            public string Row(string preset, bool cull, string phase, int frame, in FrameSample p, bool cycles, bool dwm)
+            {
+                string cyc = cycles ? ScenarioReport.Line($"{(_ui - p._ui) / 1e6:F3},{((_proc - p._proc) - (_ui - p._ui)) / 1e6:F3}") : ",";
+                string dw = dwm && _dwm.Size != 0 && p._dwm.Size != 0
+                    ? ScenarioReport.Line($"{DisplayTiming.PeriodMs(_dwm):F3},{DisplayTiming.QpcToMs(_sinceVBlankQpc):F2},{_dwm.CRefresh - p._dwm.CRefresh},{_dwm.CFrame - p._dwm.CFrame},{_dwm.CFramesMissed - p._dwm.CFramesMissed},{_dwm.CFramesDropped - p._dwm.CFramesDropped}")
+                    : ",,,,,";
+                return ScenarioReport.Line(
+                    $"{preset},{ScenarioReport.OnOff(cull)},{phase},{frame},{_t:F2},{_t - p._t:F2},{_renderInterval:F2},{_static - p._static},{_grid - p._grid},{_cache - p._cache},{_visCache - p._visCache},{_refresh - p._refresh},{_vis - p._vis},{_editorMs - p._editorMs:F2},{_staticW},{_staticH},{cyc},{dw}");
+            }
         }
 
         private sealed class Unsubscribe : IDisposable

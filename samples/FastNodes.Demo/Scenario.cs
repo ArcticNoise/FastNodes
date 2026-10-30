@@ -208,7 +208,7 @@ namespace FastNodes.Demo
             await Frames(20);
             if (cull) await Shot(ScenarioReport.Line($"stress-{nodes}-overview"));
             await Measure(preset, cull, "overview_idle", Idle(120));
-            await MeasureLight(preset, cull, "overview_idle_lowinst", Idle(120));
+            await MeasureInstrumentation(preset, cull);
             await Measure(preset, cull, "overview_pan", PanCircle(90, 120));
             await Measure(preset, cull, "overview_zoom", ZoomInOut(EditorCenterDevice(), 6));
             // Not measured: the same zoom-in, with a dump and a screen grab mid-gesture and after the settle.
@@ -360,43 +360,58 @@ namespace FastNodes.Demo
             foreach (var m in marks) Log($"LOADMARK {preset} cull={ScenarioReport.OnOff(cull)} {phase} {m}");
             return ms;
         }
-        private async Task Measure(string preset, bool cull, string phase, Func<Task> action)
-        {
-            await Frames(10);
-            _w.Frames.Reset();
-            _w.ConnectionRender.Reset();
-            _probe.Start();
-            using (FrameTimeline(preset, cull, phase)) await action();
-            var c = _probe.Stop();
-            c.NodeCount = _ed.NodeCount;
-            c.MovedNodes = phase.Contains("drag_all", StringComparison.Ordinal) ? _ed.NodeCount : phase.Contains("drag_one", StringComparison.Ordinal) ? 1 : 0;
-            var f = _w.Frames;
-            var r = _w.ConnectionRender;
-            _perfRows.Add(ScenarioReport.PerfRow(preset, cull, phase, f, r, _ed.DrawnConnectionCount, _ed.VisibleNodeCount, Environment.WorkingSet / 1048576, c));
-            Log($"{ScenarioReport.PerfLine(preset, cull, phase, f, r, _ed.DrawnConnectionCount, _ed.VisibleNodeCount)}");
-            Log($"COST {preset} cull={ScenarioReport.OnOff(cull)} {phase}: {c.Summary(f.Count)}");
-            if (cull) _costs.Add(new PhaseCost(phase, f.Count, f.Percentile(95), c));
-            foreach (var res in PerfBudget.ForPhase(preset, cull, phase, f, c)) Budget(res);
-        }
-
         /// <summary>
-        /// Like <see cref="Measure"/> with the least instrumentation: no dispatcher probe, no HUD timer, and no cycle or DWM reads per frame.
-        /// Compare with the instrumented phase to see what the measuring itself costs.
+        /// Runs <paramref name="action"/> as a measured phase. <paramref name="inst"/> picks what runs alongside it: the HUD timer, the
+        /// dispatcher probe (cost counters and budgets), and the per-frame cycle and DWM reads. The default is probe plus cycles with the
+        /// HUD off; run 5 showed instrumented idle at 50-53 fps against 59 fps with none of it.
         /// </summary>
-        private async Task MeasureLight(string preset, bool cull, string phase, Func<Task> action)
+        private async Task Measure(string preset, bool cull, string phase, Func<Task> action, Instrumentation inst = Instrumentation.Measured)
         {
-            _w.HudEnabled = false;
+            bool hud = _w.HudEnabled;
+            _w.HudEnabled = (inst & Instrumentation.Hud) != 0;
             try
             {
                 await Frames(10);
                 _w.Frames.Reset();
                 _w.ConnectionRender.Reset();
-                using (FrameTimeline(preset, cull, phase, light: true)) await action();
+                bool probe = (inst & Instrumentation.Dispatcher) != 0;
+                if (probe) _probe.Start();
+                using (FrameTimeline(preset, cull, phase, inst)) await action();
+                var c = probe ? _probe.Stop() : null;
                 var f = _w.Frames;
-                _perfRows.Add(ScenarioReport.PerfRow(preset, cull, phase, f, _w.ConnectionRender, _ed.DrawnConnectionCount, _ed.VisibleNodeCount, Environment.WorkingSet / 1048576));
-                Log($"{ScenarioReport.PerfLine(preset, cull, phase, f, _w.ConnectionRender, _ed.DrawnConnectionCount, _ed.VisibleNodeCount)}");
+                var r = _w.ConnectionRender;
+                if (c == null)
+                {
+                    _perfRows.Add(ScenarioReport.PerfRow(preset, cull, phase, f, r, _ed.DrawnConnectionCount, _ed.VisibleNodeCount, Environment.WorkingSet / 1048576));
+                    Log($"{ScenarioReport.PerfLine(preset, cull, phase, f, r, _ed.DrawnConnectionCount, _ed.VisibleNodeCount)}");
+                    _idleP95[(preset, cull, phase)] = f.Percentile(95);
+                    return;
+                }
+                c.NodeCount = _ed.NodeCount;
+                c.MovedNodes = phase.Contains("drag_all", StringComparison.Ordinal) ? _ed.NodeCount : phase.Contains("drag_one", StringComparison.Ordinal) ? 1 : 0;
+                _perfRows.Add(ScenarioReport.PerfRow(preset, cull, phase, f, r, _ed.DrawnConnectionCount, _ed.VisibleNodeCount, Environment.WorkingSet / 1048576, c));
+                Log($"{ScenarioReport.PerfLine(preset, cull, phase, f, r, _ed.DrawnConnectionCount, _ed.VisibleNodeCount)}");
+                Log($"COST {preset} cull={ScenarioReport.OnOff(cull)} {phase}: {c.Summary(f.Count)}");
+                if (cull) _costs.Add(new PhaseCost(phase, f.Count, f.Percentile(95), c));
+                _idleP95[(preset, cull, phase)] = f.Percentile(95);
+                foreach (var res in PerfBudget.ForPhase(preset, cull, phase, f, c)) Budget(res);
             }
-            finally { _w.HudEnabled = true; }
+            finally { _w.HudEnabled = hud; }
+        }
+
+        private readonly Dictionary<(string, bool, string), double> _idleP95 = new Dictionary<(string, bool, string), double>();
+
+        /// <summary>
+        /// Idle under each instrumentation piece alone, then the budget that the measured setup costs at most a few ms of p95 over none.
+        /// </summary>
+        private async Task MeasureInstrumentation(string preset, bool cull)
+        {
+            await Measure(preset, cull, "overview_idle_lowinst", Idle(120), Instrumentation.None);
+            await Measure(preset, cull, "overview_idle_hud", Idle(120), Instrumentation.Hud);
+            await Measure(preset, cull, "overview_idle_probe", Idle(120), Instrumentation.Dispatcher);
+            await Measure(preset, cull, "overview_idle_cycles", Idle(120), Instrumentation.Cycles);
+            await Measure(preset, cull, "overview_idle_dwm", Idle(120), Instrumentation.Dwm);
+            Budget(PerfBudget.ForInstrumentation(preset, cull, _idleP95[(preset, cull, "overview_idle")], _idleP95[(preset, cull, "overview_idle_lowinst")]));
         }
 
         private void LogMonitors(string when)

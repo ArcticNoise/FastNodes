@@ -1260,6 +1260,7 @@ namespace FastNodes
                     if (_frame - c.SizedFrame < 2) { deferred = true; continue; }
                     if (budget <= 0) { deferred = true; continue; }
                     budget--;
+                    Diagnostics.VisibleCacheModeChanges++;
                 }
                 c.CacheMode = cache;
                 c.EditorCache = cache;

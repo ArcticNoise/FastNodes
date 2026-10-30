@@ -96,4 +96,12 @@ public class PerfBudgetTests
         Assert.Equal("1.500", f[Array.IndexOf(ScenarioReport.CsvHeader.Split(','), "ui_cpu_ms")]);
         Assert.Equal(columns, ScenarioReport.TimingRow("100/1000", true, "load_first_frame", 1, 5, 3, new PhaseCounters()).Split(',').Length);
     }
+
+    [Fact]
+    public void Instrumentation_that_halves_idle_fps_fails()
+    {
+        // Windows run 5, 100/1000: instrumented idle p95 33.9 ms against 16.9 ms with none.
+        Assert.False(PerfBudget.ForInstrumentation("100/1000", true, 33.9, 16.9).Ok);
+        Assert.True(PerfBudget.ForInstrumentation("100/1000", true, 17.2, 16.9).Ok);
+    }
 }

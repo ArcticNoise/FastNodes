@@ -291,6 +291,17 @@ namespace FastNodes.Demo
             return (long)c.MovedNodes * frames + full;
         }
 
+        /// <summary>Idle p95 the measured setup may add over no instrumentation: a quarter of a 60 Hz frame.</summary>
+        public const double InstrumentationSlackMs = 4;
+
+        /// <summary>
+        /// The instrumentation used for budgeted phases must not distort them: its idle p95 stays within
+        /// <see cref="InstrumentationSlackMs"/> of idle with none. Run 5 failed this at 33.9 against 16.9 ms.
+        /// </summary>
+        public static BudgetResult ForInstrumentation(string preset, bool cull, double measuredP95, double noneP95)
+            => new BudgetResult(ScenarioReport.Line($"{preset} cull={ScenarioReport.OnOff(cull)} instrumentation idle p95<=none+{InstrumentationSlackMs:F0}ms"),
+                measuredP95 <= noneP95 + InstrumentationSlackMs, ScenarioReport.Line($"measured p95={measuredP95:F1}ms none p95={noneP95:F1}ms"));
+
         public static IEnumerable<BudgetResult> ForLoad(string preset, bool cull, double ms)
         {
             var lim = LoadLimitMs(preset);
