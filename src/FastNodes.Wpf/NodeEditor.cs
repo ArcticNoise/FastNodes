@@ -366,7 +366,7 @@ namespace FastNodes
 
         /// <summary>
         /// Nodes cache only when at least this many are on screen; they go back to live below three quarters of it. Live
-        /// nodes stay sharp during a zoom and cost render-thread time per node each frame. Default 150; 0 always caches.
+        /// nodes stay sharp during a zoom and cost render-thread time per node each frame. Default 0: cache whenever the scale allows.
         /// </summary>
         public int NodeCacheMinVisible
         {

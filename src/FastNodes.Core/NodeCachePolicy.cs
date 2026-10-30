@@ -10,10 +10,12 @@ namespace FastNodes.Core
     public static class NodeCachePolicy
     {
         /// <summary>
-        /// Default visible-node count at which nodes start to cache. Run 3 measured about 0.04 ms of render-thread time per
-        /// live node per frame (100 nodes 3.7 to 7.6 ms, 500 nodes 19.3 ms), so 150 live nodes cost about 6 ms a frame.
+        /// Default visible-node count at which nodes start to cache: 0, so nodes cache whenever the scale allows. Run 3 measured
+        /// about 0.04 ms of render-thread time per live node per frame and set 150. On a 4K screen at 150% (home run 1) 100 live
+        /// nodes cost 89 Mcycles a frame on the render thread and held 100/1000 overview_pan at 33 ms; caching them (home runs
+        /// C and D, minimum 0) cut that to 4.6 Mcycles and 16.7 ms with GPU 3D load near 6%.
         /// </summary>
-        public const int DefaultMinVisible = 150;
+        public const int DefaultMinVisible = 0;
 
         /// <summary>
         /// Wanted state for the next frame. Hysteresis: the cache turns on at <paramref name="minVisible"/> visible nodes and

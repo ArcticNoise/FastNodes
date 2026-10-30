@@ -62,8 +62,15 @@ public class NodeCachePolicyTests
     [InlineData(true, 150, true)]
     [InlineData(true, 113, true)]
     [InlineData(true, 112, false)]
-    public void Caches_from_150_visible_nodes_with_hysteresis_down_to_three_quarters(bool cachedNow, int visible, bool expected)
-        => Assert.Equal(expected, NodeCachePolicy.WantCache(true, cachedNow, visible, 1, 2, NodeCachePolicy.DefaultMinVisible));
+    public void Caches_from_the_minimum_with_hysteresis_down_to_three_quarters(bool cachedNow, int visible, bool expected)
+        => Assert.Equal(expected, NodeCachePolicy.WantCache(true, cachedNow, visible, 1, 2, 150));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(100)]
+    public void Default_caches_any_visible_count(int visible)
+        => Assert.True(NodeCachePolicy.WantCache(true, false, visible, 1, 2, NodeCachePolicy.DefaultMinVisible));
 
     [Fact]
     public void Disabled_or_above_the_max_scale_renders_live_and_zero_min_always_caches()
