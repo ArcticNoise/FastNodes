@@ -938,7 +938,7 @@ namespace FastNodes
                     // with both ends moving, and the live layer redraws the rest each step.
                     _drag.Begin(_graph, nodes, Has(ConnectionRenderFeatures.RigidDrag));
                     for (int i = 0; i < nodes.Count; i++) { var c = _nodes[nodes[i].Value]; if (c != null) c.IsDragging = true; }
-                    _staticDirty = true;
+                    StaticSplitChanged();
                     _rigidDirty = true;
                 }
                 _liveDirty = true;
@@ -1172,8 +1172,21 @@ namespace FastNodes
             _mergeTimer?.Stop();
             if (!_drag.Active) return;
             _drag.Clear();
-            _staticDirty = _liveDirty = _rigidDirty = true;
+            StaticSplitChanged();
+            _liveDirty = _rigidDirty = true;
             Schedule();
+        }
+
+        /// <summary>
+        /// The set of connections the static layer leaves out changed (a drag split or merge). The single-bitmap path
+        /// redraws. Tiles refresh in place over the next frames at the normal per-frame budget, visible ones first, and each
+        /// old tile stays up until its replacement is drawn. Redrawing every visible tile in the mouse-down frame stalled
+        /// a drag start at overview, where each tile holds hundreds of wires.
+        /// </summary>
+        private void StaticSplitChanged()
+        {
+            if (UseTiles && _tilesShown) { _tileRefresh = true; _tileWork = true; }
+            else _staticDirty = true;
         }
 
         #endregion

@@ -30,6 +30,9 @@ namespace FastNodes
         /// <summary>Connections drawn into static tiles per frame before the rest wait for the next frame. At least one tile always renders.</summary>
         public int StaticTileFrameBudget { get; set; } = TilePlan.DefaultFrameBudget;
 
+        private bool _tileRefresh;
+        private readonly HashSet<TileKey> _tileStale = new();
+
         private bool UseTiles => _connLayer != null && Has(ConnectionRenderFeatures.Cache | ConnectionRenderFeatures.GridLayer | ConnectionRenderFeatures.Tiles);
 
         /// <summary>
@@ -65,6 +68,9 @@ namespace FastNodes
                 DropLevel(ref _tilePrev);
                 DropLevel(ref _tileCur);
             }
+            if (content || _tileCur == null) _tileStale.Clear();
+            else if (_tileRefresh) _tileStale.UnionWith(_tileCur.Tiles.Keys);
+            _tileRefresh = false;
             double scale = TilePlan.ChooseScale(_tileCur?.Scale ?? 0, want, !ZoomSettling);
             if (_tileCur == null || scale != _tileCur.Scale)
             {
@@ -74,6 +80,7 @@ namespace FastNodes
                     if (_tilePrev == null || Covers(_tileCur, view)) { DropLevel(ref _tilePrev); _tilePrev = _tileCur; }
                     else DropLevel(ref _tileCur);
                 }
+                _tileStale.Clear(); // the new level draws every tile fresh
                 _tileCur = new TileLevel(scale);
                 layer.Children.Add(_tileCur.Root);
             }
@@ -82,7 +89,7 @@ namespace FastNodes
             double edge = Math.Max(view.Width, view.Height);
             _tileKeys.Clear();
             TilePlan.Enumerate(view.Inflate(edge * TilePlan.Margin), cur.World, _tileKeys);
-            _tileKeys.RemoveAll(k => cur.Tiles.ContainsKey(k));
+            _tileKeys.RemoveAll(k => cur.Tiles.ContainsKey(k) && !_tileStale.Contains(k));
             TilePlan.Prioritize(_tileKeys, view, cur.World);
 
             // A content change shows no stale tiles: the visible ones all draw this frame, the margin over the next ones.
@@ -106,7 +113,7 @@ namespace FastNodes
             _tileDrop.Clear();
             foreach (var kv in cur.Tiles)
                 if (!TilePlan.TileBox(kv.Key, cur.World).Intersects(keep)) _tileDrop.Add(kv.Key);
-            foreach (var k in _tileDrop) { cur.Root.Children.Remove(cur.Tiles[k]); cur.Tiles.Remove(k); }
+            foreach (var k in _tileDrop) { cur.Root.Children.Remove(cur.Tiles[k]); cur.Tiles.Remove(k); _tileStale.Remove(k); }
 
             if (_tilePrev != null && Covers(cur, view)) DropLevel(ref _tilePrev);
             if (more) { _tileWork = true; Schedule(); }
@@ -150,6 +157,9 @@ namespace FastNodes
             }
             var visual = new DrawingVisual();
             Present(visual, drawn > 0 ? new LayerCachePlan(clip, level.Scale, true) : (LayerCachePlan?)null, grid: false);
+            // A refreshed tile replaces its old visual in the same frame, so the old bitmap shows until the new one does.
+            if (level.Tiles.TryGetValue(k, out var old)) level.Root.Children.Remove(old);
+            _tileStale.Remove(k);
             level.Tiles[k] = visual;
             level.Root.Children.Add(visual);
             return Math.Max(1, drawn);
