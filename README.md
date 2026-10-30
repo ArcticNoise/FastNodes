@@ -97,9 +97,9 @@ A `Socket`'s identity is its `DataContext` (or `Item` if set). Connection items 
 | Data | `ItemsSource`, `ItemTemplate`, `ItemTemplateSelector`, `ItemContainerStyle` (inherited); `ConnectionsSource`, `ConnectionSourcePath`, `ConnectionTargetPath`, `ConnectionStrokePath` |
 | Look | `ConnectionStroke`, `SelectedConnectionStroke`, `PendingConnectionStroke`, `RejectedConnectionStroke`, `ConnectionThickness` (world units), `Curvature`, `SelectionFill`, `SelectionStroke`, `Background`, `Template` |
 | View | `Zoom`, `ViewportOffset` (both TwoWay), `MinZoom`, `MaxZoom`, `ViewTransform` (read only, bind a grid brush to it), `FitToContent()`, `ScreenToWorld()`, `WorldToScreen()`, `VisibleWorld` |
-| Behaviour | `ConnectCommand` (parameter `ConnectionRequest`, CanExecute is the rule and drives live drop feedback), `DisconnectCommand` (connection item), `DeleteNodesCommand` (list of node items), `AllowCycles`, `GridSnap`, `CullNodes` |
+| Behaviour | `ConnectCommand` (parameter `ConnectionRequest`, CanExecute is the rule and drives live drop feedback), `DisconnectCommand` (connection item), `DeleteNodesCommand` (list of node items), `AllowCycles`, `GridSnap`, `CullNodes`, `CacheNodes`, `NodeCacheMaxScale`, `CacheConnectionsWhileZooming` |
 | Selection | `SelectAll()`, `ClearSelection()`, `NodeContainer.IsSelected` |
-| Diagnostics | `NodeCount`, `ConnectionCount`, `DrawnConnectionCount`, `LiveConnectionCount`, `VisibleNodeCount`, `LastConnectionRenderMilliseconds`, `Mode`, `GetSocketPosition(socketItem)` |
+| Diagnostics | `NodeCount`, `ConnectionCount`, `DrawnConnectionCount`, `LiveConnectionCount`, `VisibleNodeCount`, `LastConnectionRenderMilliseconds`, `Mode`, `GetSocketPosition(socketItem)`, `Diagnostics` (layout, arrange, socket and render counters; `Snapshot()`, `Reset()`) |
 
 `NodeContainer : ContentControl` has `Location` (TwoWay), `IsSelected` (TwoWay), `IsDragging` (read only), visual states `Selected/Unselected` and `Dragging/Idle`, and `InvalidateSocketAnchors()` for layouts that move sockets without re-arranging them.
 
@@ -127,7 +127,20 @@ Connections are not elements, by design: thousands of `Path` elements are the ma
 ## Performance
 
 Core micro benchmarks (Linux, .NET 8, BenchmarkDotNet) are in `docs/bench`. Every hot path allocates 0 bytes.
-Real frame times need Windows. Run `verify/run-verification.ps1`; it writes `perf-summary.md`.
+Real frame times need Windows. Run `verify/run-verification.ps1`; it writes `perf-summary.md` with explicit budgets.
+
+What keeps frames cheap:
+
+- Pan and zoom change one `MatrixTransform`. No node is measured or arranged.
+- Moving a node arranges only that node. The node panel does not re-arrange its other children.
+- Socket positions are cached relative to their node and recomputed only when the node's layout changes.
+- Nodes render through a `BitmapCache` at the current zoom (`CacheNodes`), refreshed once after zooming settles.
+- Connections are a few batched geometries, cached as a bitmap while the wheel is turning (`CacheConnectionsWhileZooming`).
+- Keep node templates flat. Each element in a node template is paid for once per node.
+- Over Remote Desktop, .NET 8 renders WPF in software unless the app sets
+  `<RuntimeHostConfigurationOption Include="Switch.System.Windows.Media.EnableHardwareAccelerationInRdp" Value="true" />`.
+  The demo sets it. It is an application setting, so a library cannot set it for you.
+- A tiled grid brush with a scaling `Transform` is re-rasterized at every zoom step. The demo resizes the tile instead.
 
 ## Verify on Windows
 
@@ -139,6 +152,8 @@ pwsh -File verify/run-verification.ps1 -SkipVideo                              #
 ```
 
 Do not touch the mouse while it runs. The scenario uses real OS input.
+Outputs: `perf-summary.md`, `summary.csv`, `measure/` (log, perf.csv, screenshots), `fastnodes-demo.mp4`
+(only the demo's monitor, 20 fps, at most 1080 lines, kept under 25 MB) and `artifacts-small.zip` (everything except the video).
 A failing stage does not stop the run. The script ends with a summary table (also in `artifacts/summary.csv`)
 and exits 1 if any stage failed. Only a failed build stops it early.
 

@@ -5,7 +5,8 @@
 
 .DESCRIPTION
   Pass 1 (measure): runs the scenario without the recorder so ffmpeg does not steal CPU from the numbers.
-  Pass 2 (video):   runs the same scenario again while ffmpeg records the desktop.
+  Pass 2 (video):   runs a short scenario (--video) while ffmpeg records only the demo's monitor, capped under 25 MB.
+  Then writes perf-summary.md and artifacts-small.zip (everything except the MP4, under 25 MB).
   Do not touch the mouse or keyboard while it runs. Takes a few minutes.
   A failing test project does not stop the run. Every stage runs, the summary at the end lists what failed,
   and the exit code is non-zero if anything failed. Only a failed build stops early, since nothing else can run.
@@ -85,13 +86,18 @@ if ($Bench) {
 $demo = Join-Path $root "samples/FastNodes.Demo/bin/Release/net8.0-windows/FastNodes.Demo.dll"
 if (-not (Test-Path $demo)) { throw "demo not found at $demo" }
 
-function Run-Scenario($dir) {
+function Start-Demo($dir, [string[]]$extra) {
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    $p = Start-Process -FilePath "dotnet" -ArgumentList @("`"$demo`"", "--scenario", "`"$dir`"") -PassThru `
+    $argList = @("`"$demo`"", "--scenario", "`"$dir`"") + $extra
+    $p = Start-Process -FilePath "dotnet" -ArgumentList $argList -PassThru `
         -RedirectStandardOutput (Join-Path $dir "stdout.txt") -RedirectStandardError (Join-Path $dir "stderr.txt")
     # Touch the handle now. Without it, Start-Process -PassThru can report ExitCode as $null after the
     # process ends, and a $null exit code would read as success.
     $null = $p.Handle
+    return $p
+}
+
+function Wait-Demo($p) {
     if (-not $p.WaitForExit($TimeoutMinutes * 60 * 1000)) {
         $p.Kill()
         return -1
@@ -101,9 +107,11 @@ function Run-Scenario($dir) {
     return [int]$p.ExitCode
 }
 
+function Run-Scenario($dir) { return Wait-Demo (Start-Demo $dir @()) }
+
 function Show-Log($dir) {
     $log = Join-Path $dir "scenario.log"
-    if (Test-Path $log) { Get-Content $log | Select-String "PASS|FAIL|RESULT|LOAD" | ForEach-Object { $_.Line } }
+    if (Test-Path $log) { Get-Content $log | Select-String "PASS|FAIL|RESULT|LOAD |RENDER|WARN|BUDGETS" | ForEach-Object { $_.Line } }
     else { Write-Host "no scenario.log in $dir" -ForegroundColor Red }
     $err = Join-Path $dir "stderr.txt"
     if ((Test-Path $err) -and (Get-Item $err).Length -gt 0) { Write-Host "stderr:"; Get-Content $err | Select-Object -First 40 }
@@ -117,12 +125,31 @@ function Scenario-Detail($code, $dir) {
     }
 }
 
+# The scenario's last line is "RESULT PASS" or "RESULT FAIL (x failed checks, y failed budgets)".
+# Functional checks and perf budgets are separate stages, so a slow machine does not hide a broken feature.
+function Scenario-Counts($dir) {
+    $log = Join-Path $dir "scenario.log"
+    if (-not (Test-Path $log)) { return $null }
+    $text = Get-Content $log -Raw
+    if ($text -match "RESULT PASS") { return @{ Checks = 0; Budgets = 0 } }
+    if ($text -match "RESULT FAIL \((\d+) failed checks, (\d+) failed budgets\)") { return @{ Checks = [int]$Matches[1]; Budgets = [int]$Matches[2] } }
+    return $null
+}
+
 Step "scenario pass 1 (measure, no recorder)"
 $code = Run-Scenario $measureDir
 Write-Host "scenario exit code $code"
 Show-Log $measureDir
-Record "scenario pass 1 (checks + perf)" ($code -eq 0) (Scenario-Detail $code $measureDir)
+$counts = Scenario-Counts $measureDir
+if ($null -eq $counts) {
+    Record "scenario pass 1 checks" $false (Scenario-Detail $code $measureDir)
+} else {
+    Record "scenario pass 1 checks" ($counts.Checks -eq 0) "$($counts.Checks) failed checks; $(Scenario-Detail $code $measureDir)"
+    Record "perf budgets" ($counts.Budgets -eq 0) "$($counts.Budgets) over budget; BUDGET lines in $(Join-Path $measureDir 'scenario.log')"
+}
 
+$video = Join-Path $OutDir "fastnodes-demo.mp4"
+$videoCapMB = 24
 if (-not $SkipVideo) {
     Step "ffmpeg"
     $ffmpeg = Get-Command ffmpeg -ErrorAction SilentlyContinue
@@ -136,30 +163,82 @@ if (-not $SkipVideo) {
         Write-Warning "ffmpeg not found and could not be installed. Skipping the video."
         Record "video" $false "ffmpeg not found and could not be installed"
     } else {
-        Step "scenario pass 2 (recording)"
-        $video = Join-Path $OutDir "fastnodes-demo.mp4"
-        $psi = New-Object System.Diagnostics.ProcessStartInfo
-        $psi.FileName = $ffmpeg.Source
-        $psi.Arguments = "-y -loglevel error -f gdigrab -framerate 30 -draw_mouse 1 -i desktop -c:v libx264 -preset ultrafast -crf 26 -pix_fmt yuv420p `"$video`""
-        $psi.UseShellExecute = $false
-        $psi.RedirectStandardInput = $true
-        $rec = [System.Diagnostics.Process]::Start($psi)
-        Start-Sleep -Seconds 2
-        if ($rec.HasExited) {
-            # ffmpeg could not open the desktop (for example a locked screen or an RDP session that was minimized).
-            Record "video" $false "ffmpeg exited at start with code $($rec.ExitCode); see its message above"
+        Step "scenario pass 2 (recording the demo's monitor)"
+        # The demo runs a short scenario (--video), writes its monitor's physical pixel rectangle to capture-rect.txt,
+        # and waits for a file named go before it starts. We record only that rectangle.
+        # Why the monitor rectangle and not gdigrab title=: title capture sizes the window with the system DPI and is wrong
+        # on mixed-DPI setups, it can capture black for hardware-rendered windows, and it depends on the window title.
+        # The demo is maximized and topmost, so its monitor rectangle shows exactly the demo.
+        $capDir = $videoDir
+        if (Test-Path $capDir) { Remove-Item -Recurse -Force $capDir }
+        $demoProc = Start-Demo $capDir @("--video")
+        $rectFile = Join-Path $capDir "capture-rect.txt"
+        $deadline = (Get-Date).AddSeconds(60)
+        while (-not (Test-Path $rectFile) -and -not $demoProc.HasExited -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+        Start-Sleep -Milliseconds 200
+
+        # 20 fps, scaled down to at most 1080 lines, CRF 30 with a 1.5 Mbit/s ceiling: about 11 MB per minute at worst.
+        $encode = "-vf `"scale=-2:'min(1080,ih)':flags=bicubic,format=yuv420p`" -c:v libx264 -preset veryfast -crf 30 -maxrate 1500k -bufsize 3000k -movflags +faststart"
+        $inputs = @()
+        if (Test-Path $rectFile) {
+            $r = (Get-Content $rectFile -Raw).Trim() -split "\s+" | ForEach-Object { [int]::Parse($_, $inv) }
+            # libx264 needs even sizes.
+            $w = $r[2] - ($r[2] % 2); $h = $r[3] - ($r[3] % 2)
+            $inputs += [pscustomobject]@{ Method = "monitor-rect $($r[0]),$($r[1]) ${w}x$h"; Args = "-offset_x $($r[0]) -offset_y $($r[1]) -video_size ${w}x$h -i desktop" }
+        }
+        $inputs += [pscustomobject]@{ Method = "window-title"; Args = "-i `"title=FastNodes demo`"" }
+        $inputs += [pscustomobject]@{ Method = "full-desktop"; Args = "-i desktop" }
+
+        $rec = $null; $method = "none"
+        foreach ($in in $inputs) {
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = $ffmpeg.Source
+            $psi.Arguments = "-y -loglevel error -f gdigrab -framerate 20 -draw_mouse 1 $($in.Args) $encode `"$video`""
+            $psi.UseShellExecute = $false
+            $psi.RedirectStandardInput = $true
+            Write-Host "ffmpeg $($psi.Arguments)"
+            $try = [System.Diagnostics.Process]::Start($psi)
+            Start-Sleep -Seconds 2
+            if (-not $try.HasExited) { $rec = $try; $method = $in.Method; break }
+            Write-Warning "gdigrab $($in.Method) failed with code $($try.ExitCode); trying the next capture method"
+        }
+        New-Item -ItemType File -Force -Path (Join-Path $capDir "go") | Out-Null
+        $code2 = Wait-Demo $demoProc
+        Write-Host "recorded scenario exit code $code2"
+        $counts2 = Scenario-Counts $capDir
+        # While ffmpeg records, frame times are not representative, so only the functional checks count here.
+        Record "scenario pass 2 checks (recorded)" ($null -ne $counts2 -and $counts2.Checks -eq 0) (Scenario-Detail $code2 $capDir)
+        if ($null -eq $rec) {
+            Record "video" $false "every gdigrab capture method failed to start; see the warnings above"
         } else {
-            $code2 = Run-Scenario $videoDir
-            Write-Host "recorded scenario exit code $code2"
-            Record "scenario pass 2 (recorded)" ($code2 -eq 0) (Scenario-Detail $code2 $videoDir)
             try {
                 $rec.StandardInput.Write("q")
                 $rec.StandardInput.Flush()
             } catch { Write-Warning "could not stop ffmpeg cleanly: $($_.Exception.Message)" }
             if (-not $rec.WaitForExit(30000)) { $rec.Kill() }
             $haveVideo = (Test-Path $video) -and ((Get-Item $video).Length -gt 0)
-            if ($haveVideo) { Write-Host ("video {0} ({1:N1} MB)" -f $video, ((Get-Item $video).Length / 1MB)) }
-            Record "video" $haveVideo $video
+            if ($haveVideo -and (Get-Item $video).Length -gt $videoCapMB * 1MB) {
+                # Two-pass re-encode to a bitrate that fits the cap, from the measured duration.
+                $ffprobe = Join-Path (Split-Path $ffmpeg.Source) "ffprobe.exe"
+                $dur = 0.0
+                if (Test-Path $ffprobe) { $dur = [double]::Parse((& $ffprobe -v error -show_entries format=duration -of csv=p=0 $video).Trim(), $inv) }
+                $big = Join-Path $OutDir "fastnodes-demo-full.mp4"
+                Move-Item -Force $video $big
+                if ($dur -gt 0) {
+                    $kbps = [int](($videoCapMB - 2) * 8192 / $dur)
+                    Push-Location $OutDir
+                    & $ffmpeg.Source -y -loglevel error -i $big -c:v libx264 -preset medium -b:v "${kbps}k" -pass 1 -an -f null NUL
+                    & $ffmpeg.Source -y -loglevel error -i $big -c:v libx264 -preset medium -b:v "${kbps}k" -pass 2 -an -movflags +faststart $video
+                    Pop-Location
+                } else {
+                    & $ffmpeg.Source -y -loglevel error -i $big -vf "scale=-2:720" -c:v libx264 -preset medium -crf 36 -an -movflags +faststart $video
+                }
+                if (Test-Path $video) { Remove-Item -Force $big } else { Move-Item -Force $big $video }
+            }
+            $haveVideo = (Test-Path $video) -and ((Get-Item $video).Length -gt 0)
+            $mb = 0.0
+            if ($haveVideo) { $mb = (Get-Item $video).Length / 1MB; Write-Host ("video {0} ({1:N1} MB, {2})" -f $video, $mb, $method) }
+            Record "video" ($haveVideo -and $mb -lt 25) ("{0} ({1:N1} MB, capture {2})" -f $video, $mb, $method)
         }
     }
 }
@@ -170,12 +249,28 @@ $md = Join-Path $OutDir "perf-summary.md"
 $lines = @("# FastNodes Windows perf summary", "",
     "Machine: $env:COMPUTERNAME, $([System.Environment]::OSVersion), $([System.Environment]::ProcessorCount) logical CPUs.",
     "Frame interval is the time between presented WPF frames (CompositionTarget.Rendering). 16.7 ms means vsync-bound at 60 Hz.",
-    "", "| preset | cull | phase | frames | mean ms | p95 ms | p99 ms | max ms | fps | conn layer ms (mean/p95) | drawn conns | visible nodes |",
-    "|---|---|---|---|---|---|---|---|---|---|---|---|")
+    "Per frame: UI cpu is the UI thread; other cpu is the rest of the process, mostly the WPF render thread.",
+    "Render op p95 is the Render-priority dispatcher operation (layout plus Rendering handlers plus the UI side of rendering).",
+    "Layout/frame counts LayoutUpdated passes. Canvas m+a counts node-panel Measure and Arrange calls in the phase; container arr counts node arranges.",
+    "", "| preset | cull | phase | frames | p50 ms | p95 ms | max ms | fps | UI cpu/frame | other cpu/frame | render op p95 | layout/frame | canvas m+a | container arr | editor ms/frame | conn draws | visible nodes |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+function PerFrame($v, $n) { if ([double]$n -gt 0 -and "$v" -ne "") { return ([double]::Parse("$v", $inv) / [double]$n).ToString("F2", $inv) } return "" }
 if (Test-Path $csv) {
     # perf.csv is comma-separated with invariant numbers. Import-Csv uses "," unless -UseCulture is given; do not add it.
     foreach ($r in Import-Csv -Path $csv -Delimiter ",") {
-        $lines += "| $($r.preset) | $($r.cull) | $($r.phase) | $($r.frames) | $($r.mean_ms) | $($r.p95_ms) | $($r.p99_ms) | $($r.max_ms) | $($r.fps) | $($r.conn_layer_mean_ms) / $($r.conn_layer_p95_ms) | $($r.drawn_connections) | $($r.visible_nodes) |"
+        $n = $r.frames
+        $canvas = ""
+        if ("$($r.canvas_measures)" -ne "") { $canvas = [string]([long]$r.canvas_measures + [long]$r.canvas_arranges) }
+        $lines += "| $($r.preset) | $($r.cull) | $($r.phase) | $n | $($r.p50_ms) | $($r.p95_ms) | $($r.max_ms) | $($r.fps) | $(PerFrame $r.ui_cpu_ms $n) | $(PerFrame $r.other_cpu_ms $n) | $($r.render_op_p95_ms) | $(PerFrame $r.layout_passes $n) | $canvas | $($r.container_arranges) | $(PerFrame $r.editor_frame_ms $n) | $([long]("0" + $r.static_renders) + [long]("0" + $r.live_renders)) | $($r.visible_nodes) |"
+    }
+    $log = Join-Path $measureDir "scenario.log"
+    if (Test-Path $log) {
+        $lines += "", "## Environment", ""
+        $lines += Get-Content $log | Select-String "RENDER|WARN|Editor size" | ForEach-Object { "    " + $_.Line }
+        $lines += "", "## Budgets", ""
+        $lines += Get-Content $log | Select-String -CaseSensitive " BUDGET" | ForEach-Object { "    " + $_.Line }
+        $lines += "", "## Load stages", ""
+        $lines += Get-Content $log | Select-String "LOADSTAGE" | ForEach-Object { "    " + $_.Line }
     }
     Record "perf summary" $true $md
 } else {
@@ -186,6 +281,25 @@ $lines | Set-Content -Path $md -Encoding UTF8
 Get-Content $md
 
 Copy-Item (Join-Path $measureDir "*.png") $OutDir -ErrorAction SilentlyContinue
+
+Step "artifacts-small.zip (everything except video)"
+# Small enough to send anywhere: no MP4, and screenshots only once (from measure/), not the top-level copies or the recorded pass. The MP4 stays a separate file.
+$small = Join-Path $OutDir "artifacts-small.zip"
+if (Test-Path $small) { Remove-Item -Force $small }
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$files = Get-ChildItem -Path $OutDir -Recurse -File | Where-Object {
+    $_.Extension -ne ".mp4" -and $_.FullName -ne $small -and $_.Name -notlike "ffmpeg2pass*" -and
+    -not ($_.Extension -eq ".png" -and ($_.DirectoryName -eq $OutDir -or $_.FullName.StartsWith($videoDir, [System.StringComparison]::OrdinalIgnoreCase))) }
+$zip = [System.IO.Compression.ZipFile]::Open($small, [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+    foreach ($f in $files) {
+        $rel = $f.FullName.Substring($OutDir.Length).TrimStart('\', '/').Replace('\', '/')
+        [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal)
+    }
+} finally { $zip.Dispose() }
+$smallMB = (Get-Item $small).Length / 1MB
+Record "artifacts-small.zip" ($smallMB -lt 25) ("{0} ({1:N1} MB, {2} files)" -f $small, $smallMB, @($files).Count)
 Write-Host "`nArtifacts in $OutDir"
 
 Step "summary"
