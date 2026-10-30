@@ -30,6 +30,13 @@ namespace FastNodes.Demo
         /// <summary>Writes the editor's visual tree to visual-tree/NN-name.txt and logs a one-line summary.</summary>
         private void DumpTree(string name)
         {
+            try { DumpTreeCore(name); }
+            catch (Exception ex) when (ex is IOException || ex is InvalidOperationException || ex is UnauthorizedAccessException)
+            { Log($"DIAG dump {name} failed: {ex.GetType().Name} {ex.Message}"); }
+        }
+
+        private void DumpTreeCore(string name)
+        {
             string dir = Path.Combine(_dir, "visual-tree");
             Directory.CreateDirectory(dir);
             string file = Path.Combine(dir, ScenarioReport.Line($"{++_dump:D2}-{name}.txt"));
@@ -95,6 +102,16 @@ namespace FastNodes.Demo
         /// included (RenderTargetBitmap re-renders the tree instead). Saves NN-name.png and returns the sharpness score.
         /// </summary>
         private double Grab(string name)
+        {
+            try { return GrabCore(name); }
+            catch (Exception ex) when (ex is IOException || ex is InvalidOperationException || ex is ExternalException || ex is ArgumentException)
+            {
+                Log($"DIAG grab {name} failed: {ex.GetType().Name} {ex.Message}");
+                return double.NaN;
+            }
+        }
+
+        private double GrabCore(string name)
         {
             var origin = _ed.PointToScreen(new Point(0, 0));
             double dpi = Dpi();
