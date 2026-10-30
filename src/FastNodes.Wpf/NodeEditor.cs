@@ -526,6 +526,7 @@ namespace FastNodes
                 Diagnostics.CacheScaleRefreshes++;
             }
             _cullDirty = true; // resumes a cache rollout the gesture paused
+            if (_staticPlanThin) _staticDirty = true;
             MarkStaticIfViewEscapes();
             Schedule();
         }
@@ -634,7 +635,7 @@ namespace FastNodes
                 _ctl.Forget(id);
                 _graph.RemoveNode(id);
                 _nodes[id.Value] = null;
-                if (_drag.Active) { _drag.Clear(); _rigidDirty = _liveDirty = true; }
+                if (_drag.Active) ReleaseDrag();
             }
             c.Id = null;
             c.Editor = null;
@@ -908,6 +909,7 @@ namespace FastNodes
 
             if (_ctl.Mode == InteractionMode.DraggingNodes && Has(ConnectionRenderFeatures.LiveDragLayer))
             {
+                if (_dragHeld) ReleaseDrag(); // a new drag: merge the last one into the static render this starts anyway
                 if (!_drag.Active)
                 {
                     // Split once per drag: the static layer drops every attached connection, the rigid layer takes the ones
@@ -1099,17 +1101,57 @@ namespace FastNodes
             if (_ctl.Mode == InteractionMode.DraggingNodes) return;
             bool wasDragging = false;
             foreach (var c in _nodes) if (c != null && c.IsDragging) { c.IsDragging = false; wasDragging = true; }
-            if (_drag.Active)
+            if (_drag.Active && !_dragHeld)
             {
-                _drag.Clear();
-                _liveDirty = _rigidDirty = true;
-                wasDragging = true;
+                // The live and rigid layers already show the dropped nodes' connections where they ended. Merging them back
+                // into the static layer re-rasterizes all of it on the render thread (run 5: a frame of about 200 ms after
+                // each drag), so that waits for the editor to go idle.
+                _dragHeld = true;
+                StartMergeTimer();
+                return;
             }
             if (wasDragging)
             {
                 _staticDirty = true;
                 Schedule();
             }
+        }
+
+        /// <summary>A finished drag whose connections are still split off the static layer, waiting for the merge.</summary>
+        private bool _dragHeld;
+        private DispatcherTimer? _mergeTimer;
+
+        /// <summary>Idle time after a drag before its connections merge back into the static layer.</summary>
+        public static TimeSpan DragMergeDelay { get; set; } = TimeSpan.FromMilliseconds(300);
+
+        private void StartMergeTimer()
+        {
+            if (_mergeTimer == null)
+            {
+                _mergeTimer = new DispatcherTimer(DispatcherPriority.ApplicationIdle, Dispatcher);
+                _mergeTimer.Tick += (_, __) =>
+                {
+                    _mergeTimer.Stop();
+                    if (!_dragHeld) return;
+                    if (_ctl.Mode != InteractionMode.Idle || ZoomSettling) { _mergeTimer.Start(); return; }
+                    _staticDirty = true; // the static render merges the held drag first
+                    Schedule();
+                };
+            }
+            _mergeTimer.Stop();
+            _mergeTimer.Interval = DragMergeDelay;
+            _mergeTimer.Start();
+        }
+
+        /// <summary>Ends the drag split, held or not: everything goes back to the static layer on its next render.</summary>
+        private void ReleaseDrag()
+        {
+            _dragHeld = false;
+            _mergeTimer?.Stop();
+            if (!_drag.Active) return;
+            _drag.Clear();
+            _staticDirty = _liveDirty = _rigidDirty = true;
+            Schedule();
         }
 
         #endregion
@@ -1132,10 +1174,13 @@ namespace FastNodes
 
         private void MarkAllConnectionsDirty()
         {
-            if (_drag.Active) _liveDirty = _rigidDirty = true;
+            if (_drag.Active && !_dragHeld) _liveDirty = _rigidDirty = true;
             else _staticDirty = true;
             Schedule();
         }
+
+        /// <summary>The static layer was drawn mid-zoom with <see cref="LayerCache.GestureMargin"/>; the settle redraws it with the full one.</summary>
+        private bool _staticPlanThin;
 
         private void MarkStaticIfViewEscapes()
         {
@@ -1174,7 +1219,8 @@ namespace FastNodes
             OnSettleFrame();
             long t0 = EditorDiagnostics.Now();
             var d = Diagnostics;
-            if (_graph.ConnectionVersion != _drawnConnVersion && !_drag.Active) _staticDirty = true;
+            if (_graph.ConnectionVersion != _drawnConnVersion && (!_drag.Active || _dragHeld)) _staticDirty = true;
+            if (_staticDirty && _dragHeld) ReleaseDrag(); // any static render merges a held drag: it costs the same
             if (_drag.Active && !_rigidDirty) TrackRigid();
             if (_cullDirty)
             {
@@ -1233,7 +1279,9 @@ namespace FastNodes
                 if (c == null || !c.Id.HasValue) continue;
                 Box b = _graph.GetNodeBounds(c.Id.Value);
                 // Nodes not measured yet have no size; keep them visible so they can measure.
-                bool show = !cull || b.Width == 0 || c.IsDragging || keep.Intersects(b);
+                // Dragged nodes are culled like the rest. Forcing them visible showed every node at a select-all drag start
+                // and set off a bitmap cache rollout over all of them (run 5, 500/5000: 390 visibility changes in one frame).
+                bool show = !cull || b.Width == 0 || keep.Intersects(b);
                 var want = show ? Visibility.Visible : Visibility.Hidden;
                 if (c.Visibility != want) { c.Visibility = want; Diagnostics.VisibilityChanges++; }
                 if (show) visible++;
@@ -1292,9 +1340,17 @@ namespace FastNodes
         private void RenderStatic()
         {
             if (_connLayer == null) return;
-            // Mid-drag the static layer is re-rendered at drag start and the view rarely moves, so a thin margin keeps that
-            // first frame cheaper. Drag end re-renders it with the full margin for panning.
-            _staticPlan = PlanLayer(ViewWorld(), _drag.Active ? LayerCache.DragMargin : LayerCache.CachedMargin);
+            Box view = ViewWorld();
+            // A drag start keeps the drawn region when it still covers the view at this scale, so the bitmap keeps its size.
+            // Run 5 switched to a thinner margin there and a frame of about 200 ms followed; whether a resized bitmap is the
+            // cause is open, and frames.csv static_px_w/h now records the size. Mid-zoom the margin is thin: a zoom-in only
+            // shrinks the view, and the redraw is sharper the smaller it is.
+            bool keepPlan = _drag.Active && _hasStaticPlan && !LayerCache.NeedsRedraw(_staticPlan, view, DeviceScalePerWorld, settled: true);
+            if (!keepPlan)
+            {
+                _staticPlan = PlanLayer(view, ZoomSettling ? LayerCache.GestureMargin : LayerCache.CachedMargin);
+                _staticPlanThin = ZoomSettling;
+            }
             _hasStaticPlan = true;
             _drawnConnVersion = _graph.ConnectionVersion;
             bool gridLayer = _staticPlan.Cached && Has(ConnectionRenderFeatures.GridLayer);

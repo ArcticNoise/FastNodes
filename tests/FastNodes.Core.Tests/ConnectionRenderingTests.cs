@@ -18,11 +18,11 @@ public class LayerCacheTests
     }
 
     [Fact]
-    public void Drag_margin_plans_a_bitmap_45_percent_of_the_full_one_that_still_covers_the_view()
+    public void Gesture_margin_plans_a_bitmap_45_percent_of_the_full_one_that_still_covers_the_view()
     {
         var view = new Box(100, 50, 2560, 1337);
         var full = LayerCache.Plan(view, 1, cache: true);
-        var drag = LayerCache.Plan(view, 1, cache: true, margin: LayerCache.DragMargin);
+        var drag = LayerCache.Plan(view, 1, cache: true, margin: LayerCache.GestureMargin);
         Assert.Equal(2816, drag.PixelWidth, 6);
         Assert.Equal(1593, drag.PixelHeight, 6);
         Assert.True(drag.Region.ContainsBox(view));
@@ -179,5 +179,19 @@ public class DragSplitTests
         g.MoveNode(b, new Vec(215, 0));
         Assert.True(split.TryCommonOffset(g, out var d));
         Assert.Equal(new Vec(5, 0), d);
+    }
+
+    [Fact]
+    public void Mid_zoom_a_cached_layer_redraws_once_stretched_twice_and_never_on_zoom_out()
+    {
+        var view = new Box(0, 0, 1000, 500);
+        var drawn = LayerCache.Plan(view, 1, cache: true);
+        var inner = new Box(300, 150, 400, 200);
+        Assert.False(LayerCache.NeedsRedraw(drawn, inner, 1.99, settled: false));
+        Assert.True(LayerCache.NeedsRedraw(drawn, inner, 2.0, settled: false));
+        Assert.False(LayerCache.NeedsRedraw(drawn, view, 0.9, settled: false));
+        var vector = LayerCache.Plan(view, 1, cache: false);
+        Assert.False(LayerCache.NeedsRedraw(vector, inner, 3, settled: false)); // vectors do not blur
+        Assert.True(LayerCache.NeedsRedraw(drawn, inner, 1.5, settled: true));
     }
 }

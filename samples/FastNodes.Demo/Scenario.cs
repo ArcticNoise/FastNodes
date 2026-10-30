@@ -222,6 +222,8 @@ namespace FastNodes.Demo
             if (cull) await Shot(ScenarioReport.Line($"stress-{nodes}-closeup"));
             await Measure(preset, cull, "closeup_pan", PanCircle(250, 120));
             await DragOne(preset, cull, "closeup_drag_one_node");
+            // The drag's connections merge back into the static layer once the editor idles; this shows what that costs.
+            await Measure(preset, cull, "closeup_after_drag_idle", Idle(40));
             // Worst case: select every node and drag them all, so every connection is attached to a moving node.
             await DragAll(preset, cull, "closeup_drag_all_nodes");
             if (Diagnose(cull))

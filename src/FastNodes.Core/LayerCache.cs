@@ -45,10 +45,17 @@ namespace FastNodes.Core
         public const double CachedMargin = 0.25;
 
         /// <summary>
-        /// Cached margin while nodes are dragged. Drag start re-renders the static layer without the dragged connections; a
-        /// 5% margin makes that bitmap 2816 x 1593 on a 2560 x 1337 view, 45% of the 3840 x 2617 full-margin one. The view rarely moves mid-drag.
+        /// Cached margin for a redraw in the middle of a zoom gesture. A zoom-in only shrinks the view, so 5% covers it; the
+        /// bitmap is 2816 x 1593 on a 2560 x 1337 view, 45% of the 3840 x 2617 full-margin one. The settle redraws it with the full margin.
         /// </summary>
-        public const double DragMargin = 0.05;
+        public const double GestureMargin = 0.05;
+
+        /// <summary>
+        /// Mid-zoom stretch of a cached layer at which it is redrawn at the current scale. Run 5's 100/1000 mid-zoom grab was a
+        /// bitmap stretched about 4.4 times with a sharpness ratio of 3.99 against the settled one; at 2 a six-notch zoom-in
+        /// redraws about twice.
+        /// </summary>
+        public const double SharpenStretch = 2.0;
 
         /// <summary>Uncached (vector) margin per side, as the editor used before caching: redraws are cheap to skip, geometry is not cached.</summary>
         public const double VectorMargin = 0.5;
@@ -75,12 +82,14 @@ namespace FastNodes.Core
 
         /// <summary>
         /// Whether a layer drawn for <paramref name="drawn"/> must be redrawn to show <paramref name="view"/> at <paramref name="scale"/>.
-        /// Mid-gesture only an uncovered view forces a redraw; the bitmap stretches meanwhile. Once settled, a scale change does too.
+        /// Mid-gesture an uncovered view forces a redraw, and so does a cached bitmap stretched to <see cref="SharpenStretch"/>;
+        /// below that it stretches. Once settled, any scale change does too.
         /// </summary>
         public static bool NeedsRedraw(in LayerCachePlan drawn, Box view, double scale, bool settled)
         {
             if (!drawn.Region.ContainsBox(view)) return true;
-            return settled && ScaleDiffers(drawn.Scale, scale);
+            if (settled) return ScaleDiffers(drawn.Scale, scale);
+            return drawn.Cached && scale >= drawn.Scale * SharpenStretch;
         }
 
         public static bool ScaleDiffers(double drawn, double wanted) => Math.Abs(drawn - wanted) > ScaleTolerance * wanted;
