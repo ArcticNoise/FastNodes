@@ -29,11 +29,17 @@ namespace FastNodes.Demo
         private readonly NodeEditor _ed;
         private readonly StringBuilder _log = new StringBuilder();
         private readonly List<string> _perfRows = new List<string>();
+        private readonly PhaseProbe _probe;
+        private readonly bool _video;
         private int _failures;
+        private int _budgetFailures;
         private int _shot;
 
-        public Scenario(MainWindow window, MainViewModel vm, string outDir)
+        /// <param name="video">Short run for the screen recording: no ablations, no cull-off runs, no load breakdown.</param>
+        public Scenario(MainWindow window, MainViewModel vm, string outDir, bool video = false)
         {
+            _video = video;
+            _probe = new PhaseProbe(window.Editor);
             _w = window;
             _vm = vm;
             _dir = Path.GetFullPath(outDir);
@@ -62,16 +68,22 @@ namespace FastNodes.Demo
             Log($"FastNodes scenario. OS {Environment.OSVersion}. .NET {Environment.Version}. Render tier {RenderCapability.Tier >> 16}.");
             Native.SetForegroundWindow(new WindowInteropHelper(_w).Handle);
             await Frames(30);
-            Log($"Editor size {_ed.ActualWidth:F0}x{_ed.ActualHeight:F0} DIP.");
+            Log($"Editor size {_ed.ActualWidth:F0}x{_ed.ActualHeight:F0} DIP. DPI scale {Dpi():F2}. Mode {(_video ? "video" : "measure")}.");
+            bool rdpHw = AppContext.TryGetSwitch("Switch.System.Windows.Media.EnableHardwareAccelerationInRdp", out bool v) && v;
+            Log($"RENDER remote session={SystemParameters.IsRemoteSession} rdp-hw-switch={rdpHw} tier={RenderCapability.Tier >> 16} process-render-mode={RenderOptions.ProcessRenderMode} cpus={Environment.ProcessorCount}");
+            if (SystemParameters.IsRemoteSession && !rdpHw)
+                Log($"WARN remote desktop session without the hardware switch: WPF renders in software, so frame times measure the CPU rasterizer.");
 
             await InteractionChecks();
 
             foreach (var (n, l) in new[] { (100, 1000), (500, 5000) })
-                foreach (bool cull in new[] { true, false })
+                foreach (bool cull in _video ? new[] { true } : new[] { true, false })
                     await StressRun(n, l, cull);
 
+            int checks = _failures - _budgetFailures;
+            Log($"BUDGETS {(_budgetFailures == 0 ? "PASS" : "FAIL")} ({_budgetFailures} over budget)");
             if (_failures == 0) Log($"RESULT PASS");
-            else Log($"RESULT FAIL ({_failures} failed checks)");
+            else Log($"RESULT FAIL ({checks} failed checks, {_budgetFailures} failed budgets)");
             return _failures == 0 ? 0 : 1;
         }
 
@@ -113,15 +125,24 @@ namespace FastNodes.Demo
             Check($"drag node header moves node (moved {moved.X:F0},{moved.Y:F0} world)", Math.Abs(moved.X - 160 / z) < 3 && Math.Abs(moved.Y - 90 / z) < 3);
             await Shot("node-moved");
 
-            // Rubber band selects the two number nodes.
-            var bandFrom = WorldToDevice(new Point(-60, -60));
-            var bandTo = WorldToDevice(new Point(260, 330));
-            await DragLeft(bandFrom, bandTo, 15, midShot: "rubber-band");
-            var selected = _vm.Nodes.Where(n => n.IsSelected).ToList();
-            Check($"rubber band selects number nodes ({selected.Count} selected)", selected.Count == 2 && selected.Contains(a) && selected.Contains(_vm.NumberB!));
+            // Rubber band around the two number nodes. The band is built from their on-screen rectangles, and must start on empty canvas.
+            var b = _vm.NumberB!;
+            var band = BandAround(a, b, out var bandFrom, out var bandTo, out var expected);
+            if (band == null)
+                Check($"rubber band precondition: no empty-canvas corner around the number nodes", false);
+            else
+            {
+                Log($"BAND from {bandFrom.X:F0},{bandFrom.Y:F0} to {bandTo.X:F0},{bandTo.Y:F0} device px; nodes the band touches: {expected.Count}");
+                await DragLeft(bandFrom, bandTo, 15, midShot: "rubber-band");
+                var selected = _vm.Nodes.Where(n => n.IsSelected).ToList();
+                Check($"rubber band selects number nodes ({selected.Count} selected)",
+                    selected.Contains(a) && selected.Contains(b) && selected.All(expected.Contains));
+            }
 
-            // Group drag moves both selected nodes.
-            var a0 = a.Position; var b0 = _vm.NumberB!.Position;
+            // Group drag moves both selected nodes. Select them explicitly so this check does not depend on the rubber band.
+            Select(a, b);
+            await Frames(3);
+            var a0 = a.Position; var b0 = b.Position;
             var aHeader = WorldToDevice(new Point(a.Position.X + 30, a.Position.Y + 12));
             await DragLeft(aHeader, new Point(aHeader.X + 40, aHeader.Y + 60), 15);
             Check($"group drag moves the whole selection", a.Position != a0 && ((_vm.NumberB!.Position - b0) - (a.Position - a0)).Length < 1e-6);
@@ -144,11 +165,15 @@ namespace FastNodes.Demo
             Check($"wheel zooms around the cursor (zoom {z0:F2} to {_ed.Zoom:F2}, drift {(after - cursorDip).Length:F2} DIP)", _ed.Zoom > z0 * 1.2 && (after - cursorDip).Length < 1.5);
             await Shot("pan-zoom");
 
-            // Delete key removes the selection and its connections.
+            // Delete key removes the selection and its connections. Explicit selection again, so this check stands alone.
+            Select(a, b);
+            _ed.Focus();
+            await Frames(3);
             int nodesBefore = _vm.Nodes.Count;
             Native.Key(Native.VkDelete);
             await Frames(5);
-            Check($"delete removes selected nodes", _vm.Nodes.Count == nodesBefore - 2 && !_vm.Connections.Any(x => x.Source.Node == a));
+            Check($"delete removes selected nodes ({nodesBefore - _vm.Nodes.Count} removed)",
+                _vm.Nodes.Count == nodesBefore - 2 && !_vm.Nodes.Contains(a) && !_vm.Nodes.Contains(b) && !_vm.Connections.Any(x => x.Source.Node == a || x.Source.Node == b));
             await Shot("deleted");
         }
 
@@ -158,14 +183,20 @@ namespace FastNodes.Demo
         {
             string preset = ScenarioReport.Preset(nodes, links);
             _ed.CullNodes = cull;
-            var sw = Stopwatch.StartNew();
-            _vm.LoadStress(nodes, links);
-            await Frames(1);
-            sw.Stop();
+            if (!_video)
+            {
+                // Load breakdown: tear down the previous graph, load nodes without connections, then clear again,
+                // so the budgeted load below starts from an empty editor and each stage has its own number.
+                await TimedLoad(preset, cull, "unload_previous", () => _vm.Clear());
+                await TimedLoad(preset, cull, "load_nodes_only", () => _vm.LoadStress(nodes, 0));
+                _vm.Clear();
+                await Frames(10);
+            }
+            double loadMs = await TimedLoad(preset, cull, "load_first_frame", () => _vm.LoadStress(nodes, links));
             await Frames(20);
-            Log($"LOAD {preset} cull={cull} first frame after {sw.Elapsed.TotalMilliseconds:F0} ms. Editor nodes={_ed.NodeCount} connections={_ed.ConnectionCount}.");
+            Log($"LOAD {preset} cull={cull} first frame after {loadMs:F0} ms. Editor nodes={_ed.NodeCount} connections={_ed.ConnectionCount}.");
             Check($"{preset} all connections resolved", _ed.NodeCount == nodes && _ed.ConnectionCount == links);
-            _perfRows.Add(ScenarioReport.TimingRow(preset, cull, "load_first_frame", 1, sw.Elapsed.TotalMilliseconds, Environment.WorkingSet / 1048576));
+            foreach (var r in PerfBudget.ForLoad(preset, cull, loadMs)) Budget(r);
 
             _ed.FitToContent(20);
             await Frames(20);
@@ -200,18 +231,82 @@ namespace FastNodes.Demo
             }
             _ed.ClearSelection();
             await Frames(5);
+
+            if (cull && !_video) await Ablations(preset, nodes);
         }
 
+        /// <summary>
+        /// The same overview pan and zoom with one cost removed at a time. The difference from the full phase is what that part costs.
+        /// Information only; no budgets.
+        /// </summary>
+        private async Task Ablations(string preset, int nodes)
+        {
+            _ed.FitToContent(20);
+            await Frames(20);
+            bool small = nodes <= 100;
+
+            _ed.CacheNodes = false;
+            await Measure(preset, true, "ablate_nocache_overview_pan", PanCircle(90, 120));
+            await Measure(preset, true, "ablate_nocache_overview_zoom", ZoomInOut(EditorCenterDevice(), 6));
+            _ed.CacheNodes = true;
+
+            _w.SetLayerVisible("nodes", false);
+            await Measure(preset, true, "ablate_nonodes_overview_pan", PanCircle(90, 120));
+            _w.SetLayerVisible("nodes", true);
+            if (!small) return;
+
+            _ed.CacheConnectionsWhileZooming = false;
+            await Measure(preset, true, "ablate_noconncache_overview_zoom", ZoomInOut(EditorCenterDevice(), 6));
+            _ed.CacheConnectionsWhileZooming = true;
+
+            _w.SetGridVisible(false);
+            await Measure(preset, true, "ablate_nogrid_overview_pan", PanCircle(90, 120));
+            _w.SetGridVisible(true);
+
+            _w.SetLayerVisible("connections", false);
+            await Measure(preset, true, "ablate_noconnections_overview_pan", PanCircle(90, 120));
+            _w.SetLayerVisible("connections", true);
+            await Frames(10);
+        }
+
+        /// <summary>Runs a synchronous graph change and waits for the first frame after it, with a probe around both.</summary>
+        private async Task<double> TimedLoad(string preset, bool cull, string phase, Action change)
+        {
+            await Frames(5);
+            _probe.Start();
+            var sw = Stopwatch.StartNew();
+            change();
+            double syncMs = sw.Elapsed.TotalMilliseconds;
+            await Frames(1);
+            sw.Stop();
+            var c = _probe.Stop();
+            double ms = sw.Elapsed.TotalMilliseconds;
+            _perfRows.Add(ScenarioReport.TimingRow(preset, cull, phase, 1, ms, Environment.WorkingSet / 1048576, c));
+            Log($"LOADSTAGE {preset} cull={ScenarioReport.OnOff(cull)} {phase}: total={ms:F0}ms sync={syncMs:F0}ms prepare={c.ContainerPrepareMs:F0}ms/{c.ContainersPrepared} sockets={c.SocketRegistrationMs:F0}ms canvas-layout={c.CanvasLayoutMs:F0}ms editor-frame={c.EditorFrameMs:F0}ms");
+            Log($"LOADSTAGE {preset} {phase} {c.Summary(1)}");
+            Log($"LOADSTAGE {preset} {phase} ops by priority: {_probe.OpsByPriority()} | top: {_probe.TopOps(6)}");
+            return ms;
+        }
         private async Task Measure(string preset, bool cull, string phase, Func<Task> action)
         {
             await Frames(10);
             _w.Frames.Reset();
             _w.ConnectionRender.Reset();
+            _probe.Start();
             await action();
+            var c = _probe.Stop();
             var f = _w.Frames;
             var r = _w.ConnectionRender;
-            _perfRows.Add(ScenarioReport.PerfRow(preset, cull, phase, f, r, _ed.DrawnConnectionCount, _ed.VisibleNodeCount, Environment.WorkingSet / 1048576));
+            _perfRows.Add(ScenarioReport.PerfRow(preset, cull, phase, f, r, _ed.DrawnConnectionCount, _ed.VisibleNodeCount, Environment.WorkingSet / 1048576, c));
             Log($"{ScenarioReport.PerfLine(preset, cull, phase, f, r, _ed.DrawnConnectionCount, _ed.VisibleNodeCount)}");
+            Log($"COST {preset} cull={ScenarioReport.OnOff(cull)} {phase}: {c.Summary(f.Count)}");
+            foreach (var res in PerfBudget.ForPhase(preset, cull, phase, f, c)) Budget(res);
+        }
+
+        private void Budget(BudgetResult r)
+        {
+            if (!r.Ok) { _failures++; _budgetFailures++; }
+            Log($"BUDGET {r}");
         }
 
         private Func<Task> Idle(int frames) => () => Frames(frames);
@@ -309,6 +404,49 @@ namespace FastNodes.Demo
         }
 
         private Point EditorCenterDevice() => _ed.PointToScreen(new Point(_ed.ActualWidth / 2, _ed.ActualHeight / 2));
+
+        private void Select(params NodeViewModel[] nodes)
+        {
+            _ed.ClearSelection();
+            foreach (var n in nodes) n.IsSelected = true;
+        }
+
+        /// <summary>Editor-space rectangle of a node's container as drawn now.</summary>
+        private Rect EditorRectOf(NodeViewModel n)
+        {
+            var c = (FrameworkElement)_ed.ItemContainerGenerator.ContainerFromItem(n);
+            return c.TransformToAncestor(_ed).TransformBounds(new Rect(c.RenderSize));
+        }
+
+        /// <summary>
+        /// A band 24 DIP outside two nodes, started from the first corner that is inside the editor and on empty canvas.
+        /// Returns the band in editor DIP and the device points to drag between; <paramref name="touched"/> lists every node the band overlaps.
+        /// </summary>
+        private Rect? BandAround(NodeViewModel a, NodeViewModel b, out Point from, out Point to, out List<NodeViewModel> touched)
+        {
+            var band = Rect.Union(EditorRectOf(a), EditorRectOf(b));
+            band.Inflate(24, 24);
+            var bounds = new Rect(2, 2, _ed.ActualWidth - 4, _ed.ActualHeight - 4);
+            touched = _vm.Nodes.Where(n => EditorRectOf(n).IntersectsWith(band)).ToList();
+            var corners = new[] { band.TopLeft, band.TopRight, band.BottomLeft, band.BottomRight };
+            for (int i = 0; i < 4; i++)
+            {
+                Point start = corners[i], end = corners[3 - i];
+                if (!bounds.Contains(start) || !bounds.Contains(end) || !OnEmptyCanvas(start)) continue;
+                from = _ed.PointToScreen(start);
+                to = _ed.PointToScreen(end);
+                return band;
+            }
+            from = to = default;
+            return null;
+        }
+
+        private bool OnEmptyCanvas(Point editorPoint)
+        {
+            for (DependencyObject? d = _ed.InputHitTest(editorPoint) as DependencyObject; d != null && d != _ed; d = VisualTreeHelper.GetParent(d))
+                if (d is NodeContainer) return false;
+            return _ed.InputHitTest(editorPoint) != null;
+        }
 
         private NodeViewModel? NodeNearCenter()
         {

@@ -65,7 +65,7 @@
         </DataTemplate>
         <DataTemplate DataType="{x:Type local:OutputNode}">
             <ContentControl Template="{StaticResource NodeShell}" Background="#FF3C8A4F" Focusable="False">
-                <TextBlock Text="out" Foreground="{StaticResource Muted}" Width="60" />
+                <FrameworkElement Width="60" />
             </ContentControl>
         </DataTemplate>
         <DataTemplate DataType="{x:Type local:NoteNode}">
@@ -73,13 +73,46 @@
                 <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Width="220" MinHeight="60" />
             </ContentControl>
         </DataTemplate>
-        <!-- Stress nodes: lean template, no controls in the body. -->
+        <!-- Stress nodes: one flat Grid, no nested ItemsControls. About 30 elements per node instead of about 60.
+             Sockets name their identity with Item, so they need no per-socket DataContext. -->
         <DataTemplate DataType="{x:Type local:StressNode}">
-            <ContentControl x:Name="Shell" Template="{StaticResource NodeShell}" Background="#FF2F6FB0" Focusable="False" />
+            <Grid Width="180">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="28" />
+                    <RowDefinition Height="24" />
+                    <RowDefinition Height="24" />
+                    <RowDefinition Height="24" />
+                    <RowDefinition Height="24" />
+                    <RowDefinition Height="8" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border x:Name="Header" Grid.ColumnSpan="2" Background="#FF2F6FB0" CornerRadius="5,5,0,0">
+                    <TextBlock Text="{Binding Title}" Foreground="White" FontWeight="SemiBold" Margin="10,0" VerticalAlignment="Center" />
+                </Border>
+                <fn:Socket Grid.Row="1" Direction="Input" Item="{Binding Inputs[0]}" BorderBrush="{Binding Inputs[0].Brush}" HorizontalAlignment="Left" Margin="-7,0,0,0" />
+                <TextBlock Grid.Row="1" Text="{Binding Inputs[0].Name}" Foreground="{StaticResource Muted}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Outputs[0].Name}" Foreground="{StaticResource Muted}" Margin="0,0,12,0" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                <fn:Socket Grid.Row="1" Grid.Column="1" Direction="Output" Item="{Binding Outputs[0]}" BorderBrush="{Binding Outputs[0].Brush}" HorizontalAlignment="Right" Margin="0,0,-7,0" />
+                <fn:Socket Grid.Row="2" Direction="Input" Item="{Binding Inputs[1]}" BorderBrush="{Binding Inputs[1].Brush}" HorizontalAlignment="Left" Margin="-7,0,0,0" />
+                <TextBlock Grid.Row="2" Text="{Binding Inputs[1].Name}" Foreground="{StaticResource Muted}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Outputs[1].Name}" Foreground="{StaticResource Muted}" Margin="0,0,12,0" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                <fn:Socket Grid.Row="2" Grid.Column="1" Direction="Output" Item="{Binding Outputs[1]}" BorderBrush="{Binding Outputs[1].Brush}" HorizontalAlignment="Right" Margin="0,0,-7,0" />
+                <fn:Socket Grid.Row="3" Direction="Input" Item="{Binding Inputs[2]}" BorderBrush="{Binding Inputs[2].Brush}" HorizontalAlignment="Left" Margin="-7,0,0,0" />
+                <TextBlock Grid.Row="3" Text="{Binding Inputs[2].Name}" Foreground="{StaticResource Muted}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Outputs[2].Name}" Foreground="{StaticResource Muted}" Margin="0,0,12,0" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                <fn:Socket Grid.Row="3" Grid.Column="1" Direction="Output" Item="{Binding Outputs[2]}" BorderBrush="{Binding Outputs[2].Brush}" HorizontalAlignment="Right" Margin="0,0,-7,0" />
+                <fn:Socket Grid.Row="4" Direction="Input" Item="{Binding Inputs[3]}" BorderBrush="{Binding Inputs[3].Brush}" HorizontalAlignment="Left" Margin="-7,0,0,0" />
+                <TextBlock Grid.Row="4" Text="{Binding Inputs[3].Name}" Foreground="{StaticResource Muted}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Outputs[3].Name}" Foreground="{StaticResource Muted}" Margin="0,0,12,0" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                <fn:Socket Grid.Row="4" Grid.Column="1" Direction="Output" Item="{Binding Outputs[3]}" BorderBrush="{Binding Outputs[3].Brush}" HorizontalAlignment="Right" Margin="0,0,-7,0" />
+            </Grid>
             <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding Kind}" Value="1"><Setter TargetName="Shell" Property="Background" Value="#FFB04F8A" /></DataTrigger>
-                <DataTrigger Binding="{Binding Kind}" Value="2"><Setter TargetName="Shell" Property="Background" Value="#FF3C8A4F" /></DataTrigger>
-                <DataTrigger Binding="{Binding Kind}" Value="3"><Setter TargetName="Shell" Property="Background" Value="#FF6B6F78" /></DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="1"><Setter TargetName="Header" Property="Background" Value="#FFB04F8A" /></DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="2"><Setter TargetName="Header" Property="Background" Value="#FF3C8A4F" /></DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="3"><Setter TargetName="Header" Property="Background" Value="#FF6B6F78" /></DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
     </Window.Resources>
@@ -116,8 +149,9 @@
                        DeleteNodesCommand="{Binding DeleteNodesCommand}"
                        SelectedConnectionStroke="#FFFFB03B">
             <fn:NodeEditor.Background>
-                <DrawingBrush TileMode="Tile" Viewport="0,0,32,32" ViewportUnits="Absolute"
-                              Transform="{Binding ViewTransform, ElementName=Editor}">
+                <!-- Grid dots. MainWindow keeps the tile between 16 and 64 screen pixels as you zoom, with no brush transform. -->
+                <DrawingBrush x:Name="GridBrush" TileMode="Tile" Viewport="0,0,32,32" ViewportUnits="Absolute"
+                              RenderOptions.CachingHint="Cache">
                     <DrawingBrush.Drawing>
                         <DrawingGroup>
                             <GeometryDrawing Brush="#FF1B1D22" Geometry="M0,0 H32 V32 H0 Z" />

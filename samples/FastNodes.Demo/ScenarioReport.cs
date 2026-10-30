@@ -1,18 +1,21 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using FastNodes.Core;
 
 namespace FastNodes.Demo
 {
     /// <summary>
-    /// Every line the scenario writes for the verification script: scenario.log lines and perf.csv rows.
+    /// Every line the scenario writes for the verification script: scenario.log lines and perf.csv rows, plus the perf budgets.
     /// The script parses these, so they are culture-invariant on every machine.
     /// No WPF types here, so the Linux test project compiles this file and checks it under comma-decimal cultures.
     /// </summary>
     public static class ScenarioReport
     {
         public const string CsvHeader =
-            "preset,cull,phase,frames,mean_ms,p50_ms,p95_ms,p99_ms,max_ms,fps,conn_layer_mean_ms,conn_layer_p95_ms,drawn_connections,visible_nodes,working_set_mb";
+            "preset,cull,phase,frames,mean_ms,p50_ms,p95_ms,p99_ms,max_ms,fps,conn_layer_mean_ms,conn_layer_p95_ms,drawn_connections,visible_nodes,working_set_mb,"
+            + PhaseCounters.CsvColumns;
 
         /// <summary>Formats a log line with the invariant culture. Taking FormattableString makes that the only option.</summary>
         public static string Line(FormattableString line) => FormattableString.Invariant(line);
@@ -20,14 +23,15 @@ namespace FastNodes.Demo
         public static string Preset(int nodes, int links) => Line($"{nodes}/{links}");
 
         public static string PerfRow(string preset, bool cull, string phase, FrameTimeStats frames, FrameTimeStats connectionLayer,
-            int drawnConnections, int visibleNodes, long workingSetMb)
+            int drawnConnections, int visibleNodes, long workingSetMb, PhaseCounters? counters = null)
             => string.Join(",", preset, OnOff(cull), phase, I(frames.Count),
                 F(frames.Mean), F(frames.Percentile(50)), F(frames.Percentile(95)), F(frames.Percentile(99)), F(frames.Max), F(frames.Fps),
-                F(connectionLayer.Mean), F(connectionLayer.Percentile(95)), I(drawnConnections), I(visibleNodes), I(workingSetMb));
+                F(connectionLayer.Mean), F(connectionLayer.Percentile(95)), I(drawnConnections), I(visibleNodes), I(workingSetMb),
+                PhaseCounters.Csv(counters));
 
         /// <summary>A row with a single timing, for example the first frame after a load.</summary>
-        public static string TimingRow(string preset, bool cull, string phase, int frames, double ms, long workingSetMb)
-            => string.Join(",", preset, OnOff(cull), phase, I(frames), F(ms), "", "", "", "", "", "", "", "", "", I(workingSetMb));
+        public static string TimingRow(string preset, bool cull, string phase, int frames, double ms, long workingSetMb, PhaseCounters? counters = null)
+            => string.Join(",", preset, OnOff(cull), phase, I(frames), F(ms), "", "", "", "", "", "", "", "", "", I(workingSetMb), PhaseCounters.Csv(counters));
 
         public static string PerfLine(string preset, bool cull, string phase, FrameTimeStats frames, FrameTimeStats connectionLayer,
             int drawnConnections, int visibleNodes)
@@ -37,6 +41,114 @@ namespace FastNodes.Demo
 
         public static string F(double v) => v.ToString("F3", CultureInfo.InvariantCulture);
 
-        private static string I(long v) => v.ToString(CultureInfo.InvariantCulture);
+        internal static string I(long v) => v.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// What one measured phase cost, split by where the time went. Filled by the WPF scenario, formatted here.
+    /// UI CPU is the UI thread; other CPU is every other thread in the process, which is mostly the WPF render thread.
+    /// Render ops are Render-priority dispatcher operations: layout, CompositionTarget.Rendering handlers and the UI side of rendering.
+    /// </summary>
+    public sealed class PhaseCounters
+    {
+        public const string CsvColumns =
+            "wall_ms,ui_cpu_ms,other_cpu_ms,gc0,gc1,gc2,gc_pause_ms,render_ops,render_op_ms,render_op_p95_ms,render_op_max_ms,input_op_ms,"
+            + "layout_passes,canvas_measures,canvas_arranges,canvas_layout_ms,direct_arranges,container_arranges,socket_anchor_updates,"
+            + "editor_frame_ms,cull_ms,static_renders,live_renders,visibility_changes,cache_mode_changes,zindex_changes,"
+            + "containers_prepared,container_prepare_ms,socket_registration_ms";
+
+        public double WallMs, UiCpuMs, OtherCpuMs, GcPauseMs, RenderOpMs, RenderOpP95Ms, RenderOpMaxMs, InputOpMs, CanvasLayoutMs, EditorFrameMs, CullMs;
+        public double ContainerPrepareMs, SocketRegistrationMs;
+        public long ContainersPrepared;
+        public long Gc0, Gc1, Gc2, RenderOps, LayoutPasses, CanvasMeasures, CanvasArranges, DirectArranges, ContainerArranges, SocketAnchorUpdates;
+        public long StaticRenders, LiveRenders, VisibilityChanges, CacheModeChanges, ZIndexChanges;
+
+        public static string Csv(PhaseCounters? c)
+        {
+            if (c == null) return string.Join(",", Enumerable.Repeat("", CsvColumns.Split(',').Length));
+            string F(double v) => ScenarioReport.F(v);
+            string I(long v) => ScenarioReport.I(v);
+            return string.Join(",", F(c.WallMs), F(c.UiCpuMs), F(c.OtherCpuMs), I(c.Gc0), I(c.Gc1), I(c.Gc2), F(c.GcPauseMs),
+                I(c.RenderOps), F(c.RenderOpMs), F(c.RenderOpP95Ms), F(c.RenderOpMaxMs), F(c.InputOpMs),
+                I(c.LayoutPasses), I(c.CanvasMeasures), I(c.CanvasArranges), F(c.CanvasLayoutMs), I(c.DirectArranges), I(c.ContainerArranges),
+                I(c.SocketAnchorUpdates), F(c.EditorFrameMs), F(c.CullMs), I(c.StaticRenders), I(c.LiveRenders), I(c.VisibilityChanges),
+                I(c.CacheModeChanges), I(c.ZIndexChanges), I(c.ContainersPrepared), F(c.ContainerPrepareMs), F(c.SocketRegistrationMs));
+        }
+
+        public string Summary(int frames)
+        {
+            double perFrame(double v) => frames > 0 ? v / frames : 0;
+            return ScenarioReport.Line(
+                $"cpu ui={UiCpuMs:F0}ms other={OtherCpuMs:F0}ms wall={WallMs:F0}ms | render ops {RenderOps} p95={RenderOpP95Ms:F2}ms max={RenderOpMaxMs:F2}ms ui-busy/frame={perFrame(RenderOpMs + InputOpMs):F2}ms | layout passes/frame={perFrame(LayoutPasses):F2} canvas measure={CanvasMeasures} arrange={CanvasArranges} ({CanvasLayoutMs:F1}ms) direct={DirectArranges} container={ContainerArranges} anchors={SocketAnchorUpdates} | editor/frame={perFrame(EditorFrameMs):F2}ms cull={CullMs:F1}ms static={StaticRenders} live={LiveRenders} vis={VisibilityChanges} cache={CacheModeChanges} z={ZIndexChanges} | gc {Gc0}/{Gc1}/{Gc2} pause={GcPauseMs:F1}ms");
+        }
+    }
+
+    /// <summary>One budget verdict. The scenario logs it as a BUDGET PASS or BUDGET FAIL check.</summary>
+    public readonly struct BudgetResult
+    {
+        public BudgetResult(string name, bool ok, string detail) { Name = name; Ok = ok; Detail = detail; }
+        public string Name { get; }
+        public bool Ok { get; }
+        public string Detail { get; }
+        public override string ToString() => (Ok ? "PASS " : "FAIL ") + Name + " (" + Detail + ")";
+    }
+
+    /// <summary>
+    /// Explicit perf budgets. Frame budgets apply to the culled runs of the standard phases; ablation and cull-off phases are information only.
+    /// 100/1000: p50 at most 17.5 ms (one 60 Hz frame) and p95 at most 34 ms (at most one missed frame).
+    /// 500/5000: p50 at most 34 ms and p95 at most 50 ms. Pan and zoom must not run a single node-panel layout pass;
+    /// drags may arrange only the moved nodes. Loads: 100 nodes in 400 ms, 500 nodes in 1000 ms.
+    /// </summary>
+    public static class PerfBudget
+    {
+        public static readonly string[] FramePhases = { "overview_pan", "overview_zoom", "closeup_pan", "closeup_drag_one_node", "closeup_drag_all_nodes" };
+
+        public static (double P50, double P95)? FrameLimits(string preset) => preset switch
+        {
+            "100/1000" => (17.5, 34.0),
+            "500/5000" => (34.0, 50.0),
+            _ => null,
+        };
+
+        public static double? LoadLimitMs(string preset) => preset switch
+        {
+            "100/1000" => 400,
+            "500/5000" => 1000,
+            _ => null,
+        };
+
+        public static IEnumerable<BudgetResult> ForPhase(string preset, bool cull, string phase, FrameTimeStats frames, PhaseCounters? c)
+        {
+            if (!cull || Array.IndexOf(FramePhases, phase) < 0) yield break;
+            var lim = FrameLimits(preset);
+            if (lim.HasValue)
+            {
+                double p50 = frames.Percentile(50), p95 = frames.Percentile(95);
+                yield return new BudgetResult(ScenarioReport.Line($"{preset} {phase} frame p50<={lim.Value.P50:F1}ms"), p50 <= lim.Value.P50, ScenarioReport.Line($"p50={p50:F1}ms"));
+                yield return new BudgetResult(ScenarioReport.Line($"{preset} {phase} frame p95<={lim.Value.P95:F1}ms"), p95 <= lim.Value.P95, ScenarioReport.Line($"p95={p95:F1}ms"));
+            }
+            if (c == null) yield break;
+            bool drag = phase.StartsWith("closeup_drag", StringComparison.Ordinal);
+            long canvas = c.CanvasMeasures + c.CanvasArranges;
+            if (drag)
+            {
+                yield return new BudgetResult(ScenarioReport.Line($"{preset} {phase} no full node-panel layout"), canvas <= 2,
+                    ScenarioReport.Line($"canvas measure+arrange={canvas}, allowed 2 for drag start and end"));
+                yield return new BudgetResult(ScenarioReport.Line($"{preset} {phase} arranges only moved nodes"), c.ContainerArranges <= c.DirectArranges + 4,
+                    ScenarioReport.Line($"container arranges={c.ContainerArranges} direct={c.DirectArranges}"));
+            }
+            else
+            {
+                yield return new BudgetResult(ScenarioReport.Line($"{preset} {phase} zero node layout"), canvas == 0 && c.ContainerArranges == 0,
+                    ScenarioReport.Line($"canvas measure+arrange={canvas} container arranges={c.ContainerArranges}"));
+            }
+        }
+
+        public static IEnumerable<BudgetResult> ForLoad(string preset, bool cull, double ms)
+        {
+            var lim = LoadLimitMs(preset);
+            if (!cull || !lim.HasValue) yield break;
+            yield return new BudgetResult(ScenarioReport.Line($"{preset} load to first frame<={lim.Value:F0}ms"), ms <= lim.Value, ScenarioReport.Line($"{ms:F0}ms"));
+        }
     }
 }

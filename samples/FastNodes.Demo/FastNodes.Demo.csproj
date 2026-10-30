@@ -8,6 +8,10 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <!-- .NET 8 renders WPF in software over Remote Desktop unless this is set. The scenario logs whether the session is remote. -->
+    <RuntimeHostConfigurationOption Include="Switch.System.Windows.Media.EnableHardwareAccelerationInRdp" Value="true" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\FastNodes.Wpf\FastNodes.Wpf.csproj" />
   </ItemGroup>
 </Project>

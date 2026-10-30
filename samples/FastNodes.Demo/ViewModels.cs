@@ -257,6 +257,14 @@ namespace FastNodes.Demo
             Preset = "Showcase";
         }
 
+        /// <summary>Empties the graph.</summary>
+        public void Clear()
+        {
+            NumberA = NumberB = null; Math = null; Color = null; Output = null; Note = null;
+            Nodes = new ObservableCollection<NodeViewModel>();
+            Connections = new ObservableCollection<ConnectionViewModel>();
+        }
+
         public void LoadStress(int nodeCount, int linkCount)
         {
             var spec = SyntheticGraph.Generate(nodeCount, linkCount);

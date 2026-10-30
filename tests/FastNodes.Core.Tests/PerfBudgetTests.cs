@@ -1,0 +1,77 @@
+using FastNodes.Core;
+using FastNodes.Demo;
+using Xunit;
+
+namespace FastNodes.Core.Tests;
+
+public class PerfBudgetTests
+{
+    private static FrameTimeStats Frames(double each, int count = 100, double spike = 0, int spikes = 0)
+    {
+        var s = new FrameTimeStats(count);
+        for (int i = 0; i < count; i++) s.Add(i < spikes ? spike : each);
+        return s;
+    }
+
+    [Fact]
+    public void Smooth_pan_without_layout_passes_every_budget()
+    {
+        var results = PerfBudget.ForPhase("100/1000", true, "overview_pan", Frames(16.7), new PhaseCounters()).ToList();
+        Assert.Equal(3, results.Count);
+        Assert.All(results, r => Assert.True(r.Ok, r.ToString()));
+    }
+
+    [Fact]
+    public void One_missed_frame_in_twenty_is_allowed_but_more_is_not()
+    {
+        Assert.All(PerfBudget.ForPhase("100/1000", true, "closeup_pan", Frames(16.7, 100, 33.4, 5), null), r => Assert.True(r.Ok, r.ToString()));
+        var p95 = PerfBudget.ForPhase("100/1000", true, "closeup_pan", Frames(16.7, 100, 50, 6), null).Single(r => r.Name.Contains("p95", StringComparison.Ordinal));
+        Assert.False(p95.Ok);
+    }
+
+    [Fact]
+    public void A_node_panel_layout_pass_during_pan_or_zoom_fails()
+    {
+        var c = new PhaseCounters { CanvasArranges = 1 };
+        Assert.Contains(PerfBudget.ForPhase("100/1000", true, "overview_zoom", Frames(10), c), r => !r.Ok && r.Name.Contains("zero node layout", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Drag_may_arrange_moved_nodes_but_not_the_whole_panel_each_frame()
+    {
+        var ok = new PhaseCounters { CanvasArranges = 1, DirectArranges = 120, ContainerArranges = 121 };
+        Assert.All(PerfBudget.ForPhase("100/1000", true, "closeup_drag_one_node", Frames(10), ok), r => Assert.True(r.Ok, r.ToString()));
+        var bad = new PhaseCounters { CanvasArranges = 120, DirectArranges = 0, ContainerArranges = 12000 };
+        Assert.Equal(2, PerfBudget.ForPhase("100/1000", true, "closeup_drag_one_node", Frames(10), bad).Count(r => !r.Ok));
+    }
+
+    [Fact]
+    public void Cull_off_ablation_and_idle_phases_carry_no_budget()
+    {
+        Assert.Empty(PerfBudget.ForPhase("100/1000", false, "overview_pan", Frames(200), null));
+        Assert.Empty(PerfBudget.ForPhase("100/1000", true, "ablate_nogrid_overview_pan", Frames(200), null));
+        Assert.Empty(PerfBudget.ForPhase("100/1000", true, "overview_idle", Frames(200), null));
+    }
+
+    [Fact]
+    public void Large_graph_has_looser_frame_limits_and_a_one_second_load()
+    {
+        Assert.All(PerfBudget.ForPhase("500/5000", true, "overview_zoom", Frames(30), null), r => Assert.True(r.Ok, r.ToString()));
+        Assert.True(PerfBudget.ForLoad("500/5000", true, 950).Single().Ok);
+        Assert.False(PerfBudget.ForLoad("500/5000", true, 19542).Single().Ok);
+        Assert.False(PerfBudget.ForLoad("100/1000", true, 1686).Single().Ok);
+        Assert.Empty(PerfBudget.ForLoad("500/5000", false, 19542));
+    }
+
+    [Fact]
+    public void Counter_columns_match_the_header_with_and_without_counters()
+    {
+        int columns = ScenarioReport.CsvHeader.Split(',').Length;
+        var withCounters = ScenarioReport.PerfRow("100/1000", true, "overview_pan", Frames(16), Frames(1), 1, 2, 3, new PhaseCounters { CanvasMeasures = 7, UiCpuMs = 1.5 });
+        Assert.Equal(columns, withCounters.Split(',').Length);
+        var f = withCounters.Split(',');
+        Assert.Equal("7", f[Array.IndexOf(ScenarioReport.CsvHeader.Split(','), "canvas_measures")]);
+        Assert.Equal("1.500", f[Array.IndexOf(ScenarioReport.CsvHeader.Split(','), "ui_cpu_ms")]);
+        Assert.Equal(columns, ScenarioReport.TimingRow("100/1000", true, "load_first_frame", 1, 5, 3, new PhaseCounters()).Split(',').Length);
+    }
+}
