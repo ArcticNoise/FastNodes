@@ -86,7 +86,8 @@ namespace FastNodes.Demo
                     await StressRun(n, l, cull);
 
             int checks = _failures - _budgetFailures;
-            Log($"BUDGETS {(_budgetFailures == 0 ? "PASS" : "FAIL")} ({_budgetFailures} over budget)");
+            if (_video) Log($"BUDGETS not evaluated in the video pass; see the measure pass");
+            else Log($"BUDGETS {(_budgetFailures == 0 ? "PASS" : "FAIL")} ({_budgetFailures} over budget)");
             LogMonitors("end");
             if (_failures == 0) Log($"RESULT PASS");
             else Log($"RESULT FAIL ({checks} failed checks, {_budgetFailures} failed budgets)");
@@ -462,6 +463,9 @@ namespace FastNodes.Demo
 
         private void Budget(BudgetResult r)
         {
+            // The video pass runs with ffmpeg recording, so its timings are not budgets. They are logged under another tag so
+            // no summary or grep for BUDGET picks them up.
+            if (_video) { Log($"VIDEO-TIMING (recorder running, not a budget) {r}"); return; }
             if (!r.Ok) { _failures++; _budgetFailures++; }
             Log($"BUDGET {r}");
         }

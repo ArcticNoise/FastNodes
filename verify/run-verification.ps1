@@ -300,6 +300,7 @@ $small = Join-Path $OutDir "artifacts-small.zip"
 if (Test-Path $small) { Remove-Item -Force $small }
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+Add-Type -AssemblyName System.Drawing
 $files = Get-ChildItem -Path $OutDir -Recurse -File | Where-Object {
     $_.Extension -ne ".mp4" -and $_.FullName -ne $small -and $_.Name -notlike "ffmpeg2pass*" -and
     -not ($_.Extension -eq ".png" -and ($_.DirectoryName -eq $OutDir -or $_.FullName.StartsWith($videoDir, [System.StringComparison]::OrdinalIgnoreCase))) }
@@ -307,6 +308,21 @@ $zip = [System.IO.Compression.ZipFile]::Open($small, [System.IO.Compression.ZipA
 try {
     foreach ($f in $files) {
         $rel = $f.FullName.Substring($OutDir.Length).TrimStart('\', '/').Replace('\', '/')
+        if ($f.Extension -eq ".png" -and $f.Length -gt 3MB) {
+            # Full 4K screenshots are 4 to 7 MB of PNG that do not compress and pushed run F to 26.3 MB. In the small zip they
+            # go as JPEG quality 92; the lossless PNG stays in the output folder for pixel checks such as tile seams.
+            $img = [System.Drawing.Image]::FromFile($f.FullName)
+            try {
+                $ms = New-Object System.IO.MemoryStream
+                $enc = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq "image/jpeg" }
+                $ep = New-Object System.Drawing.Imaging.EncoderParameters 1
+                $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality, [long]92)
+                $img.Save($ms, $enc, $ep)
+            } finally { $img.Dispose() }
+            $entry = $zip.CreateEntry([System.IO.Path]::ChangeExtension($rel, ".jpg"), [System.IO.Compression.CompressionLevel]::NoCompression)
+            $es = $entry.Open(); try { $ms.WriteTo($es) } finally { $es.Dispose(); $ms.Dispose() }
+            continue
+        }
         [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal)
     }
 } finally { $zip.Dispose() }
