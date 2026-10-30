@@ -92,6 +92,14 @@ namespace FastNodes.Demo
                 ContainersPrepared = d.ContainersPrepared - _d0.ContainersPrepared,
                 ContainerPrepareMs = d.ContainerPrepareMs - _d0.ContainerPrepareMs,
                 SocketRegistrationMs = d.SocketRegistrationMs - _d0.SocketRegistrationMs,
+                StaticRenderMs = d.StaticRenderMs - _d0.StaticRenderMs,
+                LiveRenderMs = d.LiveRenderMs - _d0.LiveRenderMs,
+                RigidRenders = d.RigidRenders - _d0.RigidRenders,
+                RigidRenderMs = d.RigidRenderMs - _d0.RigidRenderMs,
+                RigidMoves = d.RigidMoves - _d0.RigidMoves,
+                StaticGeometries = d.LastStaticGeometries,
+                StaticCacheWidth = d.LastStaticCacheWidth,
+                StaticCacheHeight = d.LastStaticCacheHeight,
             };
         }
 

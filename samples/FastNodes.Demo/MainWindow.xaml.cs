@@ -20,10 +20,6 @@ namespace FastNodes.Demo
             _hudTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, __) => UpdateHud(), Dispatcher);
             _hudTimer.Start();
             Editor.Loaded += (_, __) => Editor.FitToContent();
-            var zoomDp = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(NodeEditor.ZoomProperty, typeof(NodeEditor));
-            var offsetDp = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(NodeEditor.ViewportOffsetProperty, typeof(NodeEditor));
-            zoomDp.AddValueChanged(Editor, (_, __) => UpdateGrid());
-            offsetDp.AddValueChanged(Editor, (_, __) => UpdateGrid());
             DataContextChanged += (_, e) =>
             {
                 if (e.NewValue is MainViewModel vm)
@@ -53,8 +49,8 @@ namespace FastNodes.Demo
             _lastRender = t;
             // Sample connection drawing only on frames where the editor drew connections; otherwise the last value repeats.
             var d = Editor.Diagnostics;
-            long renders = d.StaticRenders + d.LiveRenders;
-            double ms = d.StaticRenderMs + d.LiveRenderMs;
+            long renders = d.StaticRenders + d.LiveRenders + d.RigidRenders;
+            double ms = d.StaticRenderMs + d.LiveRenderMs + d.RigidRenderMs;
             if (renders != _lastConnRenders) ConnectionRender.Add(ms - _lastConnMs);
             _lastConnRenders = renders;
             _lastConnMs = ms;
@@ -65,28 +61,15 @@ namespace FastNodes.Demo
         private double _lastConnMs;
 
         /// <summary>
-        /// Keeps grid dots 16 to 64 screen pixels apart at any zoom by changing the tile size, instead of scaling the brush with
-        /// a transform. A scaled tile brush makes WPF re-rasterize the tile at every zoom step, and at low zoom it tiles thousands of tiny cells.
+        /// Scenario ablation: no grid. The editor draws the grid into the cached connection bitmap, so this measures only what
+        /// the grid adds to static renders.
         /// </summary>
-        private void UpdateGrid()
-        {
-            if (GridBrush.IsFrozen) return;
-            double s = 32 * Editor.Zoom;
-            while (s < 16) s *= 2;
-            while (s >= 64) s /= 2;
-            var o = Editor.ViewportOffset;
-            double x = o.X % s, y = o.Y % s;
-            GridBrush.Viewport = new Rect(x, y, s, s);
-        }
+        public void SetGridVisible(bool visible) => Editor.GridSpacing = visible ? 32 : 0;
 
-        /// <summary>Scenario ablation: replace the grid with a flat color.</summary>
-        public void SetGridVisible(bool visible)
-        {
-            if (visible) { Editor.Background = GridBrush; UpdateGrid(); }
-            else Editor.Background = new SolidColorBrush(Color.FromRgb(0x1B, 0x1D, 0x22));
-        }
-
-        /// <summary>Scenario ablation: hide the connection layer or the node panel without touching the graph.</summary>
+        /// <summary>
+        /// Scenario ablation: hide the connection layer or the node panel without touching the graph. The grid is drawn in the
+        /// connection layer, so hiding connections hides the grid too.
+        /// </summary>
         public void SetLayerVisible(string part, bool visible)
         {
             UIElement? layer = part == "nodes"

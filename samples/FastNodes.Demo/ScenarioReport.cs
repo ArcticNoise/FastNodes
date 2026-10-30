@@ -55,13 +55,21 @@ namespace FastNodes.Demo
             "wall_ms,ui_cpu_ms,other_cpu_ms,gc0,gc1,gc2,gc_pause_ms,render_ops,render_op_ms,render_op_p95_ms,render_op_max_ms,input_op_ms,"
             + "layout_passes,canvas_measures,canvas_arranges,canvas_layout_ms,direct_arranges,container_arranges,socket_anchor_updates,"
             + "editor_frame_ms,cull_ms,static_renders,live_renders,visibility_changes,cache_mode_changes,zindex_changes,"
-            + "containers_prepared,container_prepare_ms,socket_registration_ms";
+            + "containers_prepared,container_prepare_ms,socket_registration_ms,"
+            + "static_render_ms,live_render_ms,rigid_renders,rigid_render_ms,rigid_moves,static_geometries,static_cache_w,static_cache_h";
 
         public double WallMs, UiCpuMs, OtherCpuMs, GcPauseMs, RenderOpMs, RenderOpP95Ms, RenderOpMaxMs, InputOpMs, CanvasLayoutMs, EditorFrameMs, CullMs;
         public double ContainerPrepareMs, SocketRegistrationMs;
         public long ContainersPrepared;
         public long Gc0, Gc1, Gc2, RenderOps, LayoutPasses, CanvasMeasures, CanvasArranges, DirectArranges, ContainerArranges, SocketAnchorUpdates;
         public long StaticRenders, LiveRenders, VisibilityChanges, CacheModeChanges, ZIndexChanges;
+
+        /// <summary>UI-thread milliseconds building connection geometry per layer. Rasterizing it happens on the render thread, in other CPU.</summary>
+        public double StaticRenderMs, LiveRenderMs, RigidRenderMs;
+        public long RigidRenders, RigidMoves;
+
+        /// <summary>Geometries and bitmap size (device px, 0 = vectors) of the last static render in the phase.</summary>
+        public long StaticGeometries, StaticCacheWidth, StaticCacheHeight;
 
         /// <summary>Nodes the phase moves on every drag step (1 for a one-node drag, all nodes for a select-all drag). Not a CSV column.</summary>
         public int MovedNodes;
@@ -78,14 +86,96 @@ namespace FastNodes.Demo
                 I(c.RenderOps), F(c.RenderOpMs), F(c.RenderOpP95Ms), F(c.RenderOpMaxMs), F(c.InputOpMs),
                 I(c.LayoutPasses), I(c.CanvasMeasures), I(c.CanvasArranges), F(c.CanvasLayoutMs), I(c.DirectArranges), I(c.ContainerArranges),
                 I(c.SocketAnchorUpdates), F(c.EditorFrameMs), F(c.CullMs), I(c.StaticRenders), I(c.LiveRenders), I(c.VisibilityChanges),
-                I(c.CacheModeChanges), I(c.ZIndexChanges), I(c.ContainersPrepared), F(c.ContainerPrepareMs), F(c.SocketRegistrationMs));
+                I(c.CacheModeChanges), I(c.ZIndexChanges), I(c.ContainersPrepared), F(c.ContainerPrepareMs), F(c.SocketRegistrationMs),
+                F(c.StaticRenderMs), F(c.LiveRenderMs), I(c.RigidRenders), F(c.RigidRenderMs), I(c.RigidMoves),
+                I(c.StaticGeometries), I(c.StaticCacheWidth), I(c.StaticCacheHeight));
         }
 
         public string Summary(int frames)
         {
             double perFrame(double v) => frames > 0 ? v / frames : 0;
             return ScenarioReport.Line(
-                $"cpu ui={UiCpuMs:F0}ms other={OtherCpuMs:F0}ms wall={WallMs:F0}ms | render ops {RenderOps} p95={RenderOpP95Ms:F2}ms max={RenderOpMaxMs:F2}ms ui-busy/frame={perFrame(RenderOpMs + InputOpMs):F2}ms | layout passes/frame={perFrame(LayoutPasses):F2} canvas measure={CanvasMeasures} arrange={CanvasArranges} ({CanvasLayoutMs:F1}ms) direct={DirectArranges} container={ContainerArranges} anchors={SocketAnchorUpdates} | editor/frame={perFrame(EditorFrameMs):F2}ms cull={CullMs:F1}ms static={StaticRenders} live={LiveRenders} vis={VisibilityChanges} cache={CacheModeChanges} z={ZIndexChanges} | gc {Gc0}/{Gc1}/{Gc2} pause={GcPauseMs:F1}ms");
+                $"cpu ui={UiCpuMs:F0}ms other={OtherCpuMs:F0}ms wall={WallMs:F0}ms | render ops {RenderOps} p95={RenderOpP95Ms:F2}ms max={RenderOpMaxMs:F2}ms ui-busy/frame={perFrame(RenderOpMs + InputOpMs):F2}ms | layout passes/frame={perFrame(LayoutPasses):F2} canvas measure={CanvasMeasures} arrange={CanvasArranges} ({CanvasLayoutMs:F1}ms) direct={DirectArranges} container={ContainerArranges} anchors={SocketAnchorUpdates} | editor/frame={perFrame(EditorFrameMs):F2}ms cull={CullMs:F1}ms static={StaticRenders} ({StaticRenderMs:F1}ms, {StaticGeometries} geometries, bitmap {StaticCacheWidth}x{StaticCacheHeight}) live={LiveRenders} ({LiveRenderMs:F1}ms) rigid={RigidRenders} ({RigidRenderMs:F1}ms) moved={RigidMoves} vis={VisibilityChanges} cache={CacheModeChanges} z={ZIndexChanges} | gc {Gc0}/{Gc1}/{Gc2} pause={GcPauseMs:F1}ms");
+        }
+    }
+
+    /// <summary>One measured phase as the dominant-cost summary sees it.</summary>
+    public readonly struct PhaseCost
+    {
+        public PhaseCost(string phase, int frames, double p95Ms, PhaseCounters counters)
+        { Phase = phase; Frames = frames; P95Ms = p95Ms; Counters = counters; }
+        public string Phase { get; }
+        public int Frames { get; }
+        public double P95Ms { get; }
+        public PhaseCounters Counters { get; }
+
+        public double UiPerFrame => Frames > 0 ? Counters.UiCpuMs / Frames : 0;
+        public double OtherPerFrame => Frames > 0 ? Counters.OtherCpuMs / Frames : 0;
+        public double CpuPerFrame => UiPerFrame + OtherPerFrame;
+    }
+
+    /// <summary>
+    /// One line per preset that names where the time goes: the slowest budgeted phase, which thread carries it, the biggest
+    /// UI-side part, and the ablation whose removal saved the most CPU per frame against the phase it ablates.
+    /// </summary>
+    public static class DominantCost
+    {
+        public const string AblationPrefix = "ablate_";
+
+        /// <summary>"ablate_nocache_overview_pan" is (nocache, overview_pan). Null when the name is not an ablation.</summary>
+        public static (string Removed, string Base)? ParseAblation(string phase)
+        {
+            if (!phase.StartsWith(AblationPrefix, StringComparison.Ordinal)) return null;
+            string rest = phase.Substring(AblationPrefix.Length);
+            int cut = rest.IndexOf("_", StringComparison.Ordinal);
+            if (cut <= 0 || cut == rest.Length - 1) return null;
+            return (rest.Substring(0, cut), rest.Substring(cut + 1));
+        }
+
+        public static string Line(string preset, IReadOnlyList<PhaseCost> phases)
+        {
+            var main = phases.Where(p => Array.IndexOf(PerfBudget.FramePhases, p.Phase) >= 0 && p.Frames > 0).ToList();
+            if (main.Count == 0) return ScenarioReport.Line($"DOMINANT {preset}: no measured phases");
+            var worst = main.OrderByDescending(p => p.P95Ms).First();
+            var c = worst.Counters;
+            string thread = worst.OtherPerFrame >= worst.UiPerFrame ? "render thread" : "UI thread";
+            double perFrame(double v) => v / worst.Frames;
+            var uiParts = new (string Name, double Ms)[]
+            {
+                ("node layout", c.CanvasLayoutMs),
+                ("connection geometry", c.StaticRenderMs + c.LiveRenderMs + c.RigidRenderMs),
+                ("editor frame other", Math.Max(0, c.EditorFrameMs - c.StaticRenderMs - c.LiveRenderMs - c.RigidRenderMs)),
+                ("gc pause", c.GcPauseMs),
+            };
+            var uiTop = uiParts.OrderByDescending(x => x.Ms).First();
+
+            string ablation = "no ablations";
+            double bestSaving = double.NegativeInfinity;
+            foreach (var p in phases)
+            {
+                var parsed = ParseAblation(p.Phase);
+                if (parsed == null || p.Frames == 0) continue;
+                var baseName = parsed.Value.Base;
+                int i = IndexOf(phases, baseName);
+                if (i < 0 || phases[i].Frames == 0) continue;
+                var b = phases[i];
+                double saving = b.CpuPerFrame - p.CpuPerFrame;
+                if (saving > bestSaving)
+                {
+                    bestSaving = saving;
+                    ablation = ScenarioReport.Line(
+                        $"removing {parsed.Value.Removed} from {baseName} saves {saving:F2}ms cpu/frame ({b.CpuPerFrame:F2} to {p.CpuPerFrame:F2}), p95 {b.P95Ms:F1} to {p.P95Ms:F1}ms");
+                }
+            }
+
+            return ScenarioReport.Line(
+                $"DOMINANT {preset}: slowest {worst.Phase} p95={worst.P95Ms:F1}ms, mostly {thread} (other {worst.OtherPerFrame:F2}ms/frame, ui {worst.UiPerFrame:F2}ms/frame); biggest UI part {uiTop.Name} {perFrame(uiTop.Ms):F2}ms/frame; {ablation}");
+        }
+
+        private static int IndexOf(IReadOnlyList<PhaseCost> phases, string name)
+        {
+            for (int i = 0; i < phases.Count; i++) if (phases[i].Phase == name) return i;
+            return -1;
         }
     }
 

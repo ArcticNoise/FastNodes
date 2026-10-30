@@ -147,19 +147,10 @@
                        ConnectCommand="{Binding ConnectCommand}"
                        DisconnectCommand="{Binding DisconnectCommand}"
                        DeleteNodesCommand="{Binding DeleteNodesCommand}"
-                       SelectedConnectionStroke="#FFFFB03B">
-            <fn:NodeEditor.Background>
-                <!-- Grid dots. MainWindow keeps the tile between 16 and 64 screen pixels as you zoom, with no brush transform. -->
-                <DrawingBrush x:Name="GridBrush" TileMode="Tile" Viewport="0,0,32,32" ViewportUnits="Absolute"
-                              RenderOptions.CachingHint="Cache">
-                    <DrawingBrush.Drawing>
-                        <DrawingGroup>
-                            <GeometryDrawing Brush="#FF1B1D22" Geometry="M0,0 H32 V32 H0 Z" />
-                            <GeometryDrawing Brush="#FF30343C" Geometry="M0,0 H1.5 V1.5 H0 Z" />
-                        </DrawingGroup>
-                    </DrawingBrush.Drawing>
-                </DrawingBrush>
-            </fn:NodeEditor.Background>
+                       SelectedConnectionStroke="#FFFFB03B"
+                       Background="#FF1B1D22"
+                       GridSpacing="32"
+                       GridBrush="#FF30343C">
             <fn:NodeEditor.ItemContainerStyle>
                 <Style TargetType="fn:NodeContainer" BasedOn="{StaticResource {x:Type fn:NodeContainer}}">
                     <Setter Property="Location" Value="{Binding Position}" />

@@ -261,12 +261,14 @@ if (Test-Path $csv) {
         $n = $r.frames
         $canvas = ""
         if ("$($r.canvas_measures)" -ne "") { $canvas = [string]([long]$r.canvas_measures + [long]$r.canvas_arranges) }
-        $lines += "| $($r.preset) | $($r.cull) | $($r.phase) | $n | $($r.p50_ms) | $($r.p95_ms) | $($r.max_ms) | $($r.fps) | $(PerFrame $r.ui_cpu_ms $n) | $(PerFrame $r.other_cpu_ms $n) | $($r.render_op_p95_ms) | $(PerFrame $r.layout_passes $n) | $canvas | $($r.container_arranges) | $(PerFrame $r.editor_frame_ms $n) | $([long]("0" + $r.static_renders) + [long]("0" + $r.live_renders)) | $($r.visible_nodes) |"
+        $lines += "| $($r.preset) | $($r.cull) | $($r.phase) | $n | $($r.p50_ms) | $($r.p95_ms) | $($r.max_ms) | $($r.fps) | $(PerFrame $r.ui_cpu_ms $n) | $(PerFrame $r.other_cpu_ms $n) | $($r.render_op_p95_ms) | $(PerFrame $r.layout_passes $n) | $canvas | $($r.container_arranges) | $(PerFrame $r.editor_frame_ms $n) | $([long]("0" + $r.static_renders) + [long]("0" + $r.live_renders) + [long]("0" + $r.rigid_renders)) | $($r.visible_nodes) |"
     }
     $log = Join-Path $measureDir "scenario.log"
     if (Test-Path $log) {
         $lines += "", "## Environment", ""
         $lines += Get-Content $log | Select-String "RENDER|WARN|Editor size" | ForEach-Object { "    " + $_.Line }
+        $lines += "", "## Dominant cost per preset", ""
+        $lines += Get-Content $log | Select-String -CaseSensitive "DOMINANT" | ForEach-Object { "    " + $_.Line }
         $lines += "", "## Budgets", ""
         $lines += Get-Content $log | Select-String -CaseSensitive " BUDGET" | ForEach-Object { "    " + $_.Line }
         $lines += "", "## Load stages", ""

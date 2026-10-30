@@ -29,6 +29,7 @@ namespace FastNodes.Demo
         private readonly NodeEditor _ed;
         private readonly StringBuilder _log = new StringBuilder();
         private readonly List<string> _perfRows = new List<string>();
+        private readonly List<PhaseCost> _costs = new List<PhaseCost>();
         private readonly PhaseProbe _probe;
         private readonly bool _video;
         private int _failures;
@@ -206,44 +207,61 @@ namespace FastNodes.Demo
             await Measure(preset, cull, "overview_zoom", ZoomInOut(EditorCenterDevice(), 6));
 
             // Close-up at zoom 1 on the middle of the graph: culling matters here.
+            await CloseUp();
+            if (cull) await Shot(ScenarioReport.Line($"stress-{nodes}-closeup"));
+            await Measure(preset, cull, "closeup_pan", PanCircle(250, 120));
+            await DragOne(preset, cull, "closeup_drag_one_node");
+            // Worst case: select every node and drag them all, so every connection is attached to a moving node.
+            await DragAll(preset, cull, "closeup_drag_all_nodes");
+
+            if (cull && !_video)
+            {
+                await Ablations(preset);
+                Log($"{DominantCost.Line(preset, _costs)}");
+            }
+            _costs.Clear();
+        }
+
+        private async Task CloseUp()
+        {
+            _ed.FitToContent(20);
+            await Frames(5);
             var mid = _ed.ScreenToWorld(new Point(_ed.ActualWidth / 2, _ed.ActualHeight / 2));
             _ed.Zoom = 1;
             _ed.ViewportOffset = new Point(_ed.ActualWidth / 2 - mid.X, _ed.ActualHeight / 2 - mid.Y);
             await Frames(20);
-            if (cull) await Shot(ScenarioReport.Line($"stress-{nodes}-closeup"));
-            await Measure(preset, cull, "closeup_pan", PanCircle(250, 120));
+        }
 
+        private async Task DragOne(string preset, bool cull, string phase)
+        {
+            var target = NodeNearCenter();
+            if (target == null) return;
+            var h = WorldToDevice(new Point(target.Position.X + 40, target.Position.Y + 12));
+            await Measure(preset, cull, phase, DragCircle(h, 150, 120));
+        }
+
+        private async Task DragAll(string preset, bool cull, string phase)
+        {
+            _ed.SelectAll();
+            await Frames(5);
             var target = NodeNearCenter();
             if (target != null)
             {
                 var h = WorldToDevice(new Point(target.Position.X + 40, target.Position.Y + 12));
-                await Measure(preset, cull, "closeup_drag_one_node", DragCircle(h, 150, 120));
-            }
-
-            // Worst case: select every node and drag them all, so every connection is live.
-            _ed.SelectAll();
-            await Frames(5);
-            target = NodeNearCenter();
-            if (target != null)
-            {
-                var h = WorldToDevice(new Point(target.Position.X + 40, target.Position.Y + 12));
-                await Measure(preset, cull, "closeup_drag_all_nodes", DragCircle(h, 150, 120));
+                await Measure(preset, cull, phase, DragCircle(h, 150, 120));
             }
             _ed.ClearSelection();
             await Frames(5);
-
-            if (cull && !_video) await Ablations(preset, nodes);
         }
 
         /// <summary>
-        /// The same overview pan and zoom with one cost removed at a time. The difference from the full phase is what that part costs.
-        /// Information only; no budgets.
+        /// The same phases with one mechanism removed at a time, named ablate_&lt;removed&gt;_&lt;base phase&gt;. The difference from
+        /// the base phase is what that mechanism saves or costs. Information only; no budgets.
         /// </summary>
-        private async Task Ablations(string preset, int nodes)
+        private async Task Ablations(string preset)
         {
             _ed.FitToContent(20);
             await Frames(20);
-            bool small = nodes <= 100;
 
             _ed.CacheNodes = false;
             await Measure(preset, true, "ablate_nocache_overview_pan", PanCircle(90, 120));
@@ -253,20 +271,46 @@ namespace FastNodes.Demo
             _w.SetLayerVisible("nodes", false);
             await Measure(preset, true, "ablate_nonodes_overview_pan", PanCircle(90, 120));
             _w.SetLayerVisible("nodes", true);
-            if (!small) return;
 
-            _ed.CacheConnectionsWhileZooming = false;
-            await Measure(preset, true, "ablate_noconncache_overview_zoom", ZoomInOut(EditorCenterDevice(), 6));
-            _ed.CacheConnectionsWhileZooming = true;
+            // Connection bitmap cache off: every pan and zoom frame re-rasterizes the vector connections and grid.
+            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.Cache, async () =>
+            {
+                await Measure(preset, true, "ablate_noconncache_overview_pan", PanCircle(90, 120));
+                await Measure(preset, true, "ablate_noconncache_overview_zoom", ZoomInOut(EditorCenterDevice(), 6));
+            });
+            // Batching only shows without the cache, because a cached pan draws no geometry. Compare with ablate_noconncache_overview_pan.
+            await WithRendering(ConnectionRenderFeatures.All & ~(ConnectionRenderFeatures.Cache | ConnectionRenderFeatures.Batch), async () =>
+                await Measure(preset, true, "ablate_noconncachenobatch_overview_pan", PanCircle(90, 120)));
 
             _w.SetGridVisible(false);
             await Measure(preset, true, "ablate_nogrid_overview_pan", PanCircle(90, 120));
             _w.SetGridVisible(true);
 
+            // Hides the grid too: it is drawn in the connection layer.
             _w.SetLayerVisible("connections", false);
             await Measure(preset, true, "ablate_noconnections_overview_pan", PanCircle(90, 120));
             _w.SetLayerVisible("connections", true);
+
+            await CloseUp();
+            // Static layer drawn as vectors: the drag's dirty regions re-rasterize whatever static connections they cross.
+            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.Cache, () =>
+                DragOne(preset, true, "ablate_noconncache_closeup_drag_one_node"));
+            // No live layer: every connection redraws on every drag step.
+            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.LiveDragLayer, () =>
+                DragOne(preset, true, "ablate_nolive_closeup_drag_one_node"));
+            // No rigid translation: all connections between selected nodes redraw on every step.
+            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.RigidDrag, () =>
+                DragAll(preset, true, "ablate_norigid_closeup_drag_all_nodes"));
+            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.LiveDragLayer, () =>
+                DragAll(preset, true, "ablate_nolive_closeup_drag_all_nodes"));
             await Frames(10);
+        }
+
+        private async Task WithRendering(ConnectionRenderFeatures features, Func<Task> body)
+        {
+            _ed.ConnectionRendering = features;
+            try { await body(); }
+            finally { _ed.ConnectionRendering = ConnectionRenderFeatures.All; }
         }
 
         /// <summary>Runs a synchronous graph change and waits for the first frame after it, with a probe around both.</summary>
@@ -302,6 +346,7 @@ namespace FastNodes.Demo
             _perfRows.Add(ScenarioReport.PerfRow(preset, cull, phase, f, r, _ed.DrawnConnectionCount, _ed.VisibleNodeCount, Environment.WorkingSet / 1048576, c));
             Log($"{ScenarioReport.PerfLine(preset, cull, phase, f, r, _ed.DrawnConnectionCount, _ed.VisibleNodeCount)}");
             Log($"COST {preset} cull={ScenarioReport.OnOff(cull)} {phase}: {c.Summary(f.Count)}");
+            if (cull) _costs.Add(new PhaseCost(phase, f.Count, f.Percentile(95), c));
             foreach (var res in PerfBudget.ForPhase(preset, cull, phase, f, c)) Budget(res);
         }
 
