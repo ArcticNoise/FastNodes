@@ -165,6 +165,17 @@ namespace FastNodes.Demo
         }
 
         public int Kind { get; }
+
+        // Plain properties for the stress template. An indexer path such as Inputs[0] on an ObservableCollection
+        // makes every binding subscribe to CollectionChanged through a weak event manager: 24 subscriptions per node.
+        public SocketViewModel I0 => Inputs[0];
+        public SocketViewModel I1 => Inputs[1];
+        public SocketViewModel I2 => Inputs[2];
+        public SocketViewModel I3 => Inputs[3];
+        public SocketViewModel O0 => Outputs[0];
+        public SocketViewModel O1 => Outputs[1];
+        public SocketViewModel O2 => Outputs[2];
+        public SocketViewModel O3 => Outputs[3];
     }
 
     public sealed class ConnectionViewModel
