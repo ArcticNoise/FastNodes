@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0-windows</TargetFrameworks>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>FastNodes</RootNamespace>
+    <PackageId>FastNodes.Wpf</PackageId>
+    <Description>High-performance, fully styleable node editor control for WPF. Bring your own view models.</Description>
+    <PackageTags>wpf;node-editor;graph;diagram</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+    <IncludeSymbols>false</IncludeSymbols>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FastNodes.Core\FastNodes.Core.csproj" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
