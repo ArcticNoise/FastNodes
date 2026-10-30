@@ -555,7 +555,7 @@ namespace FastNodes.Demo
             bmp.Render(root);
             var enc = new PngBitmapEncoder();
             enc.Frames.Add(BitmapFrame.Create(bmp));
-            string file = Path.Combine(_dir, ScenarioReport.Line($"{++_shot:D2}-{name}.png"));
+            string file = ArtifactPath.For(_dir, ++_shot, name, ".png");
             using (var fs = File.Create(file)) enc.Save(fs);
             Log($"SHOT {file}");
         }

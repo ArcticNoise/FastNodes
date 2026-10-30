@@ -37,9 +37,7 @@ namespace FastNodes.Demo
 
         private void DumpTreeCore(string name)
         {
-            string dir = Path.Combine(_dir, "visual-tree");
-            Directory.CreateDirectory(dir);
-            string file = Path.Combine(dir, ScenarioReport.Line($"{++_dump:D2}-{name}.txt"));
+            string file = ArtifactPath.For(Path.Combine(_dir, "visual-tree"), ++_dump, name, ".txt");
             var sw = Stopwatch.StartNew();
             var s = VisualTreeDump.Write(_ed, file, ScenarioReport.Line($"{name} zoom={_ed.Zoom:F3} visible_nodes={_ed.VisibleNodeCount} settle_refreshes={_ed.Diagnostics.CacheScaleRefreshes}"));
             string top = string.Join(" ", s.ByType.Take(8).Select(kv => ScenarioReport.Line($"{kv.Key}={kv.Value}")));
@@ -141,7 +139,7 @@ namespace FastNodes.Demo
             double score = ImageSharpness.LaplacianVariance(px, w, h, stride);
             var enc = new PngBitmapEncoder();
             enc.Frames.Add(BitmapFrame.Create(bgra));
-            string file = Path.Combine(_dir, ScenarioReport.Line($"{++_shot:D2}-{name}.png"));
+            string file = ArtifactPath.For(_dir, ++_shot, name, ".png");
             using (var fs = File.Create(file)) enc.Save(fs);
             Log($"GRAB {file} {w}x{h} sharpness={score:F1}");
             return score;
