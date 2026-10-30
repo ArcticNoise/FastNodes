@@ -31,6 +31,7 @@ namespace FastNodes.Demo
         private readonly List<string> _perfRows = new List<string>();
         private readonly List<PhaseCost> _costs = new List<PhaseCost>();
         private readonly PhaseProbe _probe;
+        private LoadTimeline? _timeline;
         private readonly bool _video;
         private int _failures;
         private int _budgetFailures;
@@ -331,17 +332,22 @@ namespace FastNodes.Demo
         {
             await Frames(5);
             _probe.Start();
+            _timeline ??= new LoadTimeline(_ed);
+            _timeline.Start();
+            double measure0 = _ed.Diagnostics.CanvasMeasureMs, arrange0 = _ed.Diagnostics.CanvasArrangeMs;
             var sw = Stopwatch.StartNew();
             change();
             double syncMs = sw.Elapsed.TotalMilliseconds;
             await Frames(1);
             sw.Stop();
             var c = _probe.Stop();
+            string timeline = _timeline.Stop();
             double ms = sw.Elapsed.TotalMilliseconds;
             _perfRows.Add(ScenarioReport.TimingRow(preset, cull, phase, 1, ms, Environment.WorkingSet / 1048576, c));
             Log($"LOADSTAGE {preset} cull={ScenarioReport.OnOff(cull)} {phase}: total={ms:F0}ms sync={syncMs:F0}ms prepare={c.ContainerPrepareMs:F0}ms/{c.ContainersPrepared} sockets={c.SocketRegistrationMs:F0}ms canvas-layout={c.CanvasLayoutMs:F0}ms editor-frame={c.EditorFrameMs:F0}ms alloc/container={(c.ContainersPrepared > 0 ? c.AllocMb * 1024 / c.ContainersPrepared : 0):F0}KB");
             Log($"LOADSTAGE {preset} {phase} {c.Summary(1)}");
             Log($"LOADSTAGE {preset} {phase} ops by priority: {_probe.OpsByPriority()} | top: {_probe.TopOps(6)}");
+            Log($"LOADSTAGE {preset} {phase} timeline: {timeline} canvas measure={_ed.Diagnostics.CanvasMeasureMs - measure0:F0}ms arrange={_ed.Diagnostics.CanvasArrangeMs - arrange0:F0}ms");
             return ms;
         }
         private async Task Measure(string preset, bool cull, string phase, Func<Task> action)
