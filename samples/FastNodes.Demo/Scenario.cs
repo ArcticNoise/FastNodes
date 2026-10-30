@@ -79,6 +79,9 @@ namespace FastNodes.Demo
                 Log($"WARN remote desktop session without the hardware switch: WPF renders in software, so frame times measure the CPU rasterizer.");
 
             LogMonitors("start");
+            // Quick loops go straight to 500/5000 with culling on.
+            bool quick = Environment.GetEnvironmentVariable("FASTNODES_ZOOMFX_ONLY") == "1" || Environment.GetEnvironmentVariable("FASTNODES_DRAGSTART_ONLY") == "1";
+            if (quick) { await StressRun(500, 5000, true); return 0; }
             await InteractionChecks();
 
             foreach (var (n, l) in new[] { (100, 1000), (500, 5000) })
@@ -214,6 +217,13 @@ namespace FastNodes.Demo
 
             _ed.FitToContent(20);
             await Frames(20);
+            // Quick loop for the zoom flash and zoom-out gaps: FASTNODES_ZOOMFX_ONLY=1.
+            if (Environment.GetEnvironmentVariable("FASTNODES_ZOOMFX_ONLY") == "1" && nodes >= 500)
+            {
+                await SettleZoom();
+                await ZoomFx();
+                Environment.Exit(0);
+            }
             // Quick loop for the drag-start latency alone: FASTNODES_DRAGSTART_ONLY=1.
             if (Environment.GetEnvironmentVariable("FASTNODES_DRAGSTART_ONLY") == "1" && nodes >= 500)
             {

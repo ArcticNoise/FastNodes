@@ -196,11 +196,19 @@ namespace FastNodes.Demo
             var px = new byte[stride * h];
             bgra.CopyPixels(px, stride, 0);
             double score = ImageSharpness.LaplacianVariance(px, w, h, stride);
+            // Share of strongly coloured pixels: wires are saturated, the background and node bodies grey.
+            long colored = 0;
+            for (int i = 0; i < px.Length; i += 4)
+            {
+                int b = px[i], g = px[i + 1], r = px[i + 2];
+                if (Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) > 80) colored++;
+            }
+            double wire = 100.0 * colored / ((long)w * h);
             var enc = new PngBitmapEncoder();
             enc.Frames.Add(BitmapFrame.Create(bgra));
             string file = ArtifactPath.For(_dir, ++_shot, name, ".png");
             using (var fs = File.Create(file)) enc.Save(fs);
-            Log($"GRAB {file} {w}x{h} sharpness={score:F1}");
+            Log($"GRAB {file} {w}x{h} sharpness={score:F1} colored={wire:F2}% zoom={_ed.Zoom:F3}");
             return score;
         }
 
