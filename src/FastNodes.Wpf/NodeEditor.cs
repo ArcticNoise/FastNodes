@@ -622,6 +622,7 @@ namespace FastNodes
         protected override void ClearContainerForItemOverride(DependencyObject element, object item)
         {
             var c = (NodeContainer)element;
+            c.SizedFrame = -1;
             if (c.Id.HasValue)
             {
                 foreach (var s in c.Sockets) UnregisterSocket(s);
@@ -655,6 +656,7 @@ namespace FastNodes
             var id = c.Id.Value;
             var b = _graph.GetNodeBounds(id);
             _graph.SetNodeBounds(id, new Box(b.X, b.Y, size.Width, size.Height));
+            if (c.SizedFrame < 0) c.SizedFrame = _frame;
             _cullDirty = true;
             Schedule();
         }
@@ -1138,6 +1140,9 @@ namespace FastNodes
             if (LayerCache.NeedsRedraw(_staticPlan, ViewWorld(), DeviceScalePerWorld, !ZoomSettling)) _staticDirty = true;
         }
 
+        private long _frame;
+        private TimeSpan _lastRenderingTime = TimeSpan.MinValue;
+
         private void Schedule()
         {
             if (_hooked) return;
@@ -1155,6 +1160,12 @@ namespace FastNodes
         private void OnRendering(object? sender, EventArgs e)
         {
             Unhook();
+            // Rendering can fire more than once per frame; RenderingTime only advances on real frames.
+            if (e is RenderingEventArgs r && r.RenderingTime != _lastRenderingTime)
+            {
+                _lastRenderingTime = r.RenderingTime;
+                _frame++;
+            }
             if (!IsLoaded) return;
             OnSettleFrame();
             long t0 = EditorDiagnostics.Now();
@@ -1229,7 +1240,8 @@ namespace FastNodes
             _nodesCached = NodeCachePolicy.WantCache(CacheNodes, _nodesCached, visible, scale, NodeCacheMaxScale, NodeCacheMinVisible);
             CacheMode? cache = _nodesCached ? NodeCache(scale) : null;
             // Going live is cheap, so it is not budgeted. A new cache re-rasterizes the node on the render thread: at most
-            // NodeCacheChangesPerFrame visible nodes a frame. Hidden nodes are not drawn, so they switch for free.
+            // NodeCacheChangesPerFrame visible nodes a frame, and only after the node's first frame. Hidden nodes are not
+            // drawn, so they switch for free.
             int budget = NodeCacheChangesPerFrame;
             bool deferred = false;
             foreach (var c in _nodes)
@@ -1238,6 +1250,11 @@ namespace FastNodes
                 if (c.CacheMode != null && !ReferenceEquals(c.CacheMode, c.EditorCache)) continue; // the app's own cache
                 if (cache != null && c.Visibility == Visibility.Visible)
                 {
+                    // A node's first frame draws it live. Caching it in that frame would rasterize it twice on the render
+                    // thread (live content plus bitmap) when a load already makes that frame the longest. A node with no
+                    // size yet is skipped; getting a size marks the cull dirty again.
+                    if (c.SizedFrame < 0) continue;
+                    if (_frame - c.SizedFrame < 2) { deferred = true; continue; }
                     if (budget <= 0) { deferred = true; continue; }
                     budget--;
                 }

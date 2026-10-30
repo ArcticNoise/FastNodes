@@ -65,6 +65,9 @@ namespace FastNodes
 
         /// <summary>The cache the editor last put on <see cref="UIElement.CacheMode"/>. Any other non-null value is the app's and is left alone.</summary>
         internal System.Windows.Media.CacheMode? EditorCache;
+
+        /// <summary>The editor frame in which this container first got a size, or -1. Its bitmap cache waits until it was drawn once.</summary>
+        internal long SizedFrame = -1;
         private Size _lastSize;
         private bool _socketsDirty = true;
         private bool _inArrange;

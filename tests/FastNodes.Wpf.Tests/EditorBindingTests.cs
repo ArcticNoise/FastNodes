@@ -284,6 +284,19 @@ namespace FastNodes.Wpf.Tests
         });
 
         [Fact]
+        public void A_node_added_later_is_drawn_live_first_and_then_cached() => Sta(f =>
+        {
+            f.Editor.NodeCacheMinVisible = 0;
+            Frames(3);
+            f.Nodes.Add(new TNode { Position = new Point(100, 150) });
+            Pump();
+            var added = Descendants<NodeContainer>(f.Editor).Single(c => ReferenceEquals(c.DataContext, f.Nodes[3]));
+            Assert.Null(added.CacheMode); // sized, not drawn yet
+            Frames(6);
+            Assert.IsType<BitmapCache>(added.CacheMode);
+        });
+
+        [Fact]
         public void Visual_tree_dump_lists_containers_and_the_connection_layer() => Sta(f =>
         {
             f.Link(0, 1);
