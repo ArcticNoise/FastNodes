@@ -1,0 +1,66 @@
+using System;
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Threading;
+using FastNodes.Core;
+
+namespace FastNodes.Demo
+{
+    public partial class MainWindow : Window
+    {
+        private readonly DispatcherTimer _hudTimer;
+        private TimeSpan _lastRender = TimeSpan.MinValue;
+
+        public MainWindow()
+        {
+            InitializeComponent();
+            CompositionTarget.Rendering += OnRendering;
+            _hudTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, __) => UpdateHud(), Dispatcher);
+            _hudTimer.Start();
+            Editor.Loaded += (_, __) => Editor.FitToContent();
+            DataContextChanged += (_, e) =>
+            {
+                if (e.NewValue is MainViewModel vm)
+                    vm.PropertyChanged += (__, pe) =>
+                    {
+                        if (pe.PropertyName == nameof(MainViewModel.Nodes))
+                            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => Editor.FitToContent()));
+                    };
+            };
+        }
+
+        /// <summary>Frame intervals since the last reset (ms). The HUD and the scenario read it.</summary>
+        public FrameTimeStats Frames { get; } = new FrameTimeStats(4096);
+
+        /// <summary>Connection layer render cost per frame (ms).</summary>
+        public FrameTimeStats ConnectionRender { get; } = new FrameTimeStats(4096);
+
+        /// <summary>Raised once per presented frame.</summary>
+        public event Action? FrameRendered;
+
+        private void OnRendering(object? sender, EventArgs e)
+        {
+            // Rendering can fire more than once per frame; RenderingTime only advances on real frames.
+            var t = ((RenderingEventArgs)e).RenderingTime;
+            if (t == _lastRender) return;
+            if (_lastRender != TimeSpan.MinValue) Frames.Add((t - _lastRender).TotalMilliseconds);
+            _lastRender = t;
+            ConnectionRender.Add(Editor.LastConnectionRenderMilliseconds);
+            FrameRendered?.Invoke();
+        }
+
+        private void UpdateHud()
+        {
+            Hud.Text =
+                $"fps {Frames.Fps,6:F1}  frame p50 {Frames.Percentile(50),5:F1}  p95 {Frames.Percentile(95),5:F1}  max {Frames.Max,6:F1} ms\n" +
+                $"nodes {Editor.NodeCount} (visible {Editor.VisibleNodeCount})  connections {Editor.ConnectionCount} (drawn {Editor.DrawnConnectionCount}, live {Editor.LiveConnectionCount})\n" +
+                $"connection layer {Editor.LastConnectionRenderMilliseconds,5:F2} ms  zoom {Editor.Zoom:F2}  mode {Editor.Mode}  mem {Environment.WorkingSet / 1048576} MB";
+        }
+
+        private void OnFit(object sender, RoutedEventArgs e) => Editor.FitToContent();
+
+        private void OnSnap(object sender, RoutedEventArgs e)
+            => Editor.GridSnap = ((System.Windows.Controls.CheckBox)sender).IsChecked == true ? 20 : 0;
+    }
+}
