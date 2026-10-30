@@ -10,7 +10,7 @@
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <!-- Meziantou rules start off; .editorconfig turns on only the culture rules. -->
     <MeziantouAnalysisMode>None</MeziantouAnalysisMode>
-    <Version>0.1.1</Version>
+    <Version>0.1.2</Version>
     <Authors>FastNodes contributors</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryType>git</RepositoryType>
