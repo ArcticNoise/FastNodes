@@ -17,6 +17,11 @@ namespace FastNodes
             }
 
             public readonly double Scale, World;
+            /// <summary>
+            /// False while the level is drawn behind an older one: its tiles stay hidden where the older level covers them,
+            /// so the two never show the same wire twice. Set once the level covers the view, in the frame the older one goes.
+            /// </summary>
+            public bool Revealed;
             public readonly ContainerVisual Root = new ContainerVisual();
             public readonly Dictionary<TileKey, DrawingVisual> Tiles = new Dictionary<TileKey, DrawingVisual>();
         }
@@ -78,11 +83,11 @@ namespace FastNodes
                 if (_tileCur != null)
                 {
                     // Keep the level that covers the view; a half-drawn level is dropped.
-                    if (_tilePrev == null || Covers(_tileCur, view)) { DropLevel(ref _tilePrev); _tilePrev = _tileCur; }
+                    if (_tilePrev == null || Covers(_tileCur, view)) { DropLevel(ref _tilePrev); Reveal(_tileCur); _tilePrev = _tileCur; }
                     else DropLevel(ref _tileCur);
                 }
                 _tileStale.Clear(); // the new level draws every tile fresh
-                _tileCur = new TileLevel(scale);
+                _tileCur = new TileLevel(scale) { Revealed = _tilePrev == null };
                 Diagnostics.StaticTileLevels++;
                 layer.Children.Add(_tileCur.Root);
             }
@@ -118,6 +123,7 @@ namespace FastNodes
             foreach (var k in _tileDrop) { cur.Root.Children.Remove(cur.Tiles[k]); cur.Tiles.Remove(k); _tileStale.Remove(k); }
 
             if (_tilePrev != null && Covers(cur, view)) DropLevel(ref _tilePrev);
+            if (_tilePrev == null) Reveal(cur);
             if (more) { _tileWork = true; Schedule(); }
             Diagnostics.StaticTiles += drawnTiles;
             Diagnostics.StaticTileConnections += cost;
@@ -156,6 +162,23 @@ namespace FastNodes
             return true;
         }
 
+        private bool CoversBox(TileLevel level, Box box)
+        {
+            _tileProbe.Clear();
+            TilePlan.Enumerate(box.Inflate(-0.25 / level.Scale), level.World, _tileProbe);
+            foreach (var k in _tileProbe) if (!level.Tiles.ContainsKey(k)) return false;
+            return true;
+        }
+
+        private readonly List<TileKey> _tileProbe = new List<TileKey>();
+
+        private static void Reveal(TileLevel level)
+        {
+            if (level.Revealed) return;
+            level.Revealed = true;
+            foreach (var v in level.Tiles.Values) v.Opacity = 1;
+        }
+
         private void DropLevel(ref TileLevel? level)
         {
             if (level == null) return;
@@ -183,6 +206,8 @@ namespace FastNodes
             var visual = new DrawingVisual();
             Present(visual, drawn > 0 ? new LayerCachePlan(clip, level.Scale, true) : (LayerCachePlan?)null, grid: false);
             // A refreshed tile replaces its old visual in the same frame, so the old bitmap shows until the new one does.
+            // Behind an older level, only tiles it leaves uncovered show: zoom-out edges fill, nothing draws twice.
+            if (!level.Revealed && _tilePrev != null && CoversBox(_tilePrev, box)) visual.Opacity = 0;
             if (level.Tiles.TryGetValue(k, out var old)) level.Root.Children.Remove(old);
             _tileStale.Remove(k);
             level.Tiles[k] = visual;
