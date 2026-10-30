@@ -222,6 +222,7 @@ namespace FastNodes.Demo
             await SettleZoom();
             await Measure(preset, cull, "overview_zoom_pause", ZoomWithPauses(EditorCenterDevice()));
             await SettleZoom();
+            if (cull) await DragStartLatency(preset, "overview");
             // Not measured: the same zoom-in, with a dump and a screen grab mid-gesture and after the settle.
             if (Diagnose(cull)) await DiagnoseZoom(preset, 6, grab: nodes == 100);
 
@@ -267,6 +268,39 @@ namespace FastNodes.Demo
             var h = WorldToDevice(new Point(target.Position.X + 40, target.Position.Y + 12));
             if (phase != null) await Measure(preset, cull, phase, DragCircle(h, 150, 120));
             else await DragCircle(h, 150, 120, mid)();
+        }
+
+        /// <summary>
+        /// Mouse-down on a node, one 14 px move, then the time from the move to the second frame after the node's position
+        /// changed: the frame that moved it was handed to the render thread and presented. Mouse-up, then one more frame
+        /// so the merge redraw does not spill into the next phase.
+        /// </summary>
+        private async Task DragStartLatency(string preset, string where)
+        {
+            var target = NodeNearCenter();
+            if (target == null) return;
+            var h = WorldToDevice(new Point(target.Position.X + 40, target.Position.Y + 12));
+            Native.SetCursorPos((int)h.X, (int)h.Y);
+            await Frames(5);
+            Native.mouse_event(Native.LeftDown, 0, 0, 0, UIntPtr.Zero);
+            await Frames(3);
+            var p0 = target.Position;
+            long t0 = Stopwatch.GetTimestamp();
+            Native.SetCursorPos((int)h.X + 10, (int)h.Y + 10);
+            int after = -1;
+            double ms = double.NaN;
+            while (Stopwatch.GetTimestamp() - t0 < 5 * Stopwatch.Frequency)
+            {
+                await Frames(1);
+                if (after < 0 && target.Position != p0) after = 0;
+                if (after >= 0 && ++after >= 2) { ms = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency; break; }
+            }
+            Native.mouse_event(Native.LeftUp, 0, 0, 0, UIntPtr.Zero);
+            await Frames(3);
+            await Task.Delay(NodeEditor.DragMergeDelay + TimeSpan.FromMilliseconds(200));
+            await Frames(10);
+            Log($"{ScenarioReport.Line($"DRAGSTART {preset} {where} {ms:F1}ms")}");
+            Budget(PerfBudget.ForDragStart(preset, where, ms));
         }
 
         private async Task DragAll(string preset, bool cull, string? phase, Func<Task>? mid = null)

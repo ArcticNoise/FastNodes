@@ -365,6 +365,15 @@ namespace FastNodes.Demo
                 measuredMean <= noneMean + InstrumentationSlackMs,
                 ScenarioReport.Line($"measured mean={measuredMean:F2}ms none mean={noneMean:F2}ms (p95 {measuredP95:F1} vs {noneP95:F1}ms)"));
 
+        /// <summary>
+        /// Drag start: from the first mouse move on a pressed node to the second frame after the node moved. 50 ms is three
+        /// 60 Hz frames: the move lands in one frame, is presented in the next, plus one frame of input-to-frame slack.
+        /// </summary>
+        public const double DragStartLimitMs = 50 + FrameJitterMs;
+
+        public static BudgetResult ForDragStart(string preset, string where, double ms)
+            => new BudgetResult(ScenarioReport.Line($"{preset} {where} drag start<={DragStartLimitMs:F0}ms"), ms <= DragStartLimitMs, ScenarioReport.Line($"{ms:F1}ms"));
+
         public static IEnumerable<BudgetResult> ForLoad(string preset, bool cull, double ms)
         {
             var lim = LoadLimitMs(preset);
