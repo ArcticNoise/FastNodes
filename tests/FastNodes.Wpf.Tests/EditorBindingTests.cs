@@ -1,3 +1,4 @@
+using System.Windows.Media.Imaging;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
@@ -244,6 +245,56 @@ namespace FastNodes.Wpf.Tests
             Assert.NotNull(f.Editor.Template);
             Assert.All(Descendants<NodeContainer>(f.Editor), c => Assert.NotNull(c.Template));
             Assert.All(Descendants<Socket>(f.Editor), s => Assert.NotNull(s.Template));
+        });
+
+        /// <summary>Waits for <paramref name="n"/> render frames; the editor applies culling and caches on a frame.</summary>
+        private static void Frames(int n)
+        {
+            int left = n;
+            var frame = new DispatcherFrame();
+            EventHandler onFrame = (_, __) => { if (--left <= 0) frame.Continue = false; };
+            CompositionTarget.Rendering += onFrame;
+            var timeout = new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Normal, (_, __) => frame.Continue = false, Dispatcher.CurrentDispatcher);
+            Dispatcher.PushFrame(frame);
+            timeout.Stop();
+            CompositionTarget.Rendering -= onFrame;
+            Assert.True(left <= 0, "no render frames within 5 s");
+            Pump();
+        }
+
+        [Fact]
+        public void Few_nodes_render_live_and_an_app_cache_mode_is_left_alone() => Sta(f =>
+        {
+            Frames(3);
+            var containers = Descendants<NodeContainer>(f.Editor).ToList();
+            Assert.Equal(3, containers.Count);
+            Assert.All(containers, c => Assert.Null(c.CacheMode)); // 3 visible nodes, below NodeCacheMinVisible
+
+            var mine = new BitmapCache(3);
+            containers[0].CacheMode = mine;
+            f.Editor.NodeCacheMinVisible = 0;
+            Frames(3);
+            Assert.Same(mine, containers[0].CacheMode);
+            Assert.All(containers.Skip(1), c => Assert.IsType<BitmapCache>(c.CacheMode));
+
+            f.Editor.NodeCacheMinVisible = 150;
+            Frames(3);
+            Assert.Same(mine, containers[0].CacheMode);
+            Assert.All(containers.Skip(1), c => Assert.Null(c.CacheMode));
+        });
+
+        [Fact]
+        public void Visual_tree_dump_lists_containers_and_the_connection_layer() => Sta(f =>
+        {
+            f.Link(0, 1);
+            Frames(3);
+            var records = VisualTreeDump.Capture(f.Editor);
+            Assert.Equal("NodeEditor", records[0].Type);
+            Assert.Equal(3, records.Count(r => r.Type == "NodeContainer"));
+            Assert.Contains(records, r => r.HasDrawing && r.Geometries > 0);
+            var summary = FastNodes.Core.VisualTreeReport.Summarize(records);
+            Assert.Equal(records.Count, summary.Total);
+            Assert.StartsWith("# visual tree: after load\n", VisualTreeDump.Format(f.Editor, "after load"), StringComparison.Ordinal);
         });
     }
 }
