@@ -382,8 +382,14 @@ namespace FastNodes.Demo
             var sw = Stopwatch.StartNew();
             change();
             double syncMs = sw.Elapsed.TotalMilliseconds;
+            // Stop at the frame callback itself. Frames(1) continues at ContextIdle, and a paced load keeps Render-priority
+            // batches queued, so the wait ran on until the batches paused: home runs C and E at 500/5000 read 1301 and 1001 ms
+            // where the first frame came about 290 ms in.
+            var first = new TaskCompletionSource<bool>();
+            void OnFirst() { sw.Stop(); _w.FrameRendered -= OnFirst; first.TrySetResult(true); }
+            _w.FrameRendered += OnFirst;
+            await first.Task;
             await Frames(1);
-            sw.Stop();
             var c = _probe.Stop();
             var marks = _timeline.Stop();
             double ms = sw.Elapsed.TotalMilliseconds;
