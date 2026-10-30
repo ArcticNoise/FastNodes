@@ -69,7 +69,7 @@ namespace FastNodes.Demo
         public async Task<int> RunAsync()
         {
             Log($"FastNodes scenario. OS {Environment.OSVersion}. .NET {Environment.Version}. Render tier {RenderCapability.Tier >> 16}.");
-            Log($"WINDOW {_w.ActualWidth:F0}x{_w.ActualHeight:F0} dip state={_w.WindowState} cache_nodes={ScenarioReport.OnOff(_ed.CacheNodes)}");
+            Log($"WINDOW {_w.ActualWidth:F0}x{_w.ActualHeight:F0} dip state={_w.WindowState} cache_nodes={ScenarioReport.OnOff(_ed.CacheNodes)} cache_min_visible={_ed.NodeCacheMinVisible}");
             Native.SetForegroundWindow(new WindowInteropHelper(_w).Handle);
             await Frames(30);
             Log($"Editor size {_ed.ActualWidth:F0}x{_ed.ActualHeight:F0} DIP. DPI scale {Dpi():F2}. Mode {(_video ? "video" : "measure")}.");

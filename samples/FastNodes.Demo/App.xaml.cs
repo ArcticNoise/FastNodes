@@ -16,6 +16,7 @@ namespace FastNodes.Demo
             string? scenarioDir = null;
             bool video = false, nodeCache = true;
             Size? windowSize = null;
+            int? cacheMin = null;
             for (int i = 0; i < e.Args.Length; i++)
             {
                 if (e.Args[i] == "--scenario" && i + 1 < e.Args.Length) scenarioDir = e.Args[i + 1];
@@ -28,6 +29,8 @@ namespace FastNodes.Demo
                         && double.TryParse(wh[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double hh)) windowSize = new Size(ww, hh);
                 }
                 if (e.Args[i] == "--no-node-cache") nodeCache = false;
+                if (e.Args[i] == "--node-cache-min" && i + 1 < e.Args.Length
+                    && int.TryParse(e.Args[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int m)) cacheMin = m;
             }
 
             var vm = new MainViewModel();
@@ -41,6 +44,7 @@ namespace FastNodes.Demo
                 }
                 else window.WindowState = WindowState.Maximized;
                 window.Editor.CacheNodes = nodeCache;
+                if (cacheMin is int min) window.Editor.NodeCacheMinVisible = min;
                 window.Topmost = true;
                 var scenario = new Scenario(window, vm, scenarioDir, video);
                 window.ContentRendered += async (_, __) =>

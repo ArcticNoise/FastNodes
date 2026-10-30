@@ -25,7 +25,8 @@ param(
     [int]$TimeoutMinutes = 15,
     # Diagnostics only, defaults unchanged: a normal measure window of this size in device-independent pixels (e.g. 1920x1080), and nodes drawn live.
     [string]$WindowSize = "",
-    [switch]$NoNodeCache
+    [switch]$NoNodeCache,
+    [int]$NodeCacheMinVisible = -1
 )
 
 $ErrorActionPreference = "Stop"
@@ -114,6 +115,7 @@ function Run-Scenario($dir) {
     $extra = @()
     if ($WindowSize -ne "") { $extra += @("--window", $WindowSize) }
     if ($NoNodeCache) { $extra += "--no-node-cache" }
+    if ($NodeCacheMinVisible -ge 0) { $extra += @("--node-cache-min", "$NodeCacheMinVisible") }
     return Wait-Demo (Start-Demo $dir $extra)
 }
 
