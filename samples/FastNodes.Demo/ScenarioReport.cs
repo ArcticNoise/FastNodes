@@ -339,5 +339,24 @@ namespace FastNodes.Demo
             if (!cull || !lim.HasValue) yield break;
             yield return new BudgetResult(ScenarioReport.Line($"{preset} load to first frame<={lim.Value:F0}ms"), ms <= lim.Value, ScenarioReport.Line($"{ms:F0}ms"));
         }
+
+        /// <summary>
+        /// A paced load must realize every node, and within this. 4 s at 500 nodes is a guess: run 5 took 2.5 s in one frame,
+        /// and pacing trades some of the total for frames that stay responsive.
+        /// </summary>
+        public static double? RealizeAllLimitMs(string preset) => preset switch
+        {
+            "100/1000" => 1000,
+            "500/5000" => 4000,
+            _ => null,
+        };
+
+        public static IEnumerable<BudgetResult> ForRealizeAll(string preset, bool cull, double ms, int pending)
+        {
+            var lim = RealizeAllLimitMs(preset);
+            if (!cull || !lim.HasValue) yield break;
+            yield return new BudgetResult(ScenarioReport.Line($"{preset} load realizes every node<={lim.Value:F0}ms"), pending == 0 && ms <= lim.Value,
+                ScenarioReport.Line($"{ms:F0}ms, {pending} pending"));
+        }
     }
 }

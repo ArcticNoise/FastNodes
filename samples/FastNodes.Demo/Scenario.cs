@@ -198,6 +198,12 @@ namespace FastNodes.Demo
                 await Frames(10);
             }
             double loadMs = await TimedLoad(preset, cull, "load_first_frame", () => _vm.LoadStress(nodes, links));
+            var realize = Stopwatch.StartNew();
+            int realizeFrames = 0;
+            while (_ed.PendingNodeCount > 0 && realizeFrames < 3000) { await Frames(1); realizeFrames++; }
+            double allMs = loadMs + realize.Elapsed.TotalMilliseconds;
+            Log($"LOAD {preset} cull={cull} every node realized after {allMs:F0} ms in {realizeFrames} more frames ({_ed.Diagnostics.NodesRealizedLate} late), {_ed.PendingNodeCount} pending.");
+            foreach (var r in PerfBudget.ForRealizeAll(preset, cull, allMs, _ed.PendingNodeCount)) Budget(r);
             await Frames(20);
             Log($"LOAD {preset} cull={cull} first frame after {loadMs:F0} ms. Editor nodes={_ed.NodeCount} connections={_ed.ConnectionCount}.");
             Check($"{preset} all connections resolved", _ed.NodeCount == nodes && _ed.ConnectionCount == links);

@@ -45,6 +45,9 @@ namespace FastNodes
         /// <summary>The part of <see cref="CacheModeChanges"/> on visible nodes. Only these cost a render-thread re-rasterization.</summary>
         public long VisibleCacheModeChanges { get; internal set; }
 
+        /// <summary>Node containers a paced load realized after its first frame.</summary>
+        public long NodesRealizedLate { get; internal set; }
+
         /// <summary>Times the node bitmap cache scale was refreshed after a zoom settled.</summary>
         public long CacheScaleRefreshes { get; internal set; }
 
@@ -80,7 +83,7 @@ namespace FastNodes
         public void Reset()
         {
             CanvasMeasures = CanvasArranges = DirectArranges = ContainerArranges = SocketAnchorUpdates = 0;
-            SocketRegistrations = ContainersPrepared = EditorFrames = VisibilityChanges = CacheModeChanges = VisibleCacheModeChanges = 0;
+            SocketRegistrations = ContainersPrepared = EditorFrames = VisibilityChanges = CacheModeChanges = VisibleCacheModeChanges = NodesRealizedLate = 0;
             CacheScaleRefreshes = ZIndexChanges = StaticRenders = LiveRenders = RigidRenders = GridRenders = RigidMoves = 0;
             CanvasMeasureMs = CanvasArrangeMs = SocketRegistrationMs = ContainerPrepareMs = 0;
             EditorFrameMs = CullMs = StaticRenderMs = LiveRenderMs = RigidRenderMs = 0;

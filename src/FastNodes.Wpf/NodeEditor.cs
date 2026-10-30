@@ -618,6 +618,7 @@ namespace FastNodes
             SetAt(_nodes, id.Value, c);
             foreach (var s in c.Sockets) RegisterSocket(c, s);
             if (c.IsSelected) OnContainerSelectionChanged(c);
+            DeferIfLoadIsLarge(c);
             _cullDirty = true;
             Schedule();
             Diagnostics.ContainersPrepared++;
@@ -628,6 +629,7 @@ namespace FastNodes
         {
             var c = (NodeContainer)element;
             c.SizedFrame = -1;
+            if (c.Pending) { c.Pending = false; _unrealized.Remove(c); c.Visibility = Visibility.Visible; }
             if (c.Id.HasValue)
             {
                 foreach (var s in c.Sockets) UnregisterSocket(s);
@@ -1222,6 +1224,7 @@ namespace FastNodes
             if (_graph.ConnectionVersion != _drawnConnVersion && (!_drag.Active || _dragHeld)) _staticDirty = true;
             if (_staticDirty && _dragHeld) ReleaseDrag(); // any static render merges a held drag: it costs the same
             if (_drag.Active && !_rigidDirty) TrackRigid();
+            if (_unrealized.Count > 0) RealizePending();
             if (_cullDirty)
             {
                 _cullDirty = false;
@@ -1232,9 +1235,13 @@ namespace FastNodes
             if (_staticDirty || _liveDirty || _rigidDirty)
             {
                 _renderWatch.Restart();
-                if (_staticDirty)
+                // While a load realizes nodes, each batch resolves connections; the static layer catches up 4 times a second.
+                bool holdStatic = _unrealized.Count > 0 && NowMs() - _lastStaticMs < PendingStaticIntervalMs;
+                if (holdStatic && _staticDirty) Schedule();
+                if (_staticDirty && !holdStatic)
                 {
                     _staticDirty = false;
+                    _lastStaticMs = NowMs();
                     long ts = EditorDiagnostics.Now();
                     RenderStatic();
                     d.StaticRenders++;
@@ -1268,6 +1275,65 @@ namespace FastNodes
             d.EditorFrameMs += EditorDiagnostics.Since(t0);
         }
 
+        #region Paced load
+
+        private readonly List<NodeContainer> _unrealized = new List<NodeContainer>();
+        private readonly RealizationPacer _pacer = new RealizationPacer();
+        private long _prepareFrame = -1;
+        private int _preparedThisFrame;
+        private double _lastRealizeMs, _lastStaticMs = double.NegativeInfinity;
+        private const double PendingStaticIntervalMs = 250;
+
+        /// <summary>
+        /// Whether a load shows its first <see cref="RealizationPacer.FirstBatch"/> nodes at once and realizes the rest over the
+        /// following frames. Run 5 loaded 500 nodes and 5000 connections in one frame of 2511 ms: layout of every node,
+        /// the Loaded broadcast and a GC. On by default.
+        /// </summary>
+        public bool PaceLoad { get; set; } = true;
+
+        /// <summary>Node containers a load has created but not realized yet; 0 once every node is shown.</summary>
+        public int PendingNodeCount => _unrealized.Count;
+
+        private void DeferIfLoadIsLarge(NodeContainer c)
+        {
+            if (_prepareFrame != _frame) { _prepareFrame = _frame; _preparedThisFrame = 0; }
+            if (++_preparedThisFrame <= RealizationPacer.FirstBatch || !PaceLoad) return;
+            // A collapsed container skips its template, measure and arrange until it is shown. Its sockets register then,
+            // and its connections resolve with them.
+            c.Pending = true;
+            c.Visibility = Visibility.Collapsed;
+            if (_unrealized.Count == 0) { _pacer.Reset(); _lastRealizeMs = 0; }
+            _unrealized.Add(c);
+        }
+
+        private void RealizePending()
+        {
+            double now = NowMs();
+            int n = _pacer.Next(_lastRealizeMs > 0 ? now - _lastRealizeMs : 0);
+            _lastRealizeMs = now;
+            Box view = ViewWorld();
+            Box keep = view.Inflate(Math.Max(view.Width, view.Height) * 0.1);
+            // Nodes in view first, then the rest in item order.
+            for (int pass = 0; pass < 2 && n > 0; pass++)
+            {
+                for (int i = 0; i < _unrealized.Count && n > 0; i++)
+                {
+                    var c = _unrealized[i];
+                    if (pass == 0 && !keep.Contains(c.Location.ToVec())) continue;
+                    c.Pending = false;
+                    c.Visibility = Visibility.Visible;
+                    _unrealized.RemoveAt(i--);
+                    n--;
+                    Diagnostics.NodesRealizedLate++;
+                }
+            }
+            if (_unrealized.Count == 0) _staticDirty = true;
+            _cullDirty = true;
+            Schedule();
+        }
+
+        #endregion
+
         private void CullContainers()
         {
             bool cull = CullNodes;
@@ -1276,7 +1342,7 @@ namespace FastNodes
             int visible = 0;
             foreach (var c in _nodes)
             {
-                if (c == null || !c.Id.HasValue) continue;
+                if (c == null || !c.Id.HasValue || c.Pending) continue;
                 Box b = _graph.GetNodeBounds(c.Id.Value);
                 // Nodes not measured yet have no size; keep them visible so they can measure.
                 // Dragged nodes are culled like the rest. Forcing them visible showed every node at a select-all drag start

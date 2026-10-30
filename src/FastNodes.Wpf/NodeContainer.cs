@@ -68,6 +68,9 @@ namespace FastNodes
 
         /// <summary>The editor frame in which this container first got a size, or -1. Its bitmap cache waits until it was drawn once.</summary>
         internal long SizedFrame = -1;
+
+        /// <summary>Collapsed by a large load until the editor realizes it in a later frame.</summary>
+        internal bool Pending;
         private Size _lastSize;
         private bool _socketsDirty = true;
         private bool _inArrange;
