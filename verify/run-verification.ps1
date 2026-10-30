@@ -22,7 +22,10 @@ param(
     [switch]$SkipVideo,
     [switch]$SkipTests,
     [switch]$Bench,
-    [int]$TimeoutMinutes = 15
+    [int]$TimeoutMinutes = 15,
+    # Diagnostics only, defaults unchanged: a normal measure window of this size in device-independent pixels (e.g. 1920x1080), and nodes drawn live.
+    [string]$WindowSize = "",
+    [switch]$NoNodeCache
 )
 
 $ErrorActionPreference = "Stop"
@@ -107,7 +110,12 @@ function Wait-Demo($p) {
     return [int]$p.ExitCode
 }
 
-function Run-Scenario($dir) { return Wait-Demo (Start-Demo $dir @()) }
+function Run-Scenario($dir) {
+    $extra = @()
+    if ($WindowSize -ne "") { $extra += @("--window", $WindowSize) }
+    if ($NoNodeCache) { $extra += "--no-node-cache" }
+    return Wait-Demo (Start-Demo $dir $extra)
+}
 
 function Show-Log($dir) {
     $log = Join-Path $dir "scenario.log"

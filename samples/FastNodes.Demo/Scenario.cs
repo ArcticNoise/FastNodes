@@ -69,6 +69,7 @@ namespace FastNodes.Demo
         public async Task<int> RunAsync()
         {
             Log($"FastNodes scenario. OS {Environment.OSVersion}. .NET {Environment.Version}. Render tier {RenderCapability.Tier >> 16}.");
+            Log($"WINDOW {_w.ActualWidth:F0}x{_w.ActualHeight:F0} dip state={_w.WindowState} cache_nodes={ScenarioReport.OnOff(_ed.CacheNodes)}");
             Native.SetForegroundWindow(new WindowInteropHelper(_w).Handle);
             await Frames(30);
             Log($"Editor size {_ed.ActualWidth:F0}x{_ed.ActualHeight:F0} DIP. DPI scale {Dpi():F2}. Mode {(_video ? "video" : "measure")}.");
@@ -291,10 +292,11 @@ namespace FastNodes.Demo
             _ed.FitToContent(20);
             await Frames(20);
 
+            bool cacheNodes = _ed.CacheNodes; // off with --no-node-cache
             _ed.CacheNodes = false;
             await Measure(preset, true, "ablate_nocache_overview_pan", PanCircle(90, 120));
             await Measure(preset, true, "ablate_nocache_overview_zoom", ZoomInOut(EditorCenterDevice(), 6));
-            _ed.CacheNodes = true;
+            _ed.CacheNodes = cacheNodes;
 
             _w.SetLayerVisible("nodes", false);
             await Measure(preset, true, "ablate_nonodes_overview_pan", PanCircle(90, 120));

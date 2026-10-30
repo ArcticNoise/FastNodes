@@ -14,18 +14,33 @@ namespace FastNodes.Demo
         {
             base.OnStartup(e);
             string? scenarioDir = null;
-            bool video = false;
+            bool video = false, nodeCache = true;
+            Size? windowSize = null;
             for (int i = 0; i < e.Args.Length; i++)
             {
                 if (e.Args[i] == "--scenario" && i + 1 < e.Args.Length) scenarioDir = e.Args[i + 1];
                 if (e.Args[i] == "--video") video = true;
+                // Diagnostics only: a normal window of this many device-independent pixels instead of maximized, and nodes drawn live.
+                if (e.Args[i] == "--window" && i + 1 < e.Args.Length)
+                {
+                    var wh = e.Args[i + 1].Split('x');
+                    if (wh.Length == 2 && double.TryParse(wh[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double ww)
+                        && double.TryParse(wh[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double hh)) windowSize = new Size(ww, hh);
+                }
+                if (e.Args[i] == "--no-node-cache") nodeCache = false;
             }
 
             var vm = new MainViewModel();
             var window = new MainWindow { DataContext = vm };
             if (scenarioDir != null)
             {
-                window.WindowState = WindowState.Maximized;
+                if (windowSize is Size ws)
+                {
+                    window.WindowStartupLocation = WindowStartupLocation.Manual;
+                    window.Left = 0; window.Top = 0; window.Width = ws.Width; window.Height = ws.Height;
+                }
+                else window.WindowState = WindowState.Maximized;
+                window.Editor.CacheNodes = nodeCache;
                 window.Topmost = true;
                 var scenario = new Scenario(window, vm, scenarioDir, video);
                 window.ContentRendered += async (_, __) =>
