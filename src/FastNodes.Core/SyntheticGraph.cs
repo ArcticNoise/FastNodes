@@ -1,0 +1,96 @@
+using System;
+using System.Collections.Generic;
+
+namespace FastNodes.Core
+{
+    /// <summary>
+    /// Deterministic acyclic test graph laid out in columns, shared by benchmarks, tests, and the demo's
+    /// stress presets so every measurement runs on the same shape.
+    /// </summary>
+    public sealed class SyntheticGraph
+    {
+        public const double NodeWidth = 180;
+        public const double ColumnSpacing = 280;
+        public const double RowSpacing = 190;
+        public const int SocketsPerSide = 4;
+        public const double HeaderHeight = 28;
+        public const double SocketPitch = 24;
+
+        public readonly struct NodeSpec
+        {
+            public readonly Box Bounds;
+            public readonly int Kind;
+            public NodeSpec(Box bounds, int kind) { Bounds = bounds; Kind = kind; }
+        }
+
+        public readonly struct LinkSpec
+        {
+            public readonly int SourceNode, SourceSocket, TargetNode, TargetSocket;
+            public LinkSpec(int sn, int ss, int tn, int ts) { SourceNode = sn; SourceSocket = ss; TargetNode = tn; TargetSocket = ts; }
+        }
+
+        public List<NodeSpec> Nodes { get; } = new List<NodeSpec>();
+        public List<LinkSpec> Links { get; } = new List<LinkSpec>();
+        public int Columns { get; private set; }
+
+        public static double NodeHeight => HeaderHeight + SocketsPerSide * SocketPitch + 8;
+        public static Vec InputOffset(int i) => new Vec(0, HeaderHeight + SocketPitch * (i + 0.5));
+        public static Vec OutputOffset(int i) => new Vec(NodeWidth, HeaderHeight + SocketPitch * (i + 0.5));
+
+        public static SyntheticGraph Generate(int nodeCount, int linkCount, int seed = 42, int kinds = 4)
+        {
+            if (nodeCount < 2 && linkCount > 0) throw new ArgumentException("Links need at least two nodes.", nameof(linkCount));
+            var g = new SyntheticGraph();
+            var rng = new Random(seed);
+            int cols = Math.Max(2, (int)Math.Ceiling(Math.Sqrt(nodeCount * 1.6)));
+            g.Columns = cols;
+            for (int i = 0; i < nodeCount; i++)
+            {
+                int col = i % cols, row = i / cols;
+                g.Nodes.Add(new NodeSpec(new Box(col * ColumnSpacing, row * RowSpacing, NodeWidth, NodeHeight), i % kinds));
+            }
+            int maxLinks = nodeCount * SocketsPerSide * SocketsPerSide * 3;
+            if (linkCount > maxLinks) throw new ArgumentOutOfRangeException(nameof(linkCount), $"At most {maxLinks} links fit {nodeCount} nodes.");
+            var seen = new HashSet<long>();
+            int guard = 0;
+            while (g.Links.Count < linkCount && guard++ < linkCount * 50)
+            {
+                int src = rng.Next(nodeCount);
+                int srcCol = src % cols;
+                if (srcCol == cols - 1) continue;
+                int dstCol = Math.Min(cols - 1, srcCol + 1 + rng.Next(Math.Min(3, cols - 1 - srcCol)));
+                int rows = (nodeCount + cols - 1) / cols;
+                int srcRow = src / cols;
+                int dstRow = Math.Max(0, Math.Min(rows - 1, srcRow + rng.Next(-3, 4)));
+                int dst = dstRow * cols + dstCol;
+                if (dst >= nodeCount) continue;
+                int so = rng.Next(SocketsPerSide), ti = rng.Next(SocketsPerSide);
+                long key = ((long)src * SocketsPerSide + so) * 1_000_000L + dst * SocketsPerSide + ti;
+                if (!seen.Add(key)) continue;
+                g.Links.Add(new LinkSpec(src, so, dst, ti));
+            }
+            if (g.Links.Count < linkCount) throw new InvalidOperationException($"Generated {g.Links.Count} of {linkCount} links.");
+            return g;
+        }
+
+        /// <summary>Loads this layout into <paramref name="graph"/>; returns the node handles in spec order.</summary>
+        public NodeId[] LoadInto(Graph graph, out SocketId[] inputs, out SocketId[] outputs)
+        {
+            var nodes = new NodeId[Nodes.Count];
+            inputs = new SocketId[Nodes.Count * SocketsPerSide];
+            outputs = new SocketId[Nodes.Count * SocketsPerSide];
+            for (int i = 0; i < Nodes.Count; i++)
+            {
+                nodes[i] = graph.AddNode(Nodes[i].Bounds);
+                for (int s = 0; s < SocketsPerSide; s++)
+                {
+                    inputs[i * SocketsPerSide + s] = graph.AddSocket(nodes[i], SocketDirection.Input, InputOffset(s), 6);
+                    outputs[i * SocketsPerSide + s] = graph.AddSocket(nodes[i], SocketDirection.Output, OutputOffset(s), 6);
+                }
+            }
+            foreach (var l in Links)
+                graph.Connect(outputs[l.SourceNode * SocketsPerSide + l.SourceSocket], inputs[l.TargetNode * SocketsPerSide + l.TargetSocket]);
+            return nodes;
+        }
+    }
+}
