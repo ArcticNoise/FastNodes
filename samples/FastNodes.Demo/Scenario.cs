@@ -318,6 +318,14 @@ namespace FastNodes.Demo
                 await SettleZoom();
             });
 
+            // One static bitmap re-rastered whole, as in 0.1.5. Compare with overview_zoom and overview_zoom_pause.
+            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.Tiles, async () =>
+            {
+                await Measure(preset, true, "ablate_notiles_overview_zoom", ZoomInOut(EditorCenterDevice(), 6));
+                await Measure(preset, true, "ablate_notiles_overview_zoom_pause", ZoomWithPauses(EditorCenterDevice()));
+                await SettleZoom();
+            });
+
             _w.SetGridVisible(false);
             await Measure(preset, true, "ablate_nogrid_overview_pan", PanCircle(90, 120));
             _w.SetGridVisible(true);

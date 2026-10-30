@@ -91,6 +91,10 @@ namespace FastNodes
         public int LastStaticCacheWidth { get; internal set; }
         public int LastStaticCacheHeight { get; internal set; }
 
+        /// <summary>Static tiles rasterized (<see cref="ConnectionRenderFeatures.Tiles"/>), and the connections drawn into them.</summary>
+        public long StaticTiles { get; internal set; }
+        public long StaticTileConnections { get; internal set; }
+
         /// <summary>Geometries the last static render submitted: one per stroke when batching, one per connection otherwise.</summary>
         public int LastStaticGeometries { get; internal set; }
 
@@ -100,7 +104,7 @@ namespace FastNodes
         {
             CanvasMeasures = CanvasArranges = DirectArranges = ContainerArranges = SocketAnchorUpdates = 0;
             SocketRegistrations = ContainersPrepared = EditorFrames = VisibilityChanges = CacheModeChanges = VisibleCacheModeChanges = NodesRealizedLate = 0;
-            CacheScaleRefreshes = GestureCacheRescales = NodeSharpEvents = ZIndexChanges = StaticRenders = LiveRenders = RigidRenders = GridRenders = RigidMoves = 0;
+            CacheScaleRefreshes = GestureCacheRescales = NodeSharpEvents = ZIndexChanges = StaticRenders = StaticTiles = StaticTileConnections = LiveRenders = RigidRenders = GridRenders = RigidMoves = 0;
             CanvasMeasureMs = CanvasArrangeMs = SocketRegistrationMs = ContainerPrepareMs = 0;
             EditorFrameMs = CullMs = LastNodeSharpMs = NodeSharpMaxMs = StaticRenderMs = LiveRenderMs = RigidRenderMs = 0;
             LastStaticDrawn = LastStaticCacheWidth = LastStaticCacheHeight = LastStaticGeometries = 0;

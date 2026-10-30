@@ -1,0 +1,155 @@
+using System;
+using System.Collections.Generic;
+using System.Windows.Media;
+using FastNodes.Core;
+
+namespace FastNodes
+{
+    public partial class NodeEditor
+    {
+        /// <summary>Tiles of one raster scale, under one container visual in the static layer.</summary>
+        private sealed class TileLevel
+        {
+            public TileLevel(double scale)
+            {
+                Scale = scale;
+                World = TilePlan.WorldSize(scale);
+            }
+
+            public readonly double Scale, World;
+            public readonly ContainerVisual Root = new ContainerVisual();
+            public readonly Dictionary<TileKey, DrawingVisual> Tiles = new Dictionary<TileKey, DrawingVisual>();
+        }
+
+        // _tileCur is the scale being drawn; _tilePrev the last level that covered the view, kept underneath until _tileCur does.
+        private TileLevel? _tileCur, _tilePrev;
+        private bool _tileWork, _tilesShown;
+        private readonly List<TileKey> _tileKeys = new List<TileKey>();
+        private readonly List<TileKey> _tileDrop = new List<TileKey>();
+
+        /// <summary>Connections drawn into static tiles per frame before the rest wait for the next frame. At least one tile always renders.</summary>
+        public int StaticTileFrameBudget { get; set; } = TilePlan.DefaultFrameBudget;
+
+        private bool UseTiles => _connLayer != null && Has(ConnectionRenderFeatures.Cache | ConnectionRenderFeatures.GridLayer | ConnectionRenderFeatures.Tiles);
+
+        /// <summary>
+        /// One frame of tile work. <paramref name="content"/> means the drawn connections changed: every tile is stale, so the
+        /// visible ones redraw now and the margin follows over frames. Returns whether any tile was drawn.
+        /// </summary>
+        private bool RenderTiles(bool content)
+        {
+            var layer = _connLayer![1];
+            if (!UseTiles)
+            {
+                DropLevel(ref _tileCur);
+                DropLevel(ref _tilePrev);
+                _tilesShown = false;
+                _staticDirty = true; // the single-bitmap path takes over
+                return false;
+            }
+            if (!_tilesShown)
+            {
+                // Leaving the single-bitmap path: empty the layer's own drawing; tiles are its children.
+                using (layer.RenderOpen()) { }
+                layer.CacheMode = null;
+                _hasStaticPlan = false;
+                _tilesShown = true;
+                content = true;
+            }
+            RenderGridLayer(true);
+            Box view = ViewWorld();
+            double want = DeviceScalePerWorld;
+            _drawnConnVersion = _graph.ConnectionVersion;
+            if (content)
+            {
+                DropLevel(ref _tilePrev);
+                DropLevel(ref _tileCur);
+            }
+            double scale = TilePlan.ChooseScale(_tileCur?.Scale ?? 0, want, !ZoomSettling);
+            if (_tileCur == null || scale != _tileCur.Scale)
+            {
+                if (_tileCur != null)
+                {
+                    // Keep the level that covers the view; a half-drawn level is dropped.
+                    if (_tilePrev == null || Covers(_tileCur, view)) { DropLevel(ref _tilePrev); _tilePrev = _tileCur; }
+                    else DropLevel(ref _tileCur);
+                }
+                _tileCur = new TileLevel(scale);
+                layer.Children.Add(_tileCur.Root);
+            }
+            var cur = _tileCur;
+
+            double edge = Math.Max(view.Width, view.Height);
+            _tileKeys.Clear();
+            TilePlan.Enumerate(view.Inflate(edge * TilePlan.Margin), cur.World, _tileKeys);
+            _tileKeys.RemoveAll(k => cur.Tiles.ContainsKey(k));
+            TilePlan.Prioritize(_tileKeys, view, cur.World);
+
+            // A content change shows no stale tiles: the visible ones all draw this frame, the margin over the next ones.
+            int budget = Math.Max(1, StaticTileFrameBudget);
+            int cost = 0, drawnTiles = 0, i = 0;
+            for (; i < _tileKeys.Count; i++)
+            {
+                var k = _tileKeys[i];
+                bool visible = TilePlan.TileBox(k, cur.World).Intersects(view);
+                if (!(content && visible) && drawnTiles > 0 && cost >= budget) break;
+                cost += DrawTile(cur, k);
+                drawnTiles++;
+            }
+            bool more = i < _tileKeys.Count;
+
+            // Drop tiles far outside the view.
+            Box keep = view.Inflate(edge * TilePlan.KeepMargin);
+            _tileDrop.Clear();
+            foreach (var kv in cur.Tiles)
+                if (!TilePlan.TileBox(kv.Key, cur.World).Intersects(keep)) _tileDrop.Add(kv.Key);
+            foreach (var k in _tileDrop) { cur.Root.Children.Remove(cur.Tiles[k]); cur.Tiles.Remove(k); }
+
+            if (_tilePrev != null && Covers(cur, view)) DropLevel(ref _tilePrev);
+            if (more) { _tileWork = true; Schedule(); }
+            Diagnostics.StaticTiles += drawnTiles;
+            Diagnostics.StaticTileConnections += cost;
+            DrawnConnectionCount = cost;
+            return drawnTiles > 0;
+        }
+
+        private bool Covers(TileLevel level, Box view)
+        {
+            _tileDrop.Clear();
+            TilePlan.Enumerate(view, level.World, _tileDrop);
+            foreach (var k in _tileDrop) if (!level.Tiles.ContainsKey(k)) return false;
+            return true;
+        }
+
+        private void DropLevel(ref TileLevel? level)
+        {
+            if (level == null) return;
+            _connLayer![1].Children.Remove(level.Root);
+            level = null;
+        }
+
+        /// <summary>Draws one tile and returns the connections drawn, at least 1.</summary>
+        private int DrawTile(TileLevel level, TileKey k)
+        {
+            Box box = TilePlan.TileBox(k, level.World);
+            // Half a device pixel of overlap, so anti-aliased strokes do not show a seam where tiles meet.
+            Box clip = box.Inflate(0.5 / level.Scale);
+            _query.Clear();
+            _graph.QueryConnections(clip, _query);
+            BeginBatches(true);
+            int drawn = 0;
+            for (int i = 0; i < _query.Count; i++)
+            {
+                var id = _query[i];
+                if (_drag.Active && _drag.All.Contains(id)) continue;
+                AddCurve(id);
+                drawn++;
+            }
+            var visual = new DrawingVisual();
+            Present(visual, drawn > 0 ? new LayerCachePlan(clip, level.Scale, true) : (LayerCachePlan?)null, grid: false);
+            level.Tiles[k] = visual;
+            level.Root.Children.Add(visual);
+            return Math.Max(1, drawn);
+        }
+    }
+}

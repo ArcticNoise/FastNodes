@@ -43,6 +43,13 @@ namespace FastNodes
         /// </summary>
         SplitCached = 32,
 
-        All = Cache | Batch | LiveDragLayer | RigidDrag | GridLayer | SplitCached,
+        /// <summary>
+        /// With <see cref="Cache"/> and <see cref="GridLayer"/>, rasterize the static connections in square tiles instead of
+        /// one bitmap. A new scale or an uncovered edge renders only the tiles it needs, nearest the view centre first, a few
+        /// hundred connections a frame, while the old tiles stay stretched underneath. Without it the whole layer re-rasters in one frame.
+        /// </summary>
+        Tiles = 64,
+
+        All = Cache | Batch | LiveDragLayer | RigidDrag | GridLayer | SplitCached | Tiles,
     }
 }

@@ -23,7 +23,7 @@ namespace FastNodes.Demo
         private readonly List<string> _frameRows = new List<string>
         {
             "preset,cull,phase,frame,t_ms,interval_ms,render_interval_ms,static_renders,grid_renders,cache_changes,visible_cache_changes,cache_refreshes,vis_changes,editor_ms,"
-            + "static_px_w,static_px_h,ui_mcycles,other_mcycles,dwm_period_ms,dwm_since_vblank_ms,dwm_refreshes,dwm_frames,dwm_missed,dwm_dropped,node_sharp_ms",
+            + "static_px_w,static_px_h,ui_mcycles,other_mcycles,dwm_period_ms,dwm_since_vblank_ms,dwm_refreshes,dwm_frames,dwm_missed,dwm_dropped,node_sharp_ms,static_tiles,tile_conns",
         };
 
         private bool Diagnose(bool cull) => cull && !_video;
@@ -105,6 +105,7 @@ namespace FastNodes.Demo
         {
             private readonly double _t, _renderInterval, _editorMs, _sharpMs;
             private readonly long _sharpEvents;
+            private readonly long _tiles, _tileConns;
             private readonly long _static, _grid, _cache, _visCache, _refresh, _vis, _ui, _proc;
             private readonly int _staticW, _staticH;
             private readonly DisplayTiming.DwmTimingInfo _dwm;
@@ -114,6 +115,7 @@ namespace FastNodes.Demo
             {
                 _t = sw.Elapsed.TotalMilliseconds;
                 _renderInterval = w.LastRenderingIntervalMs;
+                _tiles = d.StaticTiles; _tileConns = d.StaticTileConnections;
                 _static = d.StaticRenders; _grid = d.GridRenders; _cache = d.CacheModeChanges; _visCache = d.VisibleCacheModeChanges;
                 _refresh = d.CacheScaleRefreshes; _vis = d.VisibilityChanges; _editorMs = d.EditorFrameMs;
                 _staticW = d.LastStaticCacheWidth; _staticH = d.LastStaticCacheHeight;
@@ -141,7 +143,7 @@ namespace FastNodes.Demo
                 // Empty unless a zoom wait ended since the last sample: then milliseconds from the last zoom step to every visible node sharp.
                 string sharp = _sharpEvents != p._sharpEvents ? ScenarioReport.Line($"{_sharpMs:F1}") : "";
                 return ScenarioReport.Line(
-                    $"{preset},{ScenarioReport.OnOff(cull)},{phase},{frame},{_t:F2},{_t - p._t:F2},{_renderInterval:F2},{_static - p._static},{_grid - p._grid},{_cache - p._cache},{_visCache - p._visCache},{_refresh - p._refresh},{_vis - p._vis},{_editorMs - p._editorMs:F2},{_staticW},{_staticH},{cyc},{dw},{sharp}");
+                    $"{preset},{ScenarioReport.OnOff(cull)},{phase},{frame},{_t:F2},{_t - p._t:F2},{_renderInterval:F2},{_static - p._static},{_grid - p._grid},{_cache - p._cache},{_visCache - p._visCache},{_refresh - p._refresh},{_vis - p._vis},{_editorMs - p._editorMs:F2},{_staticW},{_staticH},{cyc},{dw},{sharp},{_tiles - p._tiles},{_tileConns - p._tileConns}");
             }
         }
 

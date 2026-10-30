@@ -1,0 +1,86 @@
+using System;
+using System.Collections.Generic;
+
+namespace FastNodes.Core
+{
+    /// <summary>A tile of a tiled layer: column and row in a world grid anchored at the origin.</summary>
+    public readonly struct TileKey : IEquatable<TileKey>
+    {
+        public TileKey(int x, int y) { X = x; Y = y; }
+
+        public int X { get; }
+        public int Y { get; }
+
+        public bool Equals(TileKey o) => X == o.X && Y == o.Y;
+        public override bool Equals(object? obj) => obj is TileKey k && Equals(k);
+        public override int GetHashCode() => unchecked(X * 73856093 ^ Y * 19349663);
+        public override string ToString() => FormattableString.Invariant($"({X}, {Y})");
+    }
+
+    /// <summary>
+    /// Planning for a layer split into square bitmap tiles of <see cref="TilePixels"/> device pixels. Each tile is rasterized
+    /// on its own, so a new scale or an uncovered edge costs only the tiles it needs, and the work spreads over frames.
+    /// Home runs 1 and C: the whole static layer re-rastered in one frame took 30 to 210 ms of render-thread time at 5000
+    /// connections, about the same at 2088 x 1166 as at 4096 x 2275, so the cost follows the geometry drawn, not the pixels.
+    /// </summary>
+    public static class TilePlan
+    {
+        /// <summary>Tile edge in device pixels.</summary>
+        public const int TilePixels = 512;
+
+        /// <summary>Tiles are kept rendered this far around the view, as a fraction of the larger view edge per side.</summary>
+        public const double Margin = 0.125;
+
+        /// <summary>Tiles beyond this margin (fraction of the larger view edge per side) are dropped.</summary>
+        public const double KeepMargin = 0.5;
+
+        /// <summary>
+        /// Connections drawn per frame before the tile loop stops. A guess to calibrate with frames.csv tile_conns against
+        /// other_mcycles: home run C measured 300 to 800 Mcycles (80 to 210 ms) for one re-raster of about 5000 connections.
+        /// </summary>
+        public const int DefaultFrameBudget = 300;
+
+        /// <summary>World edge of a tile at <paramref name="scale"/> device pixels per world unit.</summary>
+        public static double WorldSize(double scale) => TilePixels / scale;
+
+        public static Box TileBox(TileKey k, double worldSize) => new Box(k.X * worldSize, k.Y * worldSize, worldSize, worldSize);
+
+        /// <summary>Appends every tile that intersects <paramref name="area"/>, row by row.</summary>
+        public static void Enumerate(Box area, double worldSize, List<TileKey> into)
+        {
+            if (!(worldSize > 0)) throw new ArgumentOutOfRangeException(nameof(worldSize), worldSize, "Tile size must be positive.");
+            int x0 = (int)Math.Floor(area.X / worldSize), x1 = (int)Math.Ceiling(area.Right / worldSize) - 1;
+            int y0 = (int)Math.Floor(area.Y / worldSize), y1 = (int)Math.Ceiling(area.Bottom / worldSize) - 1;
+            for (int y = y0; y <= Math.Max(y0, y1); y++)
+                for (int x = x0; x <= Math.Max(x0, x1); x++)
+                    into.Add(new TileKey(x, y));
+        }
+
+        /// <summary>Sorts tiles nearest the view centre first; tiles that intersect the view come before margin tiles.</summary>
+        public static void Prioritize(List<TileKey> keys, Box view, double worldSize)
+        {
+            var c = view.Center;
+            keys.Sort((a, b) =>
+            {
+                bool va = TileBox(a, worldSize).Intersects(view), vb = TileBox(b, worldSize).Intersects(view);
+                if (va != vb) return va ? -1 : 1;
+                return Distance2(a, c, worldSize).CompareTo(Distance2(b, c, worldSize));
+            });
+        }
+
+        private static double Distance2(TileKey k, Vec c, double s) => (TileBox(k, s).Center - c).LengthSquared;
+
+        /// <summary>
+        /// The scale to rasterize tiles at. Settled, the current scale unless it is within <see cref="LayerCache.ScaleTolerance"/>.
+        /// Mid-gesture the tiles stretch, so the drawn scale stays until the stretch reaches <see cref="LayerCache.SharpenStretch"/>
+        /// either way.
+        /// </summary>
+        public static double ChooseScale(double drawn, double wanted, bool settled)
+        {
+            if (!(drawn > 0)) return wanted;
+            if (settled) return LayerCache.ScaleDiffers(drawn, wanted) ? wanted : drawn;
+            double r = wanted / drawn;
+            return r >= LayerCache.SharpenStretch || r <= 1 / LayerCache.SharpenStretch ? wanted : drawn;
+        }
+    }
+}

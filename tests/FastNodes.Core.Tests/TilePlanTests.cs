@@ -1,0 +1,45 @@
+using System.Collections.Generic;
+using FastNodes.Core;
+using Xunit;
+
+public class TilePlanTests
+{
+    [Fact]
+    public void Enumerate_covers_the_area_with_origin_anchored_tiles()
+    {
+        var keys = new List<TileKey>();
+        TilePlan.Enumerate(new Box(-10, 5, 120, 40), 50, keys);
+        Assert.Equal(new[] { new TileKey(-1, 0), new TileKey(0, 0), new TileKey(1, 0), new TileKey(2, 0) }, keys);
+    }
+
+    [Fact]
+    public void Enumerate_an_area_on_tile_edges_takes_no_extra_tile()
+    {
+        var keys = new List<TileKey>();
+        TilePlan.Enumerate(new Box(0, 0, 100, 50), 50, keys);
+        Assert.Equal(2, keys.Count);
+    }
+
+    [Fact]
+    public void Prioritize_puts_visible_tiles_first_nearest_centre_first()
+    {
+        var keys = new List<TileKey> { new TileKey(5, 0), new TileKey(0, 0), new TileKey(1, 0), new TileKey(-1, 0) };
+        TilePlan.Prioritize(keys, new Box(0, 0, 100, 10), 50);
+        Assert.Equal(new[] { new TileKey(0, 0), new TileKey(1, 0), new TileKey(-1, 0), new TileKey(5, 0) }, keys);
+    }
+
+    [Theory]
+    [InlineData(1.0, 1.005, true, 1.0)]
+    [InlineData(1.0, 1.2, true, 1.2)]
+    [InlineData(1.0, 1.9, false, 1.0)]
+    [InlineData(1.0, 2.0, false, 2.0)]
+    [InlineData(1.0, 0.6, false, 1.0)]
+    [InlineData(1.0, 0.5, false, 0.5)]
+    [InlineData(0.0, 0.7, false, 0.7)]
+    public void ChooseScale_stretches_mid_gesture_and_sharpens_when_settled(double drawn, double wanted, bool settled, double expected)
+        => Assert.Equal(expected, TilePlan.ChooseScale(drawn, wanted, settled));
+
+    [Fact]
+    public void A_tile_is_TilePixels_wide_in_device_pixels()
+        => Assert.Equal(TilePlan.TilePixels, TilePlan.WorldSize(1.5) * 1.5, 9);
+}

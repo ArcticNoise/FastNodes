@@ -22,7 +22,7 @@ namespace FastNodes
     [TemplatePart(Name = PartWorld, Type = typeof(FrameworkElement))]
     [TemplatePart(Name = PartConnections, Type = typeof(DrawingLayer))]
     [TemplatePart(Name = PartOverlay, Type = typeof(DrawingLayer))]
-    public class NodeEditor : ItemsControl, IInteractionHost
+    public partial class NodeEditor : ItemsControl, IInteractionHost
     {
         public const string PartWorld = "PART_World";
         public const string PartConnections = "PART_Connections";
@@ -1201,6 +1201,7 @@ namespace FastNodes
 
         private void MarkStaticIfViewEscapes()
         {
+            if (UseTiles) { _tileWork = true; return; }
             if (!_hasStaticPlan) { _staticDirty = true; return; }
             // Mid-zoom the bitmap stretches; it is redrawn only if the view leaves it. Once settled, a new scale redraws it sharp.
             if (LayerCache.NeedsRedraw(_staticPlan, ViewWorld(), DeviceScalePerWorld, !ZoomSettling)) _staticDirty = true;
@@ -1247,12 +1248,27 @@ namespace FastNodes
                 CullContainers();
                 d.CullMs += EditorDiagnostics.Since(tc);
             }
-            if (_staticDirty || _liveDirty || _rigidDirty)
+            if (_staticDirty || _tileWork || _liveDirty || _rigidDirty)
             {
                 _renderWatch.Restart();
                 // While a load realizes nodes, each batch resolves connections; the static layer catches up 4 times a second.
                 bool holdStatic = _unrealized.Count > 0 && NowMs() - _lastStaticMs < PendingStaticIntervalMs;
-                if (holdStatic && _staticDirty) Schedule();
+                if (holdStatic && (_staticDirty || _tileWork)) Schedule();
+                if (!holdStatic && (UseTiles || _tilesShown) && (_staticDirty || _tileWork))
+                {
+                    bool content = _staticDirty;
+                    _staticDirty = _tileWork = false;
+                    if (content) _lastStaticMs = NowMs();
+                    long ts = EditorDiagnostics.Now();
+                    if (RenderTiles(content))
+                    {
+                        d.StaticRenders++;
+                        d.StaticRenderMs += EditorDiagnostics.Since(ts);
+                        d.LastStaticDrawn = DrawnConnectionCount;
+                        d.LastStaticCacheWidth = d.LastStaticCacheHeight = 0;
+                    }
+                }
+                _tileWork = false;
                 if (_staticDirty && !holdStatic)
                 {
                     _staticDirty = false;
