@@ -449,7 +449,7 @@ namespace FastNodes
         #region Bitmap caches
 
         private BitmapCache? _nodeCache;
-        private const double NodeCachePixelUnit = 20000;
+        private const double NodeCachePixelUnit = 5000;
         private long _lastNodeCacheFrame = -10;
         private double? _nodeCacheLead; // scale for the next node cache when a zoom-in gesture re-renders ahead of the zoom
         private readonly NodeSharpClock _nodeSharp = new NodeSharpClock();
@@ -1398,7 +1398,10 @@ namespace FastNodes
             // 80 Mcycles at 100/1000 overview, where nodes are big, and 35 at 500/5000). Hidden nodes keep their old cache
             // until they show: a new cache costs render-thread time even on a hidden node (run F: about 3 Mcycles each), and
             // run H showed a hidden rollout running on into the idle phase. Tile margin work yields to cache frames.
-            double budget = NodeCacheChangesPerFrame * 1.5;
+            // Final home run (0.1.6 candidate) fit, inferred: about 2.5 Mcycles per switch at 500/5000 (~10k px) and 12 at
+            // 100/1000 (~60k px), so cost = 0.6 + px/5000 in roughly Mcycle units and a budget of 3 per change, about 48.
+            // That is ~18 small nodes a frame (was 14, sharp 325 ms) and ~4 big ones (was 5-8, 50 ms p99 frames).
+            double budget = NodeCacheChangesPerFrame * 3.0;
             bool deferred = false;
             int changed = 0;
             foreach (var c in _nodes)
@@ -1415,7 +1418,7 @@ namespace FastNodes
                     if (_frame - c.SizedFrame < 2) { deferred = true; continue; }
                     if (budget <= 0) { deferred = true; continue; }
                     double px = c.ActualWidth * c.ActualHeight * scale * scale;
-                    budget -= 1 + px / NodeCachePixelUnit;
+                    budget -= 0.6 + px / NodeCachePixelUnit;
                     changed++;
                     Diagnostics.VisibleCacheModeChanges++;
                 }
