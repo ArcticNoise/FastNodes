@@ -56,7 +56,8 @@ namespace FastNodes.Demo
             + "layout_passes,canvas_measures,canvas_arranges,canvas_layout_ms,direct_arranges,container_arranges,socket_anchor_updates,"
             + "editor_frame_ms,cull_ms,static_renders,live_renders,visibility_changes,cache_mode_changes,zindex_changes,"
             + "containers_prepared,container_prepare_ms,socket_registration_ms,"
-            + "static_render_ms,live_render_ms,rigid_renders,rigid_render_ms,rigid_moves,static_geometries,static_cache_w,static_cache_h";
+            + "static_render_ms,live_render_ms,rigid_renders,rigid_render_ms,rigid_moves,static_geometries,static_cache_w,static_cache_h,"
+            + "alloc_mb,gen2_blocking,gen2_background";
 
         public double WallMs, UiCpuMs, OtherCpuMs, GcPauseMs, RenderOpMs, RenderOpP95Ms, RenderOpMaxMs, InputOpMs, CanvasLayoutMs, EditorFrameMs, CullMs;
         public double ContainerPrepareMs, SocketRegistrationMs;
@@ -70,6 +71,12 @@ namespace FastNodes.Demo
 
         /// <summary>Geometries and bitmap size (device px, 0 = vectors) of the last static render in the phase.</summary>
         public long StaticGeometries, StaticCacheWidth, StaticCacheHeight;
+
+        /// <summary>Managed megabytes allocated during the phase, all threads.</summary>
+        public double AllocMb;
+
+        /// <summary>1 when at least one gen2 GC of that kind ended during the phase. Blocking ones stop every thread; background ones mostly do not.</summary>
+        public long Gen2Blocking, Gen2Background;
 
         /// <summary>Nodes the phase moves on every drag step (1 for a one-node drag, all nodes for a select-all drag). Not a CSV column.</summary>
         public int MovedNodes;
@@ -88,14 +95,15 @@ namespace FastNodes.Demo
                 I(c.SocketAnchorUpdates), F(c.EditorFrameMs), F(c.CullMs), I(c.StaticRenders), I(c.LiveRenders), I(c.VisibilityChanges),
                 I(c.CacheModeChanges), I(c.ZIndexChanges), I(c.ContainersPrepared), F(c.ContainerPrepareMs), F(c.SocketRegistrationMs),
                 F(c.StaticRenderMs), F(c.LiveRenderMs), I(c.RigidRenders), F(c.RigidRenderMs), I(c.RigidMoves),
-                I(c.StaticGeometries), I(c.StaticCacheWidth), I(c.StaticCacheHeight));
+                I(c.StaticGeometries), I(c.StaticCacheWidth), I(c.StaticCacheHeight),
+                F(c.AllocMb), I(c.Gen2Blocking), I(c.Gen2Background));
         }
 
         public string Summary(int frames)
         {
             double perFrame(double v) => frames > 0 ? v / frames : 0;
             return ScenarioReport.Line(
-                $"cpu ui={UiCpuMs:F0}ms other={OtherCpuMs:F0}ms wall={WallMs:F0}ms | render ops {RenderOps} p95={RenderOpP95Ms:F2}ms max={RenderOpMaxMs:F2}ms ui-busy/frame={perFrame(RenderOpMs + InputOpMs):F2}ms | layout passes/frame={perFrame(LayoutPasses):F2} canvas measure={CanvasMeasures} arrange={CanvasArranges} ({CanvasLayoutMs:F1}ms) direct={DirectArranges} container={ContainerArranges} anchors={SocketAnchorUpdates} | editor/frame={perFrame(EditorFrameMs):F2}ms cull={CullMs:F1}ms static={StaticRenders} ({StaticRenderMs:F1}ms, {StaticGeometries} geometries, bitmap {StaticCacheWidth}x{StaticCacheHeight}) live={LiveRenders} ({LiveRenderMs:F1}ms) rigid={RigidRenders} ({RigidRenderMs:F1}ms) moved={RigidMoves} vis={VisibilityChanges} cache={CacheModeChanges} z={ZIndexChanges} | gc {Gc0}/{Gc1}/{Gc2} pause={GcPauseMs:F1}ms");
+                $"cpu ui={UiCpuMs:F0}ms other={OtherCpuMs:F0}ms wall={WallMs:F0}ms | render ops {RenderOps} p95={RenderOpP95Ms:F2}ms max={RenderOpMaxMs:F2}ms ui-busy/frame={perFrame(RenderOpMs + InputOpMs):F2}ms | layout passes/frame={perFrame(LayoutPasses):F2} canvas measure={CanvasMeasures} arrange={CanvasArranges} ({CanvasLayoutMs:F1}ms) direct={DirectArranges} container={ContainerArranges} anchors={SocketAnchorUpdates} | editor/frame={perFrame(EditorFrameMs):F2}ms cull={CullMs:F1}ms static={StaticRenders} ({StaticRenderMs:F1}ms, {StaticGeometries} geometries, bitmap {StaticCacheWidth}x{StaticCacheHeight}) live={LiveRenders} ({LiveRenderMs:F1}ms) rigid={RigidRenders} ({RigidRenderMs:F1}ms) moved={RigidMoves} vis={VisibilityChanges} cache={CacheModeChanges} z={ZIndexChanges} | gc {Gc0}/{Gc1}/{Gc2} pause={GcPauseMs:F1}ms alloc={AllocMb:F1}MB gen2 blocking={Gen2Blocking} background={Gen2Background}");
         }
     }
 

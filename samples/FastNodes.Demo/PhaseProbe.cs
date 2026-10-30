@@ -23,6 +23,7 @@ namespace FastNodes.Demo
         private long _t0, _ui0, _layoutPasses;
         private TimeSpan _proc0, _gcPause0;
         private int _gc0, _gc1, _gc2;
+        private long _alloc0, _blocking0, _background0;
         private double _inputMs;
 
         public PhaseProbe(NodeEditor editor)
@@ -45,6 +46,9 @@ namespace FastNodes.Demo
             _d0 = _ed.Diagnostics.Snapshot();
             _gc0 = GC.CollectionCount(0); _gc1 = GC.CollectionCount(1); _gc2 = GC.CollectionCount(2);
             _gcPause0 = GC.GetTotalPauseDuration();
+            _alloc0 = GC.GetTotalAllocatedBytes(false);
+            _blocking0 = GC.GetGCMemoryInfo(GCKind.FullBlocking).Index;
+            _background0 = GC.GetGCMemoryInfo(GCKind.Background).Index;
             _proc0 = Process.GetCurrentProcess().TotalProcessorTime;
             _ui0 = UiCpuTicks();
             _t0 = Stopwatch.GetTimestamp();
@@ -70,6 +74,9 @@ namespace FastNodes.Demo
                 Gc1 = GC.CollectionCount(1) - _gc1,
                 Gc2 = GC.CollectionCount(2) - _gc2,
                 GcPauseMs = (GC.GetTotalPauseDuration() - _gcPause0).TotalMilliseconds,
+                AllocMb = (GC.GetTotalAllocatedBytes(false) - _alloc0) / 1048576.0,
+                Gen2Blocking = GC.GetGCMemoryInfo(GCKind.FullBlocking).Index > _blocking0 ? 1 : 0,
+                Gen2Background = GC.GetGCMemoryInfo(GCKind.Background).Index > _background0 ? 1 : 0,
                 RenderOps = sorted.Count,
                 RenderOpMs = sorted.Sum(),
                 RenderOpP95Ms = sorted.Count == 0 ? 0 : sorted[Math.Min(sorted.Count - 1, (int)Math.Ceiling(sorted.Count * 0.95) - 1)],
