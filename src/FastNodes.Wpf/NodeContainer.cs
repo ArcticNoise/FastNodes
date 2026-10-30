@@ -62,6 +62,9 @@ namespace FastNodes
         internal NodeId? Id;
         internal object? Item;
         internal readonly List<Socket> Sockets = new List<Socket>();
+
+        /// <summary>The cache the editor last put on <see cref="UIElement.CacheMode"/>. Any other non-null value is the app's and is left alone.</summary>
+        internal System.Windows.Media.CacheMode? EditorCache;
         private Size _lastSize;
         private bool _socketsDirty = true;
         private bool _inArrange;
