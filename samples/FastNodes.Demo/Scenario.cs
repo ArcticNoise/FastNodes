@@ -214,6 +214,13 @@ namespace FastNodes.Demo
 
             _ed.FitToContent(20);
             await Frames(20);
+            // Quick loop for the drag-start latency alone: FASTNODES_DRAGSTART_ONLY=1.
+            if (Environment.GetEnvironmentVariable("FASTNODES_DRAGSTART_ONLY") == "1" && nodes >= 500)
+            {
+                for (int i = 0; i < 3; i++) await DragStartLatency(preset, "overview");
+                Log($"DRAGSTART-ONLY done");
+                Environment.Exit(0);
+            }
             if (cull) await Shot(ScenarioReport.Line($"stress-{nodes}-overview"));
             await Measure(preset, cull, "overview_idle", Idle(120));
             await MeasureInstrumentation(preset, cull);
@@ -285,16 +292,24 @@ namespace FastNodes.Demo
             Native.mouse_event(Native.LeftDown, 0, 0, 0, UIntPtr.Zero);
             await Frames(3);
             var p0 = target.Position;
-            long t0 = Stopwatch.GetTimestamp();
+            var d = _ed.Diagnostics;
+            double e0 = d.EditorFrameMs, s0 = d.StaticRenderMs, c0 = d.CullMs, l0 = d.LiveRenderMs, r0 = d.RigidRenderMs;
+            long t0s = d.StaticTiles, cm0 = d.CacheModeChanges, v0 = d.VisibilityChanges, z0 = d.ZIndexChanges, m0 = d.CanvasMeasures, a0 = d.CanvasArranges;
+            var gaps = new List<string>();
+            long t0 = Stopwatch.GetTimestamp(), last = t0;
             Native.SetCursorPos((int)h.X + 10, (int)h.Y + 10);
             int after = -1;
             double ms = double.NaN;
             while (Stopwatch.GetTimestamp() - t0 < 5 * Stopwatch.Frequency)
             {
                 await Frames(1);
+                long now = Stopwatch.GetTimestamp();
+                gaps.Add(((now - last) * 1000.0 / Stopwatch.Frequency).ToString("F0", CultureInfo.InvariantCulture));
+                last = now;
                 if (after < 0 && target.Position != p0) after = 0;
                 if (after >= 0 && ++after >= 2) { ms = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency; break; }
             }
+            Log($"{ScenarioReport.Line($"DRAGSTART-COST {preset} {where} frames=[{string.Join(" ", gaps)}]ms editor={d.EditorFrameMs - e0:F1}ms static={d.StaticRenderMs - s0:F1}ms tiles={d.StaticTiles - t0s} cull={d.CullMs - c0:F1}ms live={d.LiveRenderMs - l0:F1}ms rigid={d.RigidRenderMs - r0:F1}ms cachemode={d.CacheModeChanges - cm0} visibility={d.VisibilityChanges - v0} z={d.ZIndexChanges - z0} canvas measure={d.CanvasMeasures - m0} arrange={d.CanvasArranges - a0}")}");
             Native.mouse_event(Native.LeftUp, 0, 0, 0, UIntPtr.Zero);
             await Frames(3);
             await Task.Delay(NodeEditor.DragMergeDelay + TimeSpan.FromMilliseconds(200));
