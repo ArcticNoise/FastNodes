@@ -21,7 +21,7 @@ namespace FastNodes.Demo
     /// WPF synthesizes positions from the real mouse device, so this goes through the same path as a user.
     /// Every step asserts an observable outcome and logs PASS or FAIL. Exit code 0 means every check passed.
     /// </summary>
-    public sealed class Scenario
+    public sealed partial class Scenario
     {
         private readonly MainWindow _w;
         private readonly MainViewModel _vm;
@@ -62,6 +62,7 @@ namespace FastNodes.Demo
         {
             File.WriteAllText(Path.Combine(_dir, "scenario.log"), _log.ToString());
             File.WriteAllLines(Path.Combine(_dir, "perf.csv"), _perfRows);
+            if (_frameRows.Count > 1) File.WriteAllLines(Path.Combine(_dir, "frames.csv"), _frameRows);
         }
 
         public async Task<int> RunAsync()
@@ -198,6 +199,7 @@ namespace FastNodes.Demo
             Log($"LOAD {preset} cull={cull} first frame after {loadMs:F0} ms. Editor nodes={_ed.NodeCount} connections={_ed.ConnectionCount}.");
             Check($"{preset} all connections resolved", _ed.NodeCount == nodes && _ed.ConnectionCount == links);
             foreach (var r in PerfBudget.ForLoad(preset, cull, loadMs)) Budget(r);
+            if (Diagnose(cull)) DumpTree(ScenarioReport.Line($"{preset}-after-load"));
 
             _ed.FitToContent(20);
             await Frames(20);
@@ -205,6 +207,8 @@ namespace FastNodes.Demo
             await Measure(preset, cull, "overview_idle", Idle(120));
             await Measure(preset, cull, "overview_pan", PanCircle(90, 120));
             await Measure(preset, cull, "overview_zoom", ZoomInOut(EditorCenterDevice(), 6));
+            // Not measured: the same zoom-in, with a dump and a screen grab mid-gesture and after the settle.
+            if (Diagnose(cull)) await DiagnoseZoom(preset, 6, grab: nodes == 100);
 
             // Close-up at zoom 1 on the middle of the graph: culling matters here.
             await CloseUp();
@@ -213,6 +217,12 @@ namespace FastNodes.Demo
             await DragOne(preset, cull, "closeup_drag_one_node");
             // Worst case: select every node and drag them all, so every connection is attached to a moving node.
             await DragAll(preset, cull, "closeup_drag_all_nodes");
+            if (Diagnose(cull))
+            {
+                // Not measured: the same drags again, dumping the tree halfway.
+                await DragOne(preset, cull, null, () => { DumpTree(ScenarioReport.Line($"{preset}-mid-drag-one")); return Task.CompletedTask; });
+                await DragAll(preset, cull, null, () => { DumpTree(ScenarioReport.Line($"{preset}-mid-drag-all")); return Task.CompletedTask; });
+            }
 
             if (cull && !_video)
             {
@@ -232,15 +242,17 @@ namespace FastNodes.Demo
             await Frames(20);
         }
 
-        private async Task DragOne(string preset, bool cull, string phase)
+        /// <summary>Measured when <paramref name="phase"/> is set; otherwise a plain drag that calls <paramref name="mid"/> halfway.</summary>
+        private async Task DragOne(string preset, bool cull, string? phase, Func<Task>? mid = null)
         {
             var target = NodeNearCenter();
             if (target == null) return;
             var h = WorldToDevice(new Point(target.Position.X + 40, target.Position.Y + 12));
-            await Measure(preset, cull, phase, DragCircle(h, 150, 120));
+            if (phase != null) await Measure(preset, cull, phase, DragCircle(h, 150, 120));
+            else await DragCircle(h, 150, 120, mid)();
         }
 
-        private async Task DragAll(string preset, bool cull, string phase)
+        private async Task DragAll(string preset, bool cull, string? phase, Func<Task>? mid = null)
         {
             _ed.SelectAll();
             await Frames(5);
@@ -248,7 +260,8 @@ namespace FastNodes.Demo
             if (target != null)
             {
                 var h = WorldToDevice(new Point(target.Position.X + 40, target.Position.Y + 12));
-                await Measure(preset, cull, phase, DragCircle(h, 150, 120));
+                if (phase != null) await Measure(preset, cull, phase, DragCircle(h, 150, 120));
+                else await DragCircle(h, 150, 120, mid)();
             }
             _ed.ClearSelection();
             await Frames(5);
@@ -337,7 +350,7 @@ namespace FastNodes.Demo
             _w.Frames.Reset();
             _w.ConnectionRender.Reset();
             _probe.Start();
-            await action();
+            using (FrameTimeline(preset, cull, phase)) await action();
             var c = _probe.Stop();
             c.NodeCount = _ed.NodeCount;
             c.MovedNodes = phase.Contains("drag_all", StringComparison.Ordinal) ? _ed.NodeCount : phase.Contains("drag_one", StringComparison.Ordinal) ? 1 : 0;
@@ -383,7 +396,7 @@ namespace FastNodes.Demo
             for (int i = 0; i < notches; i++) { Native.mouse_event(Native.Wheel, 0, 0, -120, UIntPtr.Zero); await Frames(4); }
         };
 
-        private Func<Task> DragCircle(Point start, double radius, int steps) => async () =>
+        private Func<Task> DragCircle(Point start, double radius, int steps, Func<Task>? mid = null) => async () =>
         {
             Native.SetCursorPos((int)start.X, (int)start.Y);
             await Frames(2);
@@ -394,6 +407,7 @@ namespace FastNodes.Demo
                 double t = 2 * Math.PI * i / steps;
                 Native.SetCursorPos((int)(start.X + radius * Math.Sin(t)), (int)(start.Y + radius * (1 - Math.Cos(t)) * 0.5));
                 await Frames(1);
+                if (mid != null && i == steps / 2) await mid();
             }
             Native.mouse_event(Native.LeftUp, 0, 0, 0, UIntPtr.Zero);
             await Frames(3);
