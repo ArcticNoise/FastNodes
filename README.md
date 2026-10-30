@@ -159,6 +159,21 @@ Outputs: `perf-summary.md`, `summary.csv`, `measure/` (log, perf.csv, screenshot
 A failing stage does not stop the run. The script ends with a summary table (also in `artifacts/summary.csv`)
 and exits 1 if any stage failed. Only a failed build stops it early.
 
+## Diagnose UI Automation clients on a PC
+
+`verify/uia-diagnose.ps1` finds which programs on a Windows PC act as UI Automation clients.
+It is read-only and needs no admin rights. It does not need the repo or the .NET SDK, so copy the one file to the PC.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File uia-diagnose.ps1            # report
+powershell -ExecutionPolicy Bypass -File uia-diagnose.ps1 -Bisect    # then close programs one by one yourself
+```
+
+It lists processes with UIA or MSAA modules loaded, known assistive and automation programs, accessibility settings,
+input services, and UIA-related crashes in the event log. A child process opens a WPF window with 2000 TextBlocks and
+reports `AutomationPeer.ListenerExists` for each event. It writes `uia-diag-<machine>-<timestamp>/` with `summary.md`
+(the verdict comes first) and a zip. The user name in paths is replaced with `%USERNAME%`.
+
 ## Culture
 
 Text that a program reads back (`scenario.log`, `perf.csv`, every `ToString` in the library) is written with
