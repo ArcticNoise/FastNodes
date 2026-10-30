@@ -97,7 +97,7 @@ A `Socket`'s identity is its `DataContext` (or `Item` if set). Connection items 
 | Data | `ItemsSource`, `ItemTemplate`, `ItemTemplateSelector`, `ItemContainerStyle` (inherited); `ConnectionsSource`, `ConnectionSourcePath`, `ConnectionTargetPath`, `ConnectionStrokePath` |
 | Look | `ConnectionStroke`, `SelectedConnectionStroke`, `PendingConnectionStroke`, `RejectedConnectionStroke`, `ConnectionThickness` (world units), `Curvature`, `SelectionFill`, `SelectionStroke`, `GridSpacing` (0 = no grid), `GridBrush` (dot fill), `Background`, `Template` |
 | View | `Zoom`, `ViewportOffset` (both TwoWay), `MinZoom`, `MaxZoom`, `ViewTransform` (read only, bind a grid brush to it), `FitToContent()`, `ScreenToWorld()`, `WorldToScreen()`, `VisibleWorld` |
-| Behaviour | `ConnectCommand` (parameter `ConnectionRequest`, CanExecute is the rule and drives live drop feedback), `DisconnectCommand` (connection item), `DeleteNodesCommand` (list of node items), `AllowCycles`, `GridSnap`, `CullNodes`, `CacheNodes`, `NodeCacheMaxScale`, `ConnectionRendering` (flags: `Cache`, `Batch`, `LiveDragLayer`, `RigidDrag`, `GridLayer`; default all), `NodeEditor.MaxCachePixels` (static, default 4096), `PaceLoad` (default on), `NodeEditor.NodeCacheChangesPerFrame` (static, default 4), `NodeEditor.ZoomSettleDelay` and `NodeEditor.DragMergeDelay` (static) |
+| Behaviour | `ConnectCommand` (parameter `ConnectionRequest`, CanExecute is the rule and drives live drop feedback), `DisconnectCommand` (connection item), `DeleteNodesCommand` (list of node items), `AllowCycles`, `GridSnap`, `CullNodes`, `CacheNodes`, `NodeCacheMaxScale`, `ConnectionRendering` (flags: `Cache`, `Batch`, `LiveDragLayer`, `RigidDrag`, `GridLayer`, `SplitCached`; default all), `NodeEditor.MaxCachePixels` (static, default 4096), `PaceLoad` (default on), `NodeEditor.NodeCacheChangesPerFrame` (static, default 16), `NodeEditor.ZoomSettleDelay` and `NodeEditor.DragMergeDelay` (static) |
 | Selection | `SelectAll()`, `ClearSelection()`, `NodeContainer.IsSelected` |
 | Diagnostics | `NodeCount`, `ConnectionCount`, `DrawnConnectionCount`, `LiveConnectionCount`, `VisibleNodeCount`, `PendingNodeCount`, `LastConnectionRenderMilliseconds`, `Mode`, `GetSocketPosition(socketItem)`, `Diagnostics` (layout, arrange, socket and render counters; `Snapshot()`, `Reset()`) |
 
@@ -134,9 +134,9 @@ What keeps frames cheap:
 - Pan and zoom change one `MatrixTransform`. No node is measured or arranged.
 - Moving a node arranges only that node. The node panel does not re-arrange its other children.
 - Socket positions are cached relative to their node and recomputed only when the node's layout changes.
-- Nodes render through a `BitmapCache` at the current zoom (`CacheNodes`). After zooming settles it is refreshed if the zoom went in, or out by more than 40%. Visible nodes switch to it at most `NodeCacheChangesPerFrame` a frame, never mid-zoom.
+- Nodes render through a `BitmapCache` at the current zoom (`CacheNodes`). A zoom-in re-renders it mid-gesture at 1.5 times the new zoom (capped at `NodeCacheMaxScale`), so the settle rarely needs another. After zooming settles it is refreshed if the zoom went out by more than 40%. Visible nodes switch to a new cache at most `NodeCacheChangesPerFrame` a frame, during the gesture too. `Diagnostics.LastNodeSharpMs` is the time from the last zoom step until every visible node was sharp again.
 - Connections are drawn into a bitmap that covers the view plus a margin, at most `MaxCachePixels` per edge. The grid has its own bitmap of the same kind, so a connection change does not redraw it. Pan and zoom move both bitmaps. Each is redrawn when the view leaves it, mid-zoom once it is stretched twice, and at the new zoom once zooming has settled for `ZoomSettleDelay`.
-- Connections are batched into one geometry per stroke brush and thickness.
+- Connections are batched into one geometry per stroke brush and thickness, except in cached layers while `SplitCached` is set: there each connection is its own drawing, which re-rasterized faster in run 6 (guess, see the `ablate_nosplit_*` phases).
 - While nodes are dragged, only their connections redraw, in a separate layer. Connections with both ends on moving nodes are drawn once and moved with a transform; only those crossing the selection edge redraw per step. The rest stay in the cached bitmap. After the drop they merge back into it once the editor has been idle for `DragMergeDelay`.
 - A load of more than 64 nodes (`PaceLoad`) shows 64 in its first frame and the rest over the next frames, those in view first. `PendingNodeCount` is 0 once all are shown. Their connections appear with them.
 - Keep node templates flat. Each element in a node template is paid for once per node.
@@ -159,6 +159,8 @@ Outputs: `perf-summary.md`, `summary.csv`, `measure/` (log, perf.csv, screenshot
 (only the demo's monitor, 20 fps, at most 1080 lines, kept under 25 MB) and `artifacts-small.zip` (everything except the video).
 A failing stage does not stop the run. The script ends with a summary table (also in `artifacts/summary.csv`)
 and exits 1 if any stage failed. Only a failed build stops it early.
+`measure/frames.csv` has one row per frame of the measured phases. `node_sharp_ms` is set on the frame a zoom wait ended.
+`perf.csv` adds `node_sharp_max_ms`, `node_soft_at_end_ms` and `gesture_rescales` per phase. Zoom phases must show nodes sharp within 300 ms.
 
 ## Diagnose UI Automation clients on a PC
 
