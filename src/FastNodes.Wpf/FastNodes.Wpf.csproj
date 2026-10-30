@@ -9,6 +9,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
     <IncludeSymbols>false</IncludeSymbols>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
@@ -16,5 +17,8 @@
   <!-- Core sources are compiled into this assembly so the package ships one dll with no extra dependency. -->
   <ItemGroup>
     <Compile Include="..\FastNodes.Core\**\*.cs" Exclude="..\FastNodes.Core\obj\**;..\FastNodes.Core\bin\**" LinkBase="Core" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 </Project>

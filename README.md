@@ -1,0 +1,140 @@
+# FastNodes.Wpf
+
+A fast node editor control for WPF. Bring your own view models, templates, styles and animations.
+
+* One assembly, targets `net48` and `net8.0-windows`. No dependencies.
+* Connections are drawn as batched `StreamGeometry` on two `DrawingVisual` layers, not as elements.
+* Viewport culling for connections (uniform grid spatial index) and, optionally, for nodes.
+* One `MatrixTransform` for pan and zoom. Wheel zoom keeps the point under the cursor fixed.
+* Interaction (drag, connect, disconnect, rubber band, pan, zoom, keys) is a platform neutral state machine in `FastNodes.Core`, covered by unit tests.
+
+## Layout
+
+```
+src/FastNodes.Core        platform neutral model: geometry, viewport math, bezier, spatial index, graph store, interaction state machine
+src/FastNodes.Wpf         the WPF control (compiles Core sources in, ships one dll); Themes/Generic.xaml
+tests/FastNodes.Core.Tests  xUnit, runs anywhere
+tests/FastNodes.Wpf.Tests   xUnit, binding and template tests, Windows only
+bench/FastNodes.Bench     BenchmarkDotNet micro benchmarks of the core
+samples/FastNodes.Demo    demo app: several node types, 100/1000 and 500/5000 presets, FPS overlay, scripted scenario
+verify/run-verification.ps1   Windows: build, test, scenario, screenshots, MP4, perf log
+.github/workflows/windows-verify.yml   runs the script on windows-latest and uploads artifacts
+```
+
+## Use it
+
+Reference the package (`dotnet pack src/FastNodes.Wpf -c Release`) or the project.
+
+```xml
+<Window xmlns:fn="https://github.com/fastnodes/wpf">
+  <fn:NodeEditor ItemsSource="{Binding Nodes}"
+                 ConnectionsSource="{Binding Connections}"
+                 ConnectionSourcePath="Source"
+                 ConnectionTargetPath="Target"
+                 ConnectionStrokePath="Stroke"
+                 ConnectCommand="{Binding ConnectCommand}"
+                 DisconnectCommand="{Binding DisconnectCommand}"
+                 DeleteNodesCommand="{Binding DeleteNodesCommand}">
+    <fn:NodeEditor.ItemContainerStyle>
+      <Style TargetType="fn:NodeContainer" BasedOn="{StaticResource {x:Type fn:NodeContainer}}">
+        <Setter Property="Location" Value="{Binding Position}" />
+        <Setter Property="IsSelected" Value="{Binding IsSelected}" />
+      </Style>
+    </fn:NodeEditor.ItemContainerStyle>
+    <fn:NodeEditor.ItemTemplate>
+      <DataTemplate>
+        <StackPanel Width="160">
+          <TextBlock Text="{Binding Title}" />
+          <ItemsControl ItemsSource="{Binding Inputs}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate><fn:Socket Direction="Input" HorizontalAlignment="Left" /></DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <ItemsControl ItemsSource="{Binding Outputs}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate><fn:Socket Direction="Output" HorizontalAlignment="Right" /></DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </DataTemplate>
+    </fn:NodeEditor.ItemTemplate>
+  </fn:NodeEditor>
+</Window>
+```
+
+```csharp
+public class NodeVM : INotifyPropertyChanged   // any class; no library base type
+{
+    public string Title { get; set; }
+    public Point Position { get; set; }        // raise PropertyChanged; bound TwoWay by the container
+    public bool IsSelected { get; set; }
+    public ObservableCollection<SocketVM> Inputs { get; } = new();
+    public ObservableCollection<SocketVM> Outputs { get; } = new();
+}
+public class SocketVM { public string Name { get; set; } }
+public class ConnectionVM { public SocketVM Source { get; init; } public SocketVM Target { get; init; } public Brush Stroke { get; init; } }
+
+public class GraphVM
+{
+    public ObservableCollection<NodeVM> Nodes { get; } = new();
+    public ObservableCollection<ConnectionVM> Connections { get; } = new();
+    // CanExecute is the connection rule. Execute adds the connection item.
+    public ICommand ConnectCommand => new RelayCommand<ConnectionRequest>(
+        r => Connections.Add(new ConnectionVM { Source = (SocketVM)r.Source, Target = (SocketVM)r.Target }),
+        r => r is not null && r.SourceNode != r.TargetNode);
+    public ICommand DisconnectCommand => new RelayCommand<ConnectionVM>(c => Connections.Remove(c));
+}
+```
+
+A `Socket`'s identity is its `DataContext` (or `Item` if set). Connection items point at those socket objects through `ConnectionSourcePath` and `ConnectionTargetPath` (dotted paths work). The editor orients every connection output to input.
+
+## Public API
+
+`NodeEditor : ItemsControl`
+
+| Group | Members |
+|---|---|
+| Data | `ItemsSource`, `ItemTemplate`, `ItemTemplateSelector`, `ItemContainerStyle` (inherited); `ConnectionsSource`, `ConnectionSourcePath`, `ConnectionTargetPath`, `ConnectionStrokePath` |
+| Look | `ConnectionStroke`, `SelectedConnectionStroke`, `PendingConnectionStroke`, `RejectedConnectionStroke`, `ConnectionThickness` (world units), `Curvature`, `SelectionFill`, `SelectionStroke`, `Background`, `Template` |
+| View | `Zoom`, `ViewportOffset` (both TwoWay), `MinZoom`, `MaxZoom`, `ViewTransform` (read only, bind a grid brush to it), `FitToContent()`, `ScreenToWorld()`, `WorldToScreen()`, `VisibleWorld` |
+| Behaviour | `ConnectCommand` (parameter `ConnectionRequest`, CanExecute is the rule and drives live drop feedback), `DisconnectCommand` (connection item), `DeleteNodesCommand` (list of node items), `AllowCycles`, `GridSnap`, `CullNodes` |
+| Selection | `SelectAll()`, `ClearSelection()`, `NodeContainer.IsSelected` |
+| Diagnostics | `NodeCount`, `ConnectionCount`, `DrawnConnectionCount`, `LiveConnectionCount`, `VisibleNodeCount`, `LastConnectionRenderMilliseconds`, `Mode`, `GetSocketPosition(socketItem)` |
+
+`NodeContainer : ContentControl` has `Location` (TwoWay), `IsSelected` (TwoWay), `IsDragging` (read only), visual states `Selected/Unselected` and `Dragging/Idle`, and `InvalidateSocketAnchors()` for layouts that move sockets without re-arranging them.
+
+`Socket : Control` has `Direction` (`Input`/`Output`), `Item`, `IsConnected` and `DropState` (`None`/`Allowed`/`Rejected`), all usable in triggers.
+
+## Input
+
+| Gesture | Action |
+|---|---|
+| Left drag on node | move node (moves the whole selection if it is selected) |
+| Ctrl / Shift click | toggle / add to selection |
+| Left drag on empty space | rubber band select (Shift adds) |
+| Left drag from socket | connect, drop on a compatible socket |
+| Alt click socket or connection | disconnect |
+| Click connection, then Delete | disconnect |
+| Delete / Backspace | delete selected nodes via `DeleteNodesCommand` |
+| Ctrl+A, Escape | select all, cancel the current gesture |
+| Right or middle drag | pan |
+| Wheel | zoom around the cursor |
+
+## Styling connections
+
+Connections are not elements, by design: thousands of `Path` elements are the main cost in WPF node editors. Style them through the editor properties above, through Style triggers on the editor, and per connection through `ConnectionStrokePath` (any `Brush`, frozen brushes are fastest, animated brushes work).
+
+## Performance
+
+Core micro benchmarks (Linux, .NET 8, BenchmarkDotNet) are in `docs/bench`. Every hot path allocates 0 bytes.
+Real frame times need Windows. Run `verify/run-verification.ps1`; it writes `perf-summary.md`.
+
+## Verify on Windows
+
+```powershell
+# from the repo root, on a Windows machine with the .NET 8 SDK
+pwsh -File verify/run-verification.ps1            # build, tests, scenario, PNGs, MP4, perf log -> .\artifacts
+pwsh -File verify/run-verification.ps1 -SkipVideo # no ffmpeg
+```
+
+Do not touch the mouse while it runs: the scenario uses real OS input.
