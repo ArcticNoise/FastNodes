@@ -1388,31 +1388,35 @@ namespace FastNodes
             double scale = TargetNodeCacheScale();
             _nodesCached = NodeCachePolicy.WantCache(CacheNodes, _nodesCached, visible, scale, NodeCacheMaxScale, NodeCacheMinVisible);
             CacheMode? cache = _nodesCached ? NodeCache(scale) : null;
-            // Going live is cheap, so it is not budgeted. A new cache re-rasterizes the node on the render thread: at most
-            // NodeCacheChangesPerFrame visible nodes a frame, and only after the node's first frame. Hidden nodes are not
-            // drawn, so they switch for free.
+            // Going live is cheap, so it is not budgeted. A new cache costs render-thread time even on a hidden node: home run F
+            // (500/5000 zoom) showed each frame that switched N hidden nodes followed by a stall of about 3 Mcycles per node
+            // (376 nodes then 1199 Mcycles, 244 then 693). So every new cache shares NodeCacheChangesPerFrame, visible nodes
+            // first, and a node's first frame is skipped.
             int budget = NodeCacheChangesPerFrame;
             bool deferred = false;
-            foreach (var c in _nodes)
+            for (int pass = 0; pass < 2; pass++)
             {
-                if (c == null || ReferenceEquals(c.CacheMode, cache)) continue;
-                if (c.CacheMode != null && !ReferenceEquals(c.CacheMode, c.EditorCache)) continue; // the app's own cache
-                if (cache != null && c.Visibility == Visibility.Visible)
+                foreach (var c in _nodes)
                 {
-                    // 0.1.4 paused this during a zoom gesture and rolled out 4 a frame after it: run 6 showed nodes soft for
-                    // 1.4 to 2.1 s after the settle at 500 nodes. A gesture now only makes a new cache once per 1.5x zoom-in.
-                    // A node's first frame draws it live. Caching it in that frame would rasterize it twice on the render
-                    // thread (live content plus bitmap) when a load already makes that frame the longest. A node with no
-                    // size yet is skipped; getting a size marks the cull dirty again.
-                    if (c.SizedFrame < 0) continue;
-                    if (_frame - c.SizedFrame < 2) { deferred = true; continue; }
-                    if (budget <= 0) { deferred = true; continue; }
-                    budget--;
-                    Diagnostics.VisibleCacheModeChanges++;
+                    if (c == null || ReferenceEquals(c.CacheMode, cache)) continue;
+                    if (c.CacheMode != null && !ReferenceEquals(c.CacheMode, c.EditorCache)) continue; // the app's own cache
+                    bool visibleNode = c.Visibility == Visibility.Visible;
+                    if (cache != null)
+                    {
+                        if (visibleNode != (pass == 0)) continue;
+                        // A node's first frame draws it live. Caching it in that frame would rasterize it twice on the render
+                        // thread. A node with no size yet is skipped; getting a size marks the cull dirty again.
+                        if (c.SizedFrame < 0) continue;
+                        if (_frame - c.SizedFrame < 2) { deferred = true; continue; }
+                        if (budget <= 0) { deferred = true; continue; }
+                        budget--;
+                        if (visibleNode) Diagnostics.VisibleCacheModeChanges++;
+                    }
+                    else if (pass == 1) continue;
+                    c.CacheMode = cache;
+                    c.EditorCache = cache;
+                    Diagnostics.CacheModeChanges++;
                 }
-                c.CacheMode = cache;
-                c.EditorCache = cache;
-                Diagnostics.CacheModeChanges++;
             }
             if (deferred) { _cullDirty = true; Schedule(); }
             if (_nodeSharp.Waiting && _nodeSharp.Frame(NowMs(), VisibleNodesSharp(scale)) is double softMs)
