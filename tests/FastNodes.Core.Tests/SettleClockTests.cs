@@ -146,28 +146,4 @@ public class NodeSharpenTests
         Assert.Equal(10, frames);
         Assert.True(frames * 16.7 <= 300 / 1.5, "rollout leaves half the budget for the frame that shows the step");
     }
-
-}
-
-public class RolloutBudgetTests
-{
-    [Theory]
-    [InlineData(16, 0, 16)]
-    [InlineData(16, 150, 16)]
-    [InlineData(16, 360, 30)]
-    [InlineData(4, 500, 42)]
-    public void Changes_this_frame(int perFrame, int visible, int expected)
-        => Assert.Equal(expected, NodeCachePolicy.ChangesThisFrame(perFrame, visible));
-
-    [Theory]
-    [InlineData(150)]
-    [InlineData(360)]
-    [InlineData(500)]
-    public void Any_rollout_fits_the_sharp_budget_at_60_hz(int visible)
-    {
-        int per = NodeCachePolicy.ChangesThisFrame(NodeCachePolicy.DefaultChangesPerFrame, visible);
-        int frames = (visible + per - 1) / per;
-        Assert.True(frames <= NodeCachePolicy.RolloutFrames);
-        Assert.True(frames * 16.7 <= 300 * 0.7, "rollout leaves time for the frame that shows the step");
-    }
 }

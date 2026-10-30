@@ -1375,7 +1375,7 @@ namespace FastNodes
             // Going live is cheap, so it is not budgeted. A new cache re-rasterizes the node on the render thread: at most
             // NodeCacheChangesPerFrame visible nodes a frame, and only after the node's first frame. Hidden nodes are not
             // drawn, so they switch for free.
-            int budget = NodeCachePolicy.ChangesThisFrame(NodeCacheChangesPerFrame, visible);
+            int budget = NodeCacheChangesPerFrame;
             bool deferred = false;
             foreach (var c in _nodes)
             {
