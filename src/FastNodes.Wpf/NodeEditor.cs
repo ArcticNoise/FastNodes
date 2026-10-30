@@ -1274,7 +1274,10 @@ namespace FastNodes
                         d.LastStaticCacheWidth = d.LastStaticCacheHeight = 0;
                     }
                 }
-                _tileWork = false;
+                // Tile work RenderTiles deferred to a later frame (margin tiles, or a settle redraw held behind a node cache
+                // rollout) stays pending. Clearing it here dropped the settle redraw: after a zoom-in the wires stayed stretched
+                // until the next pan. Only the single-bitmap path has no use for the flag.
+                if (!(UseTiles || _tilesShown)) _tileWork = false;
                 if (_staticDirty && !holdStatic)
                 {
                     _staticDirty = false;

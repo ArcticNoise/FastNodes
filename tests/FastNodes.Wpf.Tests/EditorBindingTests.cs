@@ -317,6 +317,25 @@ namespace FastNodes.Wpf.Tests
         });
 
         [Fact]
+        public void Wires_re_raster_at_the_final_zoom_after_a_zoom_settles_without_a_pan() => Sta(f =>
+        {
+            f.Link(0, 1);
+            f.Link(1, 2);
+            Frames(5);
+            double dpi = VisualTreeHelper.GetDpi(f.Editor).DpiScaleX;
+            f.Editor.Zoom = f.Editor.Zoom * 1.5; // under the mid-gesture sharpen stretch, so only the settle redraws
+            var until = DateTime.UtcNow + NodeEditor.ZoomSettleDelay + TimeSpan.FromMilliseconds(700);
+            while (DateTime.UtcNow < until) Frames(1);
+            Frames(10);
+            double want = f.Editor.Zoom * dpi;
+            var scales = Descendants<DrawingVisual>(f.Editor)
+                .Select(v => (v.CacheMode as BitmapCache)?.RenderAtScale)
+                .Where(s => s.HasValue).Select(s => s!.Value).ToList();
+            Assert.NotEmpty(scales);
+            Assert.All(scales, s => Assert.True(Math.Abs(s - want) <= 0.01 * want, FormattableString.Invariant($"layer bitmap at {s} after the settle, want {want}")));
+        });
+
+        [Fact]
         public void Visual_tree_dump_lists_containers_and_the_connection_layer() => Sta(f =>
         {
             f.Link(0, 1);
