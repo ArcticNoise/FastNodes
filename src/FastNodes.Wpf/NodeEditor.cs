@@ -1401,27 +1401,34 @@ namespace FastNodes
             double budget = NodeCacheChangesPerFrame * 1.5;
             bool deferred = false;
             int changed = 0;
-            foreach (var c in _nodes)
+            // Soft nodes first: a node whose current bitmap is already sharp at this scale (live, or cached at or above it)
+            // can wait. The budget goes to the nodes the user sees stretched (final run: 500/5000 sharp 325 ms while the
+            // rollout spent its budget in node order).
+            for (int pass = cache != null ? 0 : 1; pass < 2; pass++)
             {
-                if (c == null || ReferenceEquals(c.CacheMode, cache)) continue;
-                if (c.CacheMode != null && !ReferenceEquals(c.CacheMode, c.EditorCache)) continue; // the app's own cache
-                bool visibleNode = c.Visibility == Visibility.Visible;
-                if (cache != null)
+                foreach (var c in _nodes)
                 {
-                    if (!visibleNode) continue;
-                    // A node's first frame draws it live. Caching it in that frame would rasterize it twice on the render
-                    // thread. A node with no size yet is skipped; getting a size marks the cull dirty again.
-                    if (c.SizedFrame < 0) continue;
-                    if (_frame - c.SizedFrame < 2) { deferred = true; continue; }
-                    if (budget <= 0) { deferred = true; continue; }
-                    double px = c.ActualWidth * c.ActualHeight * scale * scale;
-                    budget -= 1 + px / NodeCachePixelUnit;
-                    changed++;
-                    Diagnostics.VisibleCacheModeChanges++;
+                    if (c == null || ReferenceEquals(c.CacheMode, cache)) continue;
+                    if (c.CacheMode != null && !ReferenceEquals(c.CacheMode, c.EditorCache)) continue; // the app's own cache
+                    bool visibleNode = c.Visibility == Visibility.Visible;
+                    if (cache != null)
+                    {
+                        if (!visibleNode) continue;
+                        if (pass == 0 && NodeCachePolicy.IsSharp((c.CacheMode as BitmapCache)?.RenderAtScale, scale)) continue;
+                        // A node's first frame draws it live. Caching it in that frame would rasterize it twice on the render
+                        // thread. A node with no size yet is skipped; getting a size marks the cull dirty again.
+                        if (c.SizedFrame < 0) continue;
+                        if (_frame - c.SizedFrame < 2) { deferred = true; continue; }
+                        if (budget <= 0) { deferred = true; continue; }
+                        double px = c.ActualWidth * c.ActualHeight * scale * scale;
+                        budget -= 1 + px / NodeCachePixelUnit;
+                        changed++;
+                        Diagnostics.VisibleCacheModeChanges++;
+                    }
+                    c.CacheMode = cache;
+                    c.EditorCache = cache;
+                    Diagnostics.CacheModeChanges++;
                 }
-                c.CacheMode = cache;
-                c.EditorCache = cache;
-                Diagnostics.CacheModeChanges++;
             }
             if (changed > 0) _lastNodeCacheFrame = _frame;
             if (deferred) { _cullDirty = true; Schedule(); }
