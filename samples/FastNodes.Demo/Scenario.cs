@@ -317,6 +317,12 @@ namespace FastNodes.Demo
                 DragAll(preset, true, "ablate_norigid_closeup_drag_all_nodes"));
             await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.LiveDragLayer, () =>
                 DragAll(preset, true, "ablate_nolive_closeup_drag_all_nodes"));
+            // Grid drawn into the static bitmap, as in 0.1.2: drag start and end re-rasterize the grid with the connections.
+            // Compare the first and last frames with the base drag phases.
+            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.GridLayer, () =>
+                DragOne(preset, true, "ablate_nogridlayer_closeup_drag_one_node"));
+            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.GridLayer, () =>
+                DragAll(preset, true, "ablate_nogridlayer_closeup_drag_all_nodes"));
             await Frames(10);
         }
 

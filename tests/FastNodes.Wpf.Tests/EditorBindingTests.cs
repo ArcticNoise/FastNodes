@@ -297,6 +297,25 @@ namespace FastNodes.Wpf.Tests
         });
 
         [Fact]
+        public void A_new_connection_redraws_the_static_layer_but_not_the_grid_bitmap() => Sta(f =>
+        {
+            f.Editor.GridSpacing = 32;
+            Frames(3);
+            long grid = f.Editor.Diagnostics.GridRenders, statics = f.Editor.Diagnostics.StaticRenders;
+            Assert.True(grid > 0, "the grid layer was never drawn");
+            f.Link(0, 1);
+            Frames(3);
+            Assert.True(f.Editor.Diagnostics.StaticRenders > statics, "the static layer did not redraw for the new connection");
+            Assert.Equal(grid, f.Editor.Diagnostics.GridRenders);
+
+            f.Editor.ConnectionRendering = ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.GridLayer;
+            Frames(3);
+            f.Link(1, 2);
+            Frames(3);
+            Assert.Equal(grid, f.Editor.Diagnostics.GridRenders); // drawn into the static layer instead
+        });
+
+        [Fact]
         public void Visual_tree_dump_lists_containers_and_the_connection_layer() => Sta(f =>
         {
             f.Link(0, 1);

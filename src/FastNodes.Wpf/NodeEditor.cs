@@ -67,6 +67,8 @@ namespace FastNodes
         private bool _hasStaticPlan;
         private int _lastGeometries;
         private DrawingBrush? _gridTile;
+        private LayerCachePlan _gridPlan;
+        private bool _hasGridPlan, _gridDirty;
         private double _gridTileSpacing, _gridTileDot;
         private Brush? _gridTileBrush;
         private int _drawnConnVersion = -1;
@@ -382,7 +384,8 @@ namespace FastNodes
             new PropertyMetadata(ConnectionRenderFeatures.All, OnLookChanged));
 
         /// <summary>
-        /// Which connection rendering mechanisms are on: bitmap cache, stroke batching, live drag layer, rigid drag translation.
+        /// Which connection rendering mechanisms are on: bitmap cache, stroke batching, live drag layer, rigid drag translation,
+        /// separate grid bitmap.
         /// Default <see cref="ConnectionRenderFeatures.All"/>. Turn one off to measure what it saves.
         /// </summary>
         public ConnectionRenderFeatures ConnectionRendering
@@ -1122,7 +1125,7 @@ namespace FastNodes
         {
             var ed = (NodeEditor)d;
             ed._pens.Clear();
-            ed._staticDirty = ed._liveDirty = ed._rigidDirty = ed._overlayDirty = true;
+            ed._staticDirty = ed._liveDirty = ed._rigidDirty = ed._overlayDirty = ed._gridDirty = true;
             ed.Schedule();
         }
 
@@ -1269,7 +1272,7 @@ namespace FastNodes
         {
             base.OnDpiChanged(oldDpi, newDpi);
             _nodeCache = null;
-            _staticDirty = _rigidDirty = _liveDirty = _cullDirty = true;
+            _staticDirty = _rigidDirty = _liveDirty = _cullDirty = _gridDirty = true;
             Schedule();
         }
 
@@ -1289,6 +1292,8 @@ namespace FastNodes
             _staticPlan = PlanLayer(ViewWorld(), _drag.Active ? LayerCache.DragMargin : LayerCache.CachedMargin);
             _hasStaticPlan = true;
             _drawnConnVersion = _graph.ConnectionVersion;
+            bool gridLayer = _staticPlan.Cached && Has(ConnectionRenderFeatures.GridLayer);
+            RenderGridLayer(gridLayer);
             _query.Clear();
             _graph.QueryConnections(_staticPlan.Region, _query);
             BeginBatches();
@@ -1301,14 +1306,37 @@ namespace FastNodes
                 drawn++;
             }
             DrawnConnectionCount = drawn;
-            Present(_connLayer[0], _staticPlan, grid: true);
+            Present(_connLayer[1], _staticPlan, grid: !gridLayer);
+        }
+
+        /// <summary>
+        /// The grid in its own cached visual, redrawn only when the view leaves it or the scale or tile changes. With
+        /// <paramref name="use"/> false the grid is drawn into the static layer instead and this visual is emptied once.
+        /// </summary>
+        private void RenderGridLayer(bool use)
+        {
+            var visual = _connLayer![0];
+            if (!use)
+            {
+                if (_hasGridPlan) { _hasGridPlan = false; Present(visual, null, grid: false, batches: false); }
+                return;
+            }
+            var tile = GridTile(out bool tileChanged);
+            Box view = ViewWorld();
+            bool dirty = _gridDirty;
+            _gridDirty = false;
+            if (_hasGridPlan && !dirty && !tileChanged && !LayerCache.NeedsRedraw(_gridPlan, view, DeviceScalePerWorld, !ZoomSettling)) return;
+            _gridPlan = PlanLayer(view);
+            _hasGridPlan = true;
+            Present(visual, _gridPlan, grid: tile != null, batches: false);
+            Diagnostics.GridRenders++;
         }
 
         /// <summary>Connections with both ends on the dragged nodes: drawn once at the current positions, then moved by a transform.</summary>
         private void RenderRigid()
         {
             if (_connLayer == null) return;
-            var visual = _connLayer[1];
+            var visual = _connLayer[2];
             _rigidShift.X = _rigidShift.Y = 0;
             if (!ReferenceEquals(visual.Transform, _rigidShift)) visual.Transform = _rigidShift;
             BeginBatches();
@@ -1353,14 +1381,14 @@ namespace FastNodes
             BeginBatches();
             if (_drag.Active)
                 for (int i = 0; i < _drag.Boundary.Count; i++) AddCurve(_drag.Boundary[i]);
-            Present(_connLayer[2], null, grid: false);
+            Present(_connLayer[3], null, grid: false);
         }
 
         /// <summary>
         /// Writes the pending geometry groups into <paramref name="visual"/>. A cached plan clips the content to its region, so
         /// the bitmap has a known size, and puts a bitmap cache at the plan's scale on the visual.
         /// </summary>
-        private void Present(DrawingVisual visual, LayerCachePlan? plan, bool grid)
+        private void Present(DrawingVisual visual, LayerCachePlan? plan, bool grid, bool batches = true)
         {
             bool cached = plan.HasValue && plan.Value.Cached;
             using (var dc = visual.RenderOpen())
@@ -1372,8 +1400,11 @@ namespace FastNodes
                     dc.PushClip(clip);
                 }
                 if (grid && plan.HasValue) DrawGrid(dc, plan.Value.Region);
-                _lastGeometries = _groups.Count;
-                FlushBatches(dc);
+                if (batches)
+                {
+                    _lastGeometries = _groups.Count;
+                    FlushBatches(dc);
+                }
                 if (cached) dc.Pop();
             }
             if (cached)
@@ -1391,10 +1422,23 @@ namespace FastNodes
 
         private void DrawGrid(DrawingContext dc, Box region)
         {
+            var tile = GridTile(out _);
+            if (tile != null) dc.DrawRectangle(tile, null, region.ToRect());
+        }
+
+        /// <summary>The grid tile for the current zoom, or null without a grid. <paramref name="changed"/> is true when it was rebuilt.</summary>
+        private DrawingBrush? GridTile(out bool changed)
+        {
+            changed = false;
             var brush = GridBrush;
             double zoom = _ctl.Viewport.Zoom;
             double spacing = LayerCache.GridSpacing(GridSpacing, zoom);
-            if (brush == null || spacing <= 0) return;
+            if (brush == null || spacing <= 0)
+            {
+                changed = _gridTile != null;
+                _gridTile = null;
+                return null;
+            }
             double dot = GridDotPixels / zoom;
             if (_gridTile == null || _gridTileSpacing != spacing || _gridTileDot != dot || !ReferenceEquals(_gridTileBrush, brush))
             {
@@ -1417,8 +1461,9 @@ namespace FastNodes
                 _gridTileSpacing = spacing;
                 _gridTileDot = dot;
                 _gridTileBrush = brush;
+                changed = true;
             }
-            dc.DrawRectangle(_gridTile, null, region.ToRect());
+            return _gridTile;
         }
 
         private void RenderOverlay()

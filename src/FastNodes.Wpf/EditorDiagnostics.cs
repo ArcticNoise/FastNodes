@@ -54,6 +54,9 @@ namespace FastNodes
 
         /// <summary>Draws of the rigid drag layer: connections with both ends on moving nodes, drawn once and then translated.</summary>
         public long RigidRenders { get; internal set; }
+
+        /// <summary>Grid bitmap redraws (<see cref="ConnectionRenderFeatures.GridLayer"/>).</summary>
+        public long GridRenders { get; internal set; }
         public double RigidRenderMs { get; internal set; }
 
         /// <summary>Drag steps that moved the rigid layer by a transform instead of redrawing it.</summary>
@@ -75,7 +78,7 @@ namespace FastNodes
         {
             CanvasMeasures = CanvasArranges = DirectArranges = ContainerArranges = SocketAnchorUpdates = 0;
             SocketRegistrations = ContainersPrepared = EditorFrames = VisibilityChanges = CacheModeChanges = 0;
-            CacheScaleRefreshes = ZIndexChanges = StaticRenders = LiveRenders = RigidRenders = RigidMoves = 0;
+            CacheScaleRefreshes = ZIndexChanges = StaticRenders = LiveRenders = RigidRenders = GridRenders = RigidMoves = 0;
             CanvasMeasureMs = CanvasArrangeMs = SocketRegistrationMs = ContainerPrepareMs = 0;
             EditorFrameMs = CullMs = StaticRenderMs = LiveRenderMs = RigidRenderMs = 0;
             LastStaticDrawn = LastStaticCacheWidth = LastStaticCacheHeight = LastStaticGeometries = 0;

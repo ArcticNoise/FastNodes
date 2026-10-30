@@ -28,6 +28,13 @@ namespace FastNodes
         /// </summary>
         RigidDrag = 8,
 
-        All = Cache | Batch | LiveDragLayer | RigidDrag,
+        /// <summary>
+        /// With <see cref="Cache"/>, rasterize the grid into its own bitmap. Redrawing the static connections (drag start and
+        /// end, connect, disconnect) then leaves the grid bitmap alone. It is redrawn only when the view leaves it or the scale
+        /// or grid look changes.
+        /// </summary>
+        GridLayer = 16,
+
+        All = Cache | Batch | LiveDragLayer | RigidDrag | GridLayer,
     }
 }
