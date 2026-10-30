@@ -153,11 +153,15 @@ function Invoke-ProbeInProcess([int]$Count, [string]$SaveTo) {
         Is64Bit = [Environment]::Is64BitProcess
         Apartment = [System.Threading.Thread]::CurrentThread.GetApartmentState().ToString()
         Elements = $Count
+        UiaClientsAreListeningBeforeWpf = $null; UiaClientsAreListeningAfter = $null; UiaCoreError = $null
         ClientsAreListeningBefore = $null; ClientsAreListeningAfter = $null
         FlagsBeforeWindow = $null; Cold = $null; Warm = $null
         Stage = 'start'; Error = $null; ErrorDetail = $null
     }
     try {
+        # Control without WPF: UIAutomationCore's own answer, read before any WPF assembly is loaded.
+        Write-ProbeStage $result 'UiaClientsAreListening (no WPF)' $SaveTo
+        try { $result.UiaClientsAreListeningBeforeWpf = Get-UiaCoreListening } catch { $result.UiaCoreError = $_.Exception.Message }
         foreach ($asm in @('WindowsBase', 'PresentationCore', 'PresentationFramework', 'UIAutomationProvider')) {
             Write-ProbeStage $result ('load ' + $asm) $SaveTo
             Add-Type -AssemblyName $asm
@@ -170,6 +174,7 @@ function Invoke-ProbeInProcess([int]$Count, [string]$SaveTo) {
         Write-ProbeStage $result 'warm window' $SaveTo
         $result.Warm = Measure-ProbeWindow -Count $Count -SettleMs 2000
         $result.ClientsAreListeningAfter = [System.Windows.Automation.Provider.AutomationInteropProvider]::ClientsAreListening
+        if ($null -eq $result.UiaCoreError) { $result.UiaClientsAreListeningAfter = Get-UiaCoreListening }
         Write-ProbeStage $result 'done' $SaveTo
     } catch {
         $result.Error = 'at stage "' + $result.Stage + '": ' + $_.Exception.Message
@@ -177,6 +182,15 @@ function Invoke-ProbeInProcess([int]$Count, [string]$SaveTo) {
         Save-ProbeResult $result $SaveTo
     }
     $result
+}
+
+# Win32 UiaClientsAreListening() from UIAutomationCore.dll via P/Invoke. True when any UIA client has
+# registered for events anywhere on the desktop.
+function Get-UiaCoreListening {
+    if (-not ('UiaDiagCore' -as [type])) {
+        Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public static class UiaDiagCore { [DllImport("UIAutomationCore.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static extern bool UiaClientsAreListening(); }'
+    }
+    ('UiaDiagCore' -as [type])::UiaClientsAreListening()
 }
 
 # Full text of an error record: exception chain, script position and stack. Used for the probe report.
@@ -198,23 +212,51 @@ function Write-ProbeStage($Result, [string]$Stage, [string]$Path) {
     Save-ProbeResult $Result $Path
 }
 
-if ($ProbeOnly) {
-    # Boundary of the child process: any error that escapes still ends up in the JSON and on stderr.
+# Body of the child probe process. Returns its exit code. Any error that escapes still ends up in the
+# JSON and on stderr.
+function Invoke-ProbeMain([int]$Count, [string]$OutPath) {
     $r = $null
     try {
-        $r = Invoke-ProbeInProcess -Count $ProbeElements -SaveTo $ProbeOut
-        if (-not $ProbeOut) { ConvertTo-Json -InputObject $r -Depth 6 }
+        $r = Invoke-ProbeInProcess -Count $Count -SaveTo $OutPath
+        if (-not $OutPath) { ConvertTo-Json -InputObject $r -Depth 6 }
     } catch {
         [Console]::Error.WriteLine('probe failed: ' + (Get-ErrorDetail $_))
-        if ($ProbeOut) {
-            $fail = [ordered]@{ Stage = 'probe-only wrapper'; Error = $_.Exception.Message; ErrorDetail = (Get-ErrorDetail $_) }
-            try { Save-ProbeResult $fail $ProbeOut } catch { [Console]::Error.WriteLine('could not write ' + $ProbeOut + ': ' + $_.Exception.Message) }
+        if ($OutPath) {
+            $fail = [ordered]@{ Stage = 'probe wrapper'; Error = $_.Exception.Message; ErrorDetail = (Get-ErrorDetail $_) }
+            try { Save-ProbeResult $fail $OutPath } catch { [Console]::Error.WriteLine('could not write ' + $OutPath + ': ' + $_.Exception.Message) }
         }
-        exit 3
+        return 3
     }
     if ($r.Error) { [Console]::Error.WriteLine('probe error: ' + $r.Error) }
-    exit 0
+    return 0
 }
+
+# Functions the child probe needs. Get-ProbeCommand copies their source into the child's command text.
+$ProbeFunctions = @('Get-ListenerFlag', 'Measure-ProbeWindow', 'Get-UiaCoreListening', 'Invoke-ProbeInProcess', 'Get-ErrorDetail', 'Save-ProbeResult', 'Write-ProbeStage', 'Invoke-ProbeMain')
+$MaxCommandLine = 32000   # CreateProcess allows 32767 characters in total
+
+# The child probe as one -EncodedCommand (UTF-16LE base64). The child loads no script file, so the
+# execution policy, Mark of the Web and the AuthorizationManager are not involved.
+function Get-ProbeCommand([int]$Count, [string]$OutPath) {
+    $body = [System.Collections.Generic.List[string]]::new()
+    $body.Add('Set-StrictMode -Version 2')
+    $body.Add('$Inv = [System.Globalization.CultureInfo]::InvariantCulture')
+    $body.Add('[System.Threading.Thread]::CurrentThread.CurrentCulture = $Inv')
+    $body.Add('[System.Threading.Thread]::CurrentThread.CurrentUICulture = $Inv')
+    foreach ($name in $ProbeFunctions) {
+        $src = (Get-Command $name -CommandType Function).ScriptBlock.Ast.Extent.Text
+        foreach ($line in ($src -split "`r?`n")) {
+            $t = $line.Trim()
+            if ($t -and -not $t.StartsWith('#')) { $body.Add($t) }
+        }
+    }
+    $body.Add('exit (Invoke-ProbeMain -Count ' + $Count.ToString($Inv) + ' -OutPath ''' + $OutPath.Replace("'", "''") + ''')')
+    $text = $body.ToArray() -join "`n"
+    $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($text))
+    [pscustomobject]@{ Text = $text; Arguments = '-NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -EncodedCommand ' + $encoded }
+}
+
+if ($ProbeOnly) { exit (Invoke-ProbeMain -Count $ProbeElements -OutPath $ProbeOut) }
 
 # ---------------------------------------------------------------- main run helpers
 
@@ -284,7 +326,7 @@ function Write-Section([string]$Title) { Write-Host ''; Write-Host ('== ' + $Tit
 function Get-ProbeView($Probe) {
     $childOut = $null
     if ($Probe.PSObject.Properties['ChildOutput']) { $childOut = $Probe.ChildOutput }
-    $view = [ordered]@{ Label = $Probe.Label; Ok = $false; KeyOn = @(); AnyOn = @(); ColdMs = $null; WarmMs = $null; ClientsListening = $null; Error = $Probe.Error; ChildOutput = $childOut }
+    $view = [ordered]@{ Label = $Probe.Label; Ok = $false; KeyOn = @(); AnyOn = @(); ColdMs = $null; WarmMs = $null; ClientsListening = $null; UiaCoreNoWpf = $null; Error = $Probe.Error; ChildOutput = $childOut }
     $d = $Probe.Data
     if (-not $d -or -not $d.PSObject.Properties['Warm'] -or -not $d.Warm) { return [pscustomobject]$view }
     $flags = $d.Warm.FlagsAfterSettle
@@ -296,12 +338,17 @@ function Get-ProbeView($Probe) {
     if ($d.PSObject.Properties['Cold'] -and $d.Cold) { $view.ColdMs = $d.Cold.ShowToRenderedMs }
     $view.WarmMs = $d.Warm.ShowToRenderedMs
     if ($d.PSObject.Properties['ClientsAreListeningAfter']) { $view.ClientsListening = $d.ClientsAreListeningAfter }
+    if ($d.PSObject.Properties['UiaClientsAreListeningBeforeWpf']) {
+        $view.UiaCoreNoWpf = $d.UiaClientsAreListeningBeforeWpf
+        if ($null -eq $view.UiaCoreNoWpf -and $d.PSObject.Properties['UiaCoreError'] -and $d.UiaCoreError) { $view.UiaCoreNoWpf = 'error: ' + $d.UiaCoreError }
+    }
     [pscustomobject]$view
 }
 function Format-ProbeView($v) {
     if (-not $v.Ok) { return 'probe failed: ' + $v.Error + $(if ($v.ChildOutput) { ' | ' + $v.ChildOutput } else { '' }) }
     'listener flags on: ' + $(if ($v.AnyOn.Count) { $v.AnyOn -join ', ' } else { 'none' }) +
     '. ClientsAreListening: ' + $v.ClientsListening +
+    $(if ($null -ne $v.UiaCoreNoWpf) { '. UiaClientsAreListening() before WPF: ' + $v.UiaCoreNoWpf } else { '' }) +
     '. Show->ContentRendered cold ' + (Format-Num $v.ColdMs) + ' ms, warm ' + (Format-Num $v.WarmMs) + ' ms.'
 }
 # Compare two probe views: did the listener flags turn off, or did the warm load time drop clearly?
@@ -342,6 +389,87 @@ function ConvertTo-ProbeJson($Probes) {
     $json = ConvertTo-Json -InputObject $arr -Depth 8
     if ($arr.Count -eq 1 -and $json.TrimStart()[0] -ne '[') { $json = '[' + $json + ']' }
     $json
+}
+
+# Probe launch. Called from section 6 and section 7.
+
+function Get-FileTail([string]$Path, [int]$Max) {
+    if (-not (Test-Path -LiteralPath $Path)) { return '' }
+    $t = ([System.IO.File]::ReadAllText($Path)).Trim()
+    if ($t.Length -gt $Max) { $t = '...' + $t.Substring($t.Length - $Max) }
+    $t
+}
+
+function Invoke-Probe([string]$Label) {
+    $base = Join-Path ([System.IO.Path]::GetTempPath()) ('uia-probe-' + [guid]::NewGuid().ToString('N'))
+    $tmp = $base + '.json'; $outLog = $base + '.out.txt'; $errLog = $base + '.err.txt'
+    $winPs = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $exe = if (Test-Path -LiteralPath $winPs) { $winPs } else { (Get-Process -Id $PID).Path }
+    $argLine = (Get-ProbeCommand -Count $ProbeElements -OutPath $tmp).Arguments
+    $result = [ordered]@{ Label = $Label; Host = $exe; ChildPid = $null; ExitCode = $null; Data = $null; Error = $null; ChildOutput = $null }
+    try {
+        if (($exe.Length + 3 + $argLine.Length) -gt $MaxCommandLine) { throw ('probe command line is ' + $argLine.Length + ' characters, over the Windows limit') }
+        # -NoNewWindow: the child shares this console, so its stdout and stderr can be redirected to files,
+        # and no minimized console start-up state is passed on to the probe window.
+        $proc = Start-Process -FilePath $exe -ArgumentList $argLine -PassThru -NoNewWindow -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+        $null = $proc.Handle   # keeps the process handle so ExitCode is readable after exit
+        [void]$SelfPids.Add($proc.Id)
+        $result.ChildPid = $proc.Id
+        if (-not $proc.WaitForExit(120000)) {
+            $result.Error = 'probe did not finish in 120 s (left running, not killed)'
+        } else {
+            $proc.WaitForExit()
+            $result.ExitCode = $proc.ExitCode
+        }
+        if (Test-Path -LiteralPath $tmp) {
+            $result.Data = Get-Content -LiteralPath $tmp -Raw | ConvertFrom-Json
+            if (-not $result.Error -and $result.Data.PSObject.Properties['Error'] -and $result.Data.Error) { $result.Error = [string]$result.Data.Error }
+            if (-not $result.Error -and $result.Data.PSObject.Properties['Stage'] -and $result.Data.Stage -ne 'done') { $result.Error = 'probe stopped at stage "' + $result.Data.Stage + '" (exit code ' + $result.ExitCode + ')' }
+        } elseif (-not $result.Error) {
+            $result.Error = 'probe wrote no output (exit code ' + $result.ExitCode + ')'
+        }
+        if ($result.Error) {
+            $parts = @()
+            $e = Get-FileTail $errLog 1500
+            $o = Get-FileTail $outLog 600
+            if ($e) { $parts += 'stderr: ' + $e }
+            if ($o) { $parts += 'stdout: ' + $o }
+            if ($result.Data -and $result.Data.PSObject.Properties['ErrorDetail'] -and $result.Data.ErrorDetail) { $parts += 'detail: ' + (Get-Trimmed ([string]$result.Data.ErrorDetail) 1500) }
+            if (-not $parts.Count) { $parts += 'the child printed nothing' }
+            $result.ChildOutput = Get-Trimmed ($parts -join ' | ') 3000
+        }
+    } catch {
+        $result.Error = 'could not start the probe: ' + $_.Exception.Message
+    } finally {
+        foreach ($f in @($tmp, $outLog, $errLog)) { Remove-Item -LiteralPath $f -ErrorAction SilentlyContinue }
+    }
+    [pscustomobject]$result
+}
+
+# Runs the probe in a child process. If the child never got as far as its first stage (no JSON at all, so
+# powershell.exe could not start the script), and this thread is STA, run the same probe in this process.
+# Bisect steps pass -NoFallback: once WPF in a process has seen UIA listeners its flags can stay on, so an
+# in-process probe cannot show a closure turning them off.
+function Invoke-ProbeWithFallback([string]$Label, [switch]$NoFallback) {
+    $p = Invoke-Probe $Label
+    if ($p.Data -or -not $p.Error) { return $p }
+    if ($NoFallback) {
+        Write-Host ('The child probe failed for ' + $Label + '. No in-process fallback during bisect: WPF listener flags can stay on inside one process, so the result would be wrong. This step does not count.') -ForegroundColor Yellow
+        return $p
+    }
+    $Probes.Add($p)
+    Write-Host (Format-ProbeView (Get-ProbeView $p)) -ForegroundColor Yellow
+    if ([System.Threading.Thread]::CurrentThread.GetApartmentState() -ne [System.Threading.ApartmentState]::STA) {
+        Add-Note 'Probe fallback skipped: this PowerShell thread is not STA.'
+        return $p
+    }
+    Write-Host 'The child probe never started. Running the probe inside this PowerShell process instead.'
+    $data = Invoke-ProbeInProcess -Count $ProbeElements
+    $err = $data.Error
+    if (-not $err -and $data.Stage -ne 'done') { $err = 'in-process probe stopped at stage "' + $data.Stage + '"' }
+    $detail = $null
+    if ($data.ErrorDetail) { $detail = 'detail: ' + (Get-Trimmed ([string]$data.ErrorDetail) 1500) }
+    [pscustomobject]@{ Label = $Label + ' (in-process fallback)'; Host = 'this process'; ChildPid = $PID; ExitCode = $null; Data = (ConvertTo-Json -InputObject $data -Depth 6 | ConvertFrom-Json); Error = $err; ChildOutput = $detail }
 }
 
 # ---------------------------------------------------------------- self-test (no system reads)
@@ -423,6 +551,35 @@ function Invoke-SelfTest {
         Test-That 'bisect rows: zero confirmed' ((ConvertTo-RowArray ($bisect | Where-Object { $_.FlagsTurnedOff })).Count -eq 0) ''
         $bisect.Add([pscustomobject]@{ Step = 1; FlagsTurnedOff = $true })
         Test-That 'bisect rows: one confirmed' ((ConvertTo-RowArray ($bisect | Where-Object { $_.FlagsTurnedOff })).Count -eq 1) ''
+        Test-That 'probe view: shows UiaClientsAreListening control' ((Format-ProbeView (Get-ProbeView ([pscustomobject]@{ Label = 'u'; Error = $null; Data = ('{"UiaClientsAreListeningBeforeWpf":true,"Warm":{"ShowToRenderedMs":1,"FlagsAfterSettle":{}}}' | ConvertFrom-Json) }))) -match 'before WPF: True') ''
+
+        # Child probe command: fits the Windows command line, decodes to the same text, parses, and
+        # carries every function the child calls. No script file is involved.
+        $odd = 'C:\Users\O''Brien\AppData\Local\Temp\' + ('x' * 180) + '\uia-probe.json'
+        $cmd = Get-ProbeCommand -Count 2000 -OutPath $odd
+        $decoded = [System.Text.Encoding]::Unicode.GetString([Convert]::FromBase64String(($cmd.Arguments -split ' ')[-1]))
+        $perr = $null
+        $cast = [System.Management.Automation.Language.Parser]::ParseInput($decoded, [ref]$null, [ref]$perr)
+        $defined = ConvertTo-RowArray ($cast.FindAll({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object { $_.Name })
+        $missing = ConvertTo-RowArray ($ProbeFunctions | Where-Object { $defined -notcontains $_ })
+        $strs = ConvertTo-RowArray ($cast.FindAll({ param($a) $a -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $a.Value -eq $odd }, $true))
+        Test-That 'probe command: under the command-line limit' ((260 + $cmd.Arguments.Length) -lt $MaxCommandLine) ($cmd.Arguments.Length)
+        Test-That 'probe command: -EncodedCommand round trip' ($decoded -eq $cmd.Text) ''
+        Test-That 'probe command: parses' ($perr.Count -eq 0) (($perr | ForEach-Object { $_.Message }) -join '; ')
+        Test-That 'probe command: has every probe function' ($missing.Count -eq 0) ($missing -join ', ')
+        Test-That 'probe command: output path quoted' ($strs.Count -eq 1) ''
+        Test-That 'probe command: no script file' ($cmd.Arguments -notmatch '-File' -and $decoded -notmatch 'PSCommandPath') ''
+
+        # Bisect never falls back to an in-process probe. Fake probes shadow the real ones in this scope.
+        $Probes = [System.Collections.Generic.List[object]]::new()
+        $script:StInProc = 0
+        function Invoke-Probe([string]$Label) { [pscustomobject]@{ Label = $Label; Host = 'x'; ChildPid = 1; ExitCode = 1; Data = $null; Error = 'probe wrote no output (exit code 1)'; ChildOutput = 'stderr: AuthorizationManager check failed.' } }
+        function Invoke-ProbeInProcess { $script:StInProc++; [ordered]@{ Stage = 'done'; Error = $null; ErrorDetail = $null } }
+        $stepOut = ConvertTo-RowArray (Invoke-ProbeWithFallback 'step 1' -NoFallback 6>&1)
+        $stepProbe = ConvertTo-RowArray ($stepOut | Where-Object { $_ -is [System.Management.Automation.PSCustomObject] })
+        $refusal = ConvertTo-RowArray ($stepOut | Where-Object { [string]$_ -match 'No in-process fallback during bisect' })
+        Test-That 'bisect step: no in-process fallback' ($script:StInProc -eq 0 -and $stepProbe.Count -eq 1 -and $stepProbe[0].Label -eq 'step 1' -and $refusal.Count -eq 1) (($stepOut | ForEach-Object { [string]$_ }) -join ' / ')
+
         $saved = $script:UserName; $script:UserName = 'vasya'
         Test-That 'redaction' ((Protect-Text 'C:\Users\vasya\AppData') -eq 'C:\Users\%USERNAME%\AppData') (Protect-Text 'C:\Users\vasya\AppData')
         $script:UserName = $saved
@@ -875,84 +1032,11 @@ if ($TopApps.Count) { $TopApps | Format-Table -AutoSize | Out-String -Width 220 
 
 # ---------------------------------------------------------------- 6. probe
 
-function Get-FileTail([string]$Path, [int]$Max) {
-    if (-not (Test-Path -LiteralPath $Path)) { return '' }
-    $t = ([System.IO.File]::ReadAllText($Path)).Trim()
-    if ($t.Length -gt $Max) { $t = '...' + $t.Substring($t.Length - $Max) }
-    $t
-}
-
-function Invoke-Probe([string]$Label) {
-    $base = Join-Path ([System.IO.Path]::GetTempPath()) ('uia-probe-' + [guid]::NewGuid().ToString('N'))
-    $tmp = $base + '.json'; $outLog = $base + '.out.txt'; $errLog = $base + '.err.txt'
-    $winPs = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $exe = if (Test-Path -LiteralPath $winPs) { $winPs } else { (Get-Process -Id $PID).Path }
-    $argLine = '-NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" -ProbeOnly -ProbeElements ' + $ProbeElements.ToString($Inv) + ' -ProbeOut "' + $tmp + '"'
-    $result = [ordered]@{ Label = $Label; Host = $exe; ChildPid = $null; ExitCode = $null; Data = $null; Error = $null; ChildOutput = $null }
-    try {
-        # -NoNewWindow: the child shares this console, so its stdout and stderr can be redirected to files,
-        # and no minimized console start-up state is passed on to the probe window.
-        $proc = Start-Process -FilePath $exe -ArgumentList $argLine -PassThru -NoNewWindow -RedirectStandardOutput $outLog -RedirectStandardError $errLog
-        $null = $proc.Handle   # keeps the process handle so ExitCode is readable after exit
-        [void]$SelfPids.Add($proc.Id)
-        $result.ChildPid = $proc.Id
-        if (-not $proc.WaitForExit(120000)) {
-            $result.Error = 'probe did not finish in 120 s (left running, not killed)'
-        } else {
-            $proc.WaitForExit()
-            $result.ExitCode = $proc.ExitCode
-        }
-        if (Test-Path -LiteralPath $tmp) {
-            $result.Data = Get-Content -LiteralPath $tmp -Raw | ConvertFrom-Json
-            if (-not $result.Error -and $result.Data.PSObject.Properties['Error'] -and $result.Data.Error) { $result.Error = [string]$result.Data.Error }
-            if (-not $result.Error -and $result.Data.PSObject.Properties['Stage'] -and $result.Data.Stage -ne 'done') { $result.Error = 'probe stopped at stage "' + $result.Data.Stage + '" (exit code ' + $result.ExitCode + ')' }
-        } elseif (-not $result.Error) {
-            $result.Error = 'probe wrote no output (exit code ' + $result.ExitCode + ')'
-        }
-        if ($result.Error) {
-            $parts = @()
-            $e = Get-FileTail $errLog 1500
-            $o = Get-FileTail $outLog 600
-            if ($e) { $parts += 'stderr: ' + $e }
-            if ($o) { $parts += 'stdout: ' + $o }
-            if ($result.Data -and $result.Data.PSObject.Properties['ErrorDetail'] -and $result.Data.ErrorDetail) { $parts += 'detail: ' + (Get-Trimmed ([string]$result.Data.ErrorDetail) 1500) }
-            if (-not $parts.Count) { $parts += 'the child printed nothing' }
-            $result.ChildOutput = Get-Trimmed ($parts -join ' | ') 3000
-        }
-    } catch {
-        $result.Error = 'could not start the probe: ' + $_.Exception.Message
-    } finally {
-        foreach ($f in @($tmp, $outLog, $errLog)) { Remove-Item -LiteralPath $f -ErrorAction SilentlyContinue }
-    }
-    [pscustomobject]$result
-}
-
-# Runs the probe in a child process. If the child never got as far as its first stage (no JSON at all, so
-# powershell.exe could not start the script), and this thread is STA, run the same probe in this process.
-function Invoke-ProbeWithFallback([string]$Label) {
-    $p = Invoke-Probe $Label
-    if ($p.Data -or -not $p.Error) { return $p }
-    $Probes.Add($p)
-    Write-Host (Format-ProbeView (Get-ProbeView $p)) -ForegroundColor Yellow
-    if ([System.Threading.Thread]::CurrentThread.GetApartmentState() -ne [System.Threading.ApartmentState]::STA) {
-        Add-Note 'Probe fallback skipped: this PowerShell thread is not STA.'
-        return $p
-    }
-    Write-Host 'The child probe never started. Running the probe inside this PowerShell process instead.'
-    $data = Invoke-ProbeInProcess -Count $ProbeElements
-    $err = $data.Error
-    if (-not $err -and $data.Stage -ne 'done') { $err = 'in-process probe stopped at stage "' + $data.Stage + '"' }
-    $detail = $null
-    if ($data.ErrorDetail) { $detail = 'detail: ' + (Get-Trimmed ([string]$data.ErrorDetail) 1500) }
-    [pscustomobject]@{ Label = $Label + ' (in-process fallback)'; Host = 'this process'; ChildPid = $PID; ExitCode = $null; Data = (ConvertTo-Json -InputObject $data -Depth 6 | ConvertFrom-Json); Error = $err; ChildOutput = $detail }
-}
-
 $Probes = [System.Collections.Generic.List[object]]::new()
 $BisectRows = [System.Collections.Generic.List[object]]::new()
 $ProbeView = $null
 if ($SkipProbe) { Add-Note 'Probe skipped (-SkipProbe).' }
 elseif ($LanguageMode -ne 'FullLanguage') { Add-Note 'Probe skipped: constrained language mode.' }
-elseif (-not $PSCommandPath) { Add-Note 'Probe skipped: run the script as a file (-File) so the probe can relaunch it.' }
 else {
     Write-Section '6. Live probe (a WPF window opens for a few seconds; do not close it)'
     $first = Invoke-ProbeWithFallback 'baseline'
@@ -963,7 +1047,12 @@ else {
 
 # ---------------------------------------------------------------- 7. bisect
 
-if ($Bisect -and $ProbeView -and $ProbeView.Ok) {
+$BaselineInProcess = [bool]($Probes.Count -and $Probes[$Probes.Count - 1].Label -like '*in-process fallback*')
+if ($Bisect -and $BaselineInProcess) {
+    $msg = 'Bisect skipped: the baseline only worked in-process. Bisect needs a fresh child process for every step, because WPF listener flags can stay on inside one process. Send the probe error from summary.md.'
+    Write-Host $msg -ForegroundColor Yellow
+    Add-Note $msg
+} elseif ($Bisect -and $ProbeView -and $ProbeView.Ok) {
     Write-Section '7. Bisect (you close programs; this script never does)'
     Write-Host 'First press Enter once WITHOUT closing anything. That repeat shows the normal noise in load time.'
     Write-Host 'Then close ONE program from the list (exit it from its tray icon or window), wait a few seconds, press Enter.'
@@ -980,7 +1069,7 @@ if ($Bisect -and $ProbeView -and $ProbeView.Ok) {
         $step++
         $closed = @($alive | Where-Object { -not (Get-Process -Id $_.Pid -ErrorAction SilentlyContinue) })
         $closedNames = (@($closed | ForEach-Object { $_.Name + ' (' + $_.Pid + ')' })) -join ', '
-        $probe = Invoke-ProbeWithFallback ('step ' + $step)
+        $probe = Invoke-ProbeWithFallback ('step ' + $step) -NoFallback
         $Probes.Add($probe)
         $v = Get-ProbeView $probe
         $cmp = Compare-ProbeView $prev $v

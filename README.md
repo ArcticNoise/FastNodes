@@ -176,6 +176,7 @@ input services, and UIA-related crashes in the event log. A child process opens 
 reports `AutomationPeer.ListenerExists` for each event. It writes `uia-diag-<machine>-<timestamp>/` with `summary.md`
 (the verdict comes first) and a zip. The user name in paths is replaced with `%USERNAME%`.
 If the probe fails, the child's stderr, stdout and last stage are in the console, `summary.md` and `probe.json`.
+The probe child gets its code through `-EncodedCommand`, so a downloaded copy (Mark of the Web) or the execution policy does not block it. `-Bisect` never falls back to an in-process probe, because WPF listener flags can stay on inside one process.
 
 ## Culture
 
