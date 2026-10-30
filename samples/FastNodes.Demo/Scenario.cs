@@ -217,6 +217,7 @@ namespace FastNodes.Demo
             // Quick loop for the drag-start latency alone: FASTNODES_DRAGSTART_ONLY=1.
             if (Environment.GetEnvironmentVariable("FASTNODES_DRAGSTART_ONLY") == "1" && nodes >= 500)
             {
+                await SettleZoom();
                 for (int i = 0; i < 3; i++) await DragStartLatency(preset, "overview");
                 Log($"DRAGSTART-ONLY done");
                 Environment.Exit(0);
@@ -294,7 +295,7 @@ namespace FastNodes.Demo
             var p0 = target.Position;
             var d = _ed.Diagnostics;
             double e0 = d.EditorFrameMs, s0 = d.StaticRenderMs, c0 = d.CullMs, l0 = d.LiveRenderMs, r0 = d.RigidRenderMs;
-            long t0s = d.StaticTiles, cm0 = d.CacheModeChanges, v0 = d.VisibilityChanges, z0 = d.ZIndexChanges, m0 = d.CanvasMeasures, a0 = d.CanvasArranges;
+            long t0s = d.StaticTiles, tc0 = d.StaticTileContentRenders, tl0 = d.StaticTileLevels, cm0 = d.CacheModeChanges, v0 = d.VisibilityChanges, z0 = d.ZIndexChanges, m0 = d.CanvasMeasures, a0 = d.CanvasArranges;
             var gaps = new List<string>();
             long t0 = Stopwatch.GetTimestamp(), last = t0;
             Native.SetCursorPos((int)h.X + 10, (int)h.Y + 10);
@@ -309,7 +310,7 @@ namespace FastNodes.Demo
                 if (after < 0 && target.Position != p0) after = 0;
                 if (after >= 0 && ++after >= 2) { ms = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency; break; }
             }
-            Log($"{ScenarioReport.Line($"DRAGSTART-COST {preset} {where} frames=[{string.Join(" ", gaps)}]ms editor={d.EditorFrameMs - e0:F1}ms static={d.StaticRenderMs - s0:F1}ms tiles={d.StaticTiles - t0s} cull={d.CullMs - c0:F1}ms live={d.LiveRenderMs - l0:F1}ms rigid={d.RigidRenderMs - r0:F1}ms cachemode={d.CacheModeChanges - cm0} visibility={d.VisibilityChanges - v0} z={d.ZIndexChanges - z0} canvas measure={d.CanvasMeasures - m0} arrange={d.CanvasArranges - a0}")}");
+            Log($"{ScenarioReport.Line($"DRAGSTART-COST {preset} {where} frames=[{string.Join(" ", gaps)}]ms editor={d.EditorFrameMs - e0:F1}ms static={d.StaticRenderMs - s0:F1}ms tiles={d.StaticTiles - t0s} content={d.StaticTileContentRenders - tc0} levels={d.StaticTileLevels - tl0} sharp={d.NodeSharpEvents} cull={d.CullMs - c0:F1}ms live={d.LiveRenderMs - l0:F1}ms rigid={d.RigidRenderMs - r0:F1}ms cachemode={d.CacheModeChanges - cm0} visibility={d.VisibilityChanges - v0} z={d.ZIndexChanges - z0} canvas measure={d.CanvasMeasures - m0} arrange={d.CanvasArranges - a0}")}");
             Native.mouse_event(Native.LeftUp, 0, 0, 0, UIntPtr.Zero);
             await Frames(3);
             await Task.Delay(NodeEditor.DragMergeDelay + TimeSpan.FromMilliseconds(200));

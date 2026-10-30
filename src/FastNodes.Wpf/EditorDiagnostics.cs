@@ -95,6 +95,10 @@ namespace FastNodes
         public long StaticTiles { get; internal set; }
         public long StaticTileConnections { get; internal set; }
 
+        /// <summary>Tile renders that redrew for a content change, and tile levels started (a new scale or a content change).</summary>
+        public long StaticTileContentRenders { get; internal set; }
+        public long StaticTileLevels { get; internal set; }
+
         /// <summary>Geometries the last static render submitted: one per stroke when batching, one per connection otherwise.</summary>
         public int LastStaticGeometries { get; internal set; }
 

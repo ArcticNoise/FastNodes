@@ -65,6 +65,7 @@ namespace FastNodes
             _drawnConnVersion = _graph.ConnectionVersion;
             if (content)
             {
+                Diagnostics.StaticTileContentRenders++;
                 DropLevel(ref _tilePrev);
                 DropLevel(ref _tileCur);
             }
@@ -82,6 +83,7 @@ namespace FastNodes
                 }
                 _tileStale.Clear(); // the new level draws every tile fresh
                 _tileCur = new TileLevel(scale);
+                Diagnostics.StaticTileLevels++;
                 layer.Children.Add(_tileCur.Root);
             }
             var cur = _tileCur;
