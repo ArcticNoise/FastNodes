@@ -451,6 +451,9 @@ namespace FastNodes
         private BitmapCache? _nodeCache;
         private const double NodeCachePixelUnit = 20000;
         private long _lastNodeCacheFrame = -10;
+        private double _lastFrameGapMs;
+        private double _nodeCacheGain = 1;
+        internal const double NodeCacheGainMin = 0.5, NodeCacheGainMax = 2.5;
         private double? _nodeCacheLead; // scale for the next node cache when a zoom-in gesture re-renders ahead of the zoom
         private readonly NodeSharpClock _nodeSharp = new NodeSharpClock();
         private bool _nodesCached;
@@ -1232,6 +1235,7 @@ namespace FastNodes
             // Rendering can fire more than once per frame; RenderingTime only advances on real frames.
             if (e is RenderingEventArgs r && r.RenderingTime != _lastRenderingTime)
             {
+                if (_lastRenderingTime != TimeSpan.MinValue) _lastFrameGapMs = (r.RenderingTime - _lastRenderingTime).TotalMilliseconds;
                 _lastRenderingTime = r.RenderingTime;
                 _frame++;
             }
@@ -1398,7 +1402,12 @@ namespace FastNodes
             // 80 Mcycles at 100/1000 overview, where nodes are big, and 35 at 500/5000). Hidden nodes keep their old cache
             // until they show: a new cache costs render-thread time even on a hidden node (run F: about 3 Mcycles each), and
             // run H showed a hidden rollout running on into the idle phase. Tile margin work yields to cache frames.
-            double budget = NodeCacheChangesPerFrame * 1.5;
+            // The fixed budget left the render thread idle on small nodes (run A1, 500/5000: 14 switches a frame at 27-40
+            // Mcycles, every frame on vsync, sharp 306 ms) and overran it on big ones (100/1000: 50 ms frames). So the budget
+            // follows the frame cadence: after a cache frame that kept vsync it grows a quarter, after one that missed it shrinks.
+            if (_lastNodeCacheFrame == _frame - 1 && _lastFrameGapMs > 0)
+                _nodeCacheGain = NodeCachePolicy.NextGain(_nodeCacheGain, _lastFrameGapMs, NodeCacheGainMin, NodeCacheGainMax);
+            double budget = NodeCacheChangesPerFrame * 1.5 * _nodeCacheGain;
             bool deferred = false;
             int changed = 0;
             // Soft nodes first: a node whose current bitmap is already sharp at this scale (live, or cached at or above it)

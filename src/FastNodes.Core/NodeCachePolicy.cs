@@ -71,6 +71,13 @@ namespace FastNodes.Core
         }
 
         /// <summary>
+        /// Next node cache budget gain after a frame that switched caches: up a quarter when the next frame came within
+        /// 20 ms (one 60 Hz vsync plus jitter), down to 60% when it took longer. Clamped to [min, max].
+        /// </summary>
+        public static double NextGain(double gain, double frameGapMs, double min, double max)
+            => Math.Max(min, Math.Min(max, frameGapMs <= 20 ? gain + 0.25 : gain * 0.6));
+
+        /// <summary>
         /// Whether a node drawn through a bitmap at <paramref name="cached"/> scale looks sharp at <paramref name="target"/>:
         /// live (null) or not stretched up. A bitmap shown smaller than it was rendered stays sharp.
         /// </summary>

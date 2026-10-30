@@ -153,4 +153,13 @@ public class NodeSharpenTests
         Assert.Equal(10, frames);
         Assert.True(frames * 16.7 <= 300 / 1.5, "rollout leaves half the budget for the frame that shows the step");
     }
+
+    [Fact]
+    public void Cache_gain_grows_on_vsync_and_shrinks_on_a_miss()
+    {
+        Assert.Equal(1.25, NodeCachePolicy.NextGain(1, 16.7, 0.5, 2.5), 6);
+        Assert.Equal(0.6, NodeCachePolicy.NextGain(1, 33.3, 0.5, 2.5), 6);
+        Assert.Equal(2.5, NodeCachePolicy.NextGain(2.5, 16.7, 0.5, 2.5), 6);
+        Assert.Equal(0.5, NodeCachePolicy.NextGain(0.6, 50, 0.5, 2.5), 6);
+    }
 }
