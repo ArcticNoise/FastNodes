@@ -97,9 +97,9 @@ A `Socket`'s identity is its `DataContext` (or `Item` if set). Connection items 
 | Data | `ItemsSource`, `ItemTemplate`, `ItemTemplateSelector`, `ItemContainerStyle` (inherited); `ConnectionsSource`, `ConnectionSourcePath`, `ConnectionTargetPath`, `ConnectionStrokePath` |
 | Look | `ConnectionStroke`, `SelectedConnectionStroke`, `PendingConnectionStroke`, `RejectedConnectionStroke`, `ConnectionThickness` (world units), `Curvature`, `SelectionFill`, `SelectionStroke`, `GridSpacing` (0 = no grid), `GridBrush` (dot fill), `Background`, `Template` |
 | View | `Zoom`, `ViewportOffset` (both TwoWay), `MinZoom`, `MaxZoom`, `ViewTransform` (read only, bind a grid brush to it), `FitToContent()`, `ScreenToWorld()`, `WorldToScreen()`, `VisibleWorld` |
-| Behaviour | `ConnectCommand` (parameter `ConnectionRequest`, CanExecute is the rule and drives live drop feedback), `DisconnectCommand` (connection item), `DeleteNodesCommand` (list of node items), `AllowCycles`, `GridSnap`, `CullNodes`, `CacheNodes`, `NodeCacheMaxScale`, `ConnectionRendering` (flags: `Cache`, `Batch`, `LiveDragLayer`, `RigidDrag`, `GridLayer`; default all), `NodeEditor.MaxCachePixels` (static, default 4096) |
+| Behaviour | `ConnectCommand` (parameter `ConnectionRequest`, CanExecute is the rule and drives live drop feedback), `DisconnectCommand` (connection item), `DeleteNodesCommand` (list of node items), `AllowCycles`, `GridSnap`, `CullNodes`, `CacheNodes`, `NodeCacheMaxScale`, `ConnectionRendering` (flags: `Cache`, `Batch`, `LiveDragLayer`, `RigidDrag`, `GridLayer`; default all), `NodeEditor.MaxCachePixels` (static, default 4096), `PaceLoad` (default on), `NodeEditor.NodeCacheChangesPerFrame` (static, default 4), `NodeEditor.ZoomSettleDelay` and `NodeEditor.DragMergeDelay` (static) |
 | Selection | `SelectAll()`, `ClearSelection()`, `NodeContainer.IsSelected` |
-| Diagnostics | `NodeCount`, `ConnectionCount`, `DrawnConnectionCount`, `LiveConnectionCount`, `VisibleNodeCount`, `LastConnectionRenderMilliseconds`, `Mode`, `GetSocketPosition(socketItem)`, `Diagnostics` (layout, arrange, socket and render counters; `Snapshot()`, `Reset()`) |
+| Diagnostics | `NodeCount`, `ConnectionCount`, `DrawnConnectionCount`, `LiveConnectionCount`, `VisibleNodeCount`, `PendingNodeCount`, `LastConnectionRenderMilliseconds`, `Mode`, `GetSocketPosition(socketItem)`, `Diagnostics` (layout, arrange, socket and render counters; `Snapshot()`, `Reset()`) |
 
 `NodeContainer : ContentControl` has `Location` (TwoWay), `IsSelected` (TwoWay), `IsDragging` (read only), visual states `Selected/Unselected` and `Dragging/Idle`, and `InvalidateSocketAnchors()` for layouts that move sockets without re-arranging them.
 
@@ -134,10 +134,11 @@ What keeps frames cheap:
 - Pan and zoom change one `MatrixTransform`. No node is measured or arranged.
 - Moving a node arranges only that node. The node panel does not re-arrange its other children.
 - Socket positions are cached relative to their node and recomputed only when the node's layout changes.
-- Nodes render through a `BitmapCache` at the current zoom (`CacheNodes`), refreshed once after zooming settles.
-- Connections are drawn into a bitmap that covers the view plus a margin, at most `MaxCachePixels` per edge. The grid has its own bitmap of the same kind, so a connection change does not redraw it. Pan and zoom move both bitmaps. Each is redrawn when the view leaves it, and at the new zoom once zooming has settled for `ZoomSettleDelay`.
+- Nodes render through a `BitmapCache` at the current zoom (`CacheNodes`). After zooming settles it is refreshed if the zoom went in, or out by more than 40%. Visible nodes switch to it at most `NodeCacheChangesPerFrame` a frame, never mid-zoom.
+- Connections are drawn into a bitmap that covers the view plus a margin, at most `MaxCachePixels` per edge. The grid has its own bitmap of the same kind, so a connection change does not redraw it. Pan and zoom move both bitmaps. Each is redrawn when the view leaves it, mid-zoom once it is stretched twice, and at the new zoom once zooming has settled for `ZoomSettleDelay`.
 - Connections are batched into one geometry per stroke brush and thickness.
-- While nodes are dragged, only their connections redraw, in a separate layer. Connections with both ends on moving nodes are drawn once and moved with a transform; only those crossing the selection edge redraw per step. The rest stay in the cached bitmap.
+- While nodes are dragged, only their connections redraw, in a separate layer. Connections with both ends on moving nodes are drawn once and moved with a transform; only those crossing the selection edge redraw per step. The rest stay in the cached bitmap. After the drop they merge back into it once the editor has been idle for `DragMergeDelay`.
+- A load of more than 64 nodes (`PaceLoad`) shows 64 in its first frame and the rest over the next frames, those in view first. `PendingNodeCount` is 0 once all are shown. Their connections appear with them.
 - Keep node templates flat. Each element in a node template is paid for once per node.
 - Over Remote Desktop, .NET 8 renders WPF in software unless the app sets
   `<RuntimeHostConfigurationOption Include="Switch.System.Windows.Media.EnableHardwareAccelerationInRdp" Value="true" />`.
