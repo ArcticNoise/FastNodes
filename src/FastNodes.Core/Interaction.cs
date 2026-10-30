@@ -259,7 +259,15 @@ namespace FastNodes.Core
                 case EditorKey.Escape:
                     return Cancel();
                 case EditorKey.SelectAll:
-                    return false;
+                    if (_mode != InteractionMode.Idle) return false;
+                    Box? all = _graph.ContentBounds();
+                    if (!all.HasValue) return false;
+                    _queryScratch.Clear();
+                    _graph.QueryNodes(all.Value, _queryScratch);
+                    int before = _selectedNodes.Count;
+                    _selectedNodes.UnionWith(_queryScratch);
+                    if (_selectedNodes.Count != before) _host.OnSelectionChanged();
+                    return true;
                 case EditorKey.Delete:
                     if (_mode != InteractionMode.Idle) return false;
                     bool any = false;

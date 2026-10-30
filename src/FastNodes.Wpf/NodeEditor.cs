@@ -1,0 +1,1103 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Collections.Specialized;
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using FastNodes.Core;
+
+namespace FastNodes
+{
+    /// <summary>
+    /// Pan and zoom node editor. Nodes come from <see cref="ItemsControl.ItemsSource"/> and are styled with ordinary
+    /// DataTemplates and <see cref="ItemsControl.ItemContainerStyle"/>. Connections come from <see cref="ConnectionsSource"/>;
+    /// each connection item exposes its two socket items through <see cref="ConnectionSourcePath"/> and
+    /// <see cref="ConnectionTargetPath"/>. All connections are drawn into a few retained visuals with frozen pens, culled
+    /// to the viewport through a spatial index.
+    /// </summary>
+    [TemplatePart(Name = PartWorld, Type = typeof(FrameworkElement))]
+    [TemplatePart(Name = PartConnections, Type = typeof(DrawingLayer))]
+    [TemplatePart(Name = PartOverlay, Type = typeof(DrawingLayer))]
+    public class NodeEditor : ItemsControl, IInteractionHost
+    {
+        public const string PartWorld = "PART_World";
+        public const string PartConnections = "PART_Connections";
+        public const string PartOverlay = "PART_Overlay";
+
+        /// <summary>Connections are drawn for this much extra world space around the view, as a fraction of its size per side.</summary>
+        private const double Overscan = 0.5;
+
+        static NodeEditor()
+        {
+            DefaultStyleKeyProperty.OverrideMetadata(typeof(NodeEditor), new FrameworkPropertyMetadata(typeof(NodeEditor)));
+            FocusableProperty.OverrideMetadata(typeof(NodeEditor), new FrameworkPropertyMetadata(true));
+        }
+
+        private readonly Graph _graph = new Graph();
+        private readonly InteractionController _ctl;
+        private readonly MatrixTransform _view = new MatrixTransform();
+        private readonly PenCache _pens = new PenCache();
+        private readonly EventHandler _onRendering;
+
+        private readonly List<NodeContainer?> _nodes = new List<NodeContainer?>();
+        private readonly List<Socket?> _sockets = new List<Socket?>();
+        private readonly Dictionary<object, Socket> _socketByItem = new Dictionary<object, Socket>(RefComparer.Instance);
+        private readonly List<object?> _connItems = new List<object?>();
+        private readonly Dictionary<object, ConnectionId> _connByItem = new Dictionary<object, ConnectionId>(RefComparer.Instance);
+        private readonly HashSet<object> _unresolved = new HashSet<object>(RefComparer.Instance);
+        private readonly Dictionary<object, List<object>> _waiting = new Dictionary<object, List<object>>(RefComparer.Instance);
+
+        private MemberPath _sourcePath = new MemberPath("Source");
+        private MemberPath _targetPath = new MemberPath("Target");
+        private MemberPath? _strokePath;
+
+        private FrameworkElement? _world;
+        private DrawingLayer? _connLayer;
+        private DrawingLayer? _overlay;
+
+        private bool _hooked, _staticDirty, _liveDirty, _overlayDirty, _cullDirty;
+        private bool _liveActive;
+        private readonly HashSet<ConnectionId> _live = new HashSet<ConnectionId>();
+        private readonly List<ConnectionId> _query = new List<ConnectionId>();
+        private readonly List<NodeId> _scratchNodes = new List<NodeId>();
+        private readonly List<PenBatch> _batches = new List<PenBatch>();
+        private Box _drawnRegion;
+        private bool _hasDrawnRegion;
+        private int _drawnConnVersion = -1;
+        private PendingConnection? _pending;
+        private Socket? _dropTarget;
+        private Box? _selectionRect;
+        private PointerButton? _activeButton;
+        private Point _lastPointer;
+        private bool _syncViewport, _syncLocation, _syncSelection;
+        private int _lastSelectedConnectionCount;
+        private readonly Stopwatch _renderWatch = new Stopwatch();
+
+        public NodeEditor()
+        {
+            _ctl = new InteractionController(_graph, this);
+            _onRendering = OnRendering;
+            SetValue(ViewTransformKey, _view);
+            SizeChanged += (_, __) => { _cullDirty = true; MarkStaticIfViewEscapes(); Schedule(); };
+            Unloaded += (_, __) => Unhook();
+            Loaded += (_, __) => { _staticDirty = true; _cullDirty = true; Schedule(); };
+        }
+
+        #region Dependency properties
+
+        public static readonly DependencyProperty ConnectionsSourceProperty = DependencyProperty.Register(
+            nameof(ConnectionsSource), typeof(IEnumerable), typeof(NodeEditor),
+            new PropertyMetadata(null, (d, e) => ((NodeEditor)d).OnConnectionsSourceChanged((IEnumerable?)e.OldValue, (IEnumerable?)e.NewValue)));
+
+        /// <summary>Connection items. Raise collection change notifications to add or remove connections.</summary>
+        public IEnumerable? ConnectionsSource
+        {
+            get => (IEnumerable?)GetValue(ConnectionsSourceProperty);
+            set => SetValue(ConnectionsSourceProperty, value);
+        }
+
+        public static readonly DependencyProperty ConnectionSourcePathProperty = DependencyProperty.Register(
+            nameof(ConnectionSourcePath), typeof(string), typeof(NodeEditor),
+            new PropertyMetadata("Source", (d, e) => ((NodeEditor)d).OnPathsChanged()));
+
+        /// <summary>Property path from a connection item to its source socket item. Default "Source".</summary>
+        public string ConnectionSourcePath
+        {
+            get => (string)GetValue(ConnectionSourcePathProperty);
+            set => SetValue(ConnectionSourcePathProperty, value);
+        }
+
+        public static readonly DependencyProperty ConnectionTargetPathProperty = DependencyProperty.Register(
+            nameof(ConnectionTargetPath), typeof(string), typeof(NodeEditor),
+            new PropertyMetadata("Target", (d, e) => ((NodeEditor)d).OnPathsChanged()));
+
+        /// <summary>Property path from a connection item to its target socket item. Default "Target".</summary>
+        public string ConnectionTargetPath
+        {
+            get => (string)GetValue(ConnectionTargetPathProperty);
+            set => SetValue(ConnectionTargetPathProperty, value);
+        }
+
+        public static readonly DependencyProperty ConnectionStrokePathProperty = DependencyProperty.Register(
+            nameof(ConnectionStrokePath), typeof(string), typeof(NodeEditor),
+            new PropertyMetadata(null, (d, e) => ((NodeEditor)d).OnPathsChanged()));
+
+        /// <summary>Optional path from a connection item to a <see cref="Brush"/> for that connection.</summary>
+        public string? ConnectionStrokePath
+        {
+            get => (string?)GetValue(ConnectionStrokePathProperty);
+            set => SetValue(ConnectionStrokePathProperty, value);
+        }
+
+        public static readonly DependencyProperty ConnectionStrokeProperty = DependencyProperty.Register(
+            nameof(ConnectionStroke), typeof(Brush), typeof(NodeEditor),
+            new PropertyMetadata(Frozen(Color.FromRgb(0x9A, 0xA4, 0xB5)), OnLookChanged));
+
+        public Brush? ConnectionStroke
+        {
+            get => (Brush?)GetValue(ConnectionStrokeProperty);
+            set => SetValue(ConnectionStrokeProperty, value);
+        }
+
+        public static readonly DependencyProperty SelectedConnectionStrokeProperty = DependencyProperty.Register(
+            nameof(SelectedConnectionStroke), typeof(Brush), typeof(NodeEditor),
+            new PropertyMetadata(Frozen(Color.FromRgb(0xFF, 0xB0, 0x3B)), OnLookChanged));
+
+        public Brush? SelectedConnectionStroke
+        {
+            get => (Brush?)GetValue(SelectedConnectionStrokeProperty);
+            set => SetValue(SelectedConnectionStrokeProperty, value);
+        }
+
+        public static readonly DependencyProperty PendingConnectionStrokeProperty = DependencyProperty.Register(
+            nameof(PendingConnectionStroke), typeof(Brush), typeof(NodeEditor),
+            new PropertyMetadata(Frozen(Color.FromRgb(0x5C, 0xC8, 0xFF)), OnLookChanged));
+
+        public Brush? PendingConnectionStroke
+        {
+            get => (Brush?)GetValue(PendingConnectionStrokeProperty);
+            set => SetValue(PendingConnectionStrokeProperty, value);
+        }
+
+        public static readonly DependencyProperty RejectedConnectionStrokeProperty = DependencyProperty.Register(
+            nameof(RejectedConnectionStroke), typeof(Brush), typeof(NodeEditor),
+            new PropertyMetadata(Frozen(Color.FromRgb(0xFF, 0x55, 0x55)), OnLookChanged));
+
+        public Brush? RejectedConnectionStroke
+        {
+            get => (Brush?)GetValue(RejectedConnectionStrokeProperty);
+            set => SetValue(RejectedConnectionStrokeProperty, value);
+        }
+
+        public static readonly DependencyProperty ConnectionThicknessProperty = DependencyProperty.Register(
+            nameof(ConnectionThickness), typeof(double), typeof(NodeEditor),
+            new PropertyMetadata(2.0, OnLookChanged), v => v is double d && d > 0 && !double.IsInfinity(d));
+
+        /// <summary>Stroke width in world units, so lines scale with zoom.</summary>
+        public double ConnectionThickness
+        {
+            get => (double)GetValue(ConnectionThicknessProperty);
+            set => SetValue(ConnectionThicknessProperty, value);
+        }
+
+        public static readonly DependencyProperty CurvatureProperty = DependencyProperty.Register(
+            nameof(Curvature), typeof(double), typeof(NodeEditor),
+            new PropertyMetadata(0.5, (d, e) => { var ed = (NodeEditor)d; ed._graph.Curvature = (double)e.NewValue; ed.MarkAllConnectionsDirty(); }));
+
+        public double Curvature
+        {
+            get => (double)GetValue(CurvatureProperty);
+            set => SetValue(CurvatureProperty, value);
+        }
+
+        public static readonly DependencyProperty SelectionFillProperty = DependencyProperty.Register(
+            nameof(SelectionFill), typeof(Brush), typeof(NodeEditor),
+            new PropertyMetadata(Frozen(Color.FromArgb(0x30, 0x5C, 0xC8, 0xFF)), OnLookChanged));
+
+        public Brush? SelectionFill
+        {
+            get => (Brush?)GetValue(SelectionFillProperty);
+            set => SetValue(SelectionFillProperty, value);
+        }
+
+        public static readonly DependencyProperty SelectionStrokeProperty = DependencyProperty.Register(
+            nameof(SelectionStroke), typeof(Brush), typeof(NodeEditor),
+            new PropertyMetadata(Frozen(Color.FromRgb(0x5C, 0xC8, 0xFF)), OnLookChanged));
+
+        public Brush? SelectionStroke
+        {
+            get => (Brush?)GetValue(SelectionStrokeProperty);
+            set => SetValue(SelectionStrokeProperty, value);
+        }
+
+        public static readonly DependencyProperty ZoomProperty = DependencyProperty.Register(
+            nameof(Zoom), typeof(double), typeof(NodeEditor),
+            new FrameworkPropertyMetadata(1.0, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, (d, e) => ((NodeEditor)d).OnViewportDpChanged()),
+            v => v is double z && z > 0 && !double.IsInfinity(z));
+
+        public double Zoom
+        {
+            get => (double)GetValue(ZoomProperty);
+            set => SetValue(ZoomProperty, value);
+        }
+
+        public static readonly DependencyProperty ViewportOffsetProperty = DependencyProperty.Register(
+            nameof(ViewportOffset), typeof(Point), typeof(NodeEditor),
+            new FrameworkPropertyMetadata(default(Point), FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, (d, e) => ((NodeEditor)d).OnViewportDpChanged()));
+
+        /// <summary>Screen position of the world origin. screen = world * Zoom + ViewportOffset.</summary>
+        public Point ViewportOffset
+        {
+            get => (Point)GetValue(ViewportOffsetProperty);
+            set => SetValue(ViewportOffsetProperty, value);
+        }
+
+        public static readonly DependencyProperty MinZoomProperty = DependencyProperty.Register(
+            nameof(MinZoom), typeof(double), typeof(NodeEditor),
+            new PropertyMetadata(0.1, (d, e) => ((NodeEditor)d)._ctl.Options.MinZoom = (double)e.NewValue));
+
+        public double MinZoom
+        {
+            get => (double)GetValue(MinZoomProperty);
+            set => SetValue(MinZoomProperty, value);
+        }
+
+        public static readonly DependencyProperty MaxZoomProperty = DependencyProperty.Register(
+            nameof(MaxZoom), typeof(double), typeof(NodeEditor),
+            new PropertyMetadata(4.0, (d, e) => ((NodeEditor)d)._ctl.Options.MaxZoom = (double)e.NewValue));
+
+        public double MaxZoom
+        {
+            get => (double)GetValue(MaxZoomProperty);
+            set => SetValue(MaxZoomProperty, value);
+        }
+
+        private static readonly DependencyPropertyKey ViewTransformKey = DependencyProperty.RegisterReadOnly(
+            nameof(ViewTransform), typeof(Transform), typeof(NodeEditor), new PropertyMetadata(null));
+
+        public static readonly DependencyProperty ViewTransformProperty = ViewTransformKey.DependencyProperty;
+
+        /// <summary>World-to-screen transform. Bind a background TileBrush's Transform to it for a grid that pans and zooms.</summary>
+        public Transform ViewTransform => (Transform)GetValue(ViewTransformProperty);
+
+        public static readonly DependencyProperty ConnectCommandProperty = DependencyProperty.Register(
+            nameof(ConnectCommand), typeof(ICommand), typeof(NodeEditor), new PropertyMetadata(null));
+
+        /// <summary>Receives a <see cref="ConnectionRequest"/>. CanExecute is your connection rule.</summary>
+        public ICommand? ConnectCommand
+        {
+            get => (ICommand?)GetValue(ConnectCommandProperty);
+            set => SetValue(ConnectCommandProperty, value);
+        }
+
+        public static readonly DependencyProperty DisconnectCommandProperty = DependencyProperty.Register(
+            nameof(DisconnectCommand), typeof(ICommand), typeof(NodeEditor), new PropertyMetadata(null));
+
+        /// <summary>Receives the connection item to remove (Alt+click or Delete).</summary>
+        public ICommand? DisconnectCommand
+        {
+            get => (ICommand?)GetValue(DisconnectCommandProperty);
+            set => SetValue(DisconnectCommandProperty, value);
+        }
+
+        public static readonly DependencyProperty DeleteNodesCommandProperty = DependencyProperty.Register(
+            nameof(DeleteNodesCommand), typeof(ICommand), typeof(NodeEditor), new PropertyMetadata(null));
+
+        /// <summary>Receives an <see cref="IList"/> of the selected node items when Delete is pressed.</summary>
+        public ICommand? DeleteNodesCommand
+        {
+            get => (ICommand?)GetValue(DeleteNodesCommandProperty);
+            set => SetValue(DeleteNodesCommandProperty, value);
+        }
+
+        public static readonly DependencyProperty AllowCyclesProperty = DependencyProperty.Register(
+            nameof(AllowCycles), typeof(bool), typeof(NodeEditor),
+            new PropertyMetadata(true, (d, e) => ((NodeEditor)d)._ctl.Options.AllowCycles = (bool)e.NewValue));
+
+        public bool AllowCycles
+        {
+            get => (bool)GetValue(AllowCyclesProperty);
+            set => SetValue(AllowCyclesProperty, value);
+        }
+
+        public static readonly DependencyProperty GridSnapProperty = DependencyProperty.Register(
+            nameof(GridSnap), typeof(double), typeof(NodeEditor),
+            new PropertyMetadata(0.0, (d, e) => ((NodeEditor)d)._ctl.Options.GridSnap = (double)e.NewValue));
+
+        /// <summary>World grid size that dragged nodes snap to. 0 disables snapping.</summary>
+        public double GridSnap
+        {
+            get => (double)GetValue(GridSnapProperty);
+            set => SetValue(GridSnapProperty, value);
+        }
+
+        public static readonly DependencyProperty CullNodesProperty = DependencyProperty.Register(
+            nameof(CullNodes), typeof(bool), typeof(NodeEditor),
+            new PropertyMetadata(true, (d, e) => { var ed = (NodeEditor)d; ed._cullDirty = true; ed.Schedule(); }));
+
+        /// <summary>Hides node containers outside the view so WPF skips rendering them. They keep their layout.</summary>
+        public bool CullNodes
+        {
+            get => (bool)GetValue(CullNodesProperty);
+            set => SetValue(CullNodesProperty, value);
+        }
+
+        #endregion
+
+        #region Stats
+
+        public int NodeCount => _graph.NodeCount;
+        public int ConnectionCount => _graph.ConnectionCount;
+
+        /// <summary>Connections drawn by the last full connection pass (culled to view plus overscan).</summary>
+        public int DrawnConnectionCount { get; private set; }
+
+        /// <summary>Connections redrawn per frame while nodes are dragged.</summary>
+        public int LiveConnectionCount => _live.Count;
+
+        /// <summary>UI-thread milliseconds spent building connection geometry in the last frame that drew any.</summary>
+        public double LastConnectionRenderMilliseconds { get; private set; }
+
+        public int VisibleNodeCount { get; private set; }
+
+        public InteractionMode Mode => _ctl.Mode;
+
+        #endregion
+
+        #region Public operations
+
+        /// <summary>Zooms and pans so every node is visible.</summary>
+        public void FitToContent(double padding = 40)
+        {
+            UpdateLayout();
+            Box? content = _graph.ContentBounds();
+            if (!content.HasValue || ActualWidth <= 0 || ActualHeight <= 0) return;
+            _ctl.SetViewport(Viewport.FitTo(content.Value, ActualWidth, ActualHeight, padding, MinZoom, MaxZoom));
+        }
+
+        /// <summary>Converts a point in editor coordinates to world coordinates.</summary>
+        public Point ScreenToWorld(Point screen) => _ctl.Viewport.ScreenToWorld(screen.ToVec()).ToPoint();
+
+        public Point WorldToScreen(Point world) => _ctl.Viewport.WorldToScreen(world.ToVec()).ToPoint();
+
+        /// <summary>The visible world rectangle.</summary>
+        public Rect VisibleWorld => _ctl.Viewport.VisibleWorld(ActualWidth, ActualHeight).ToRect();
+
+        /// <summary>World-space center of a realized socket, or null.</summary>
+        public Point? GetSocketPosition(object socketItem)
+        {
+            if (socketItem != null && _socketByItem.TryGetValue(socketItem, out var s) && s.Id.HasValue)
+                return _graph.GetSocketPosition(s.Id.Value).ToPoint();
+            return null;
+        }
+
+        public void SelectAll() => _ctl.KeyDown(EditorKey.SelectAll);
+
+        public void ClearSelection() => _ctl.ClearSelection();
+
+        #endregion
+
+        #region Template and containers
+
+        public override void OnApplyTemplate()
+        {
+            base.OnApplyTemplate();
+            _world = GetTemplateChild(PartWorld) as FrameworkElement;
+            _connLayer = GetTemplateChild(PartConnections) as DrawingLayer;
+            _overlay = GetTemplateChild(PartOverlay) as DrawingLayer;
+            if (_world != null) _world.RenderTransform = _view;
+            _staticDirty = _overlayDirty = true;
+            Schedule();
+        }
+
+        protected override DependencyObject GetContainerForItemOverride() => new NodeContainer();
+
+        protected override bool IsItemItsOwnContainerOverride(object item) => item is NodeContainer;
+
+        protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
+        {
+            base.PrepareContainerForItemOverride(element, item);
+            var c = (NodeContainer)element;
+            c.Editor = this;
+            c.Item = item;
+            var id = _graph.AddNode(new Box(c.Location.X, c.Location.Y, 0, 0));
+            c.Id = id;
+            SetAt(_nodes, id.Value, c);
+            foreach (var s in c.Sockets) RegisterSocket(c, s);
+            if (c.IsSelected) OnContainerSelectionChanged(c);
+            _cullDirty = true;
+            Schedule();
+        }
+
+        protected override void ClearContainerForItemOverride(DependencyObject element, object item)
+        {
+            var c = (NodeContainer)element;
+            if (c.Id.HasValue)
+            {
+                foreach (var s in c.Sockets) UnregisterSocket(s);
+                var id = c.Id.Value;
+                _ctl.Forget(id);
+                _graph.RemoveNode(id);
+                _nodes[id.Value] = null;
+                _live.Clear();
+                _liveActive = false;
+            }
+            c.Id = null;
+            c.Editor = null;
+            c.Item = null;
+            _staticDirty = true;
+            Schedule();
+            base.ClearContainerForItemOverride(element, item);
+        }
+
+        internal void OnContainerLocationChanged(NodeContainer c)
+        {
+            if (_syncLocation || !c.Id.HasValue) return;
+            if (_graph.MoveNode(c.Id.Value, c.Location.ToVec()))
+            {
+                _cullDirty = true;
+                MarkAllConnectionsDirty();
+            }
+        }
+
+        internal void OnContainerSizeChanged(NodeContainer c, Size size)
+        {
+            if (!c.Id.HasValue) return;
+            var id = c.Id.Value;
+            var b = _graph.GetNodeBounds(id);
+            _graph.SetNodeBounds(id, new Box(b.X, b.Y, size.Width, size.Height));
+            _cullDirty = true;
+            Schedule();
+        }
+
+        internal void OnContainerSelectionChanged(NodeContainer c)
+        {
+            if (_syncSelection || !c.Id.HasValue) return;
+            _ctl.SetSelected(c.Id.Value, c.IsSelected);
+        }
+
+        #endregion
+
+        #region Sockets
+
+        internal void RegisterSocket(NodeContainer c, Socket s)
+        {
+            if (!c.Id.HasValue || s.Id.HasValue) return;
+            object? item = s.Identity;
+            if (item == null) return;
+            var id = _graph.AddSocket(c.Id.Value, s.Direction, Vec.Zero, 0);
+            s.Id = id;
+            s.RegisteredItem = item;
+            SetAt(_sockets, id.Value, s);
+            _socketByItem[item] = s;
+            UpdateSocketAnchor(c, s);
+            if (_waiting.TryGetValue(item, out var list))
+            {
+                _waiting.Remove(item);
+                foreach (var conn in list)
+                    if (_unresolved.Remove(conn)) TryResolve(conn);
+            }
+        }
+
+        internal void UnregisterSocket(Socket s)
+        {
+            if (!s.Id.HasValue) return;
+            var id = s.Id.Value;
+            var item = s.RegisteredItem!;
+            var conns = _graph.ConnectionsOfSocketRaw(id);
+            while (conns.Count > 0)
+            {
+                var cid = new ConnectionId(conns[conns.Count - 1]);
+                var connItem = _connItems[cid.Value]!;
+                var other = _graph.GetSource(cid) == id ? _graph.GetTarget(cid) : _graph.GetSource(cid);
+                DropConnection(cid, connItem);
+                RefreshConnected(other);
+                _unresolved.Add(connItem);
+                Wait(item, connItem);
+            }
+            _graph.RemoveSocket(id);
+            _sockets[id.Value] = null;
+            if (_socketByItem.TryGetValue(item, out var cur) && cur == s) _socketByItem.Remove(item);
+            if (_dropTarget == s) _dropTarget = null;
+            s.Id = null;
+            s.RegisteredItem = null;
+            s.IsConnected = false;
+            s.DropState = SocketDropState.None;
+            MarkAllConnectionsDirty();
+        }
+
+        internal void UpdateSocketAnchor(NodeContainer c, Socket s)
+        {
+            if (!s.Id.HasValue || !c.IsAncestorOf(s)) return;
+            Point center = s.TransformToAncestor(c).Transform(new Point(s.ActualWidth / 2, s.ActualHeight / 2));
+            _graph.SetSocketAnchor(s.Id.Value, center.ToVec(), Math.Max(s.ActualWidth, s.ActualHeight) / 2);
+            if (_graph.ConnectionCountOf(s.Id.Value) > 0) MarkAllConnectionsDirty();
+        }
+
+        internal void OnSocketDirectionChanged(Socket s)
+        {
+            if (s.Id.HasValue) _graph.SetSocketDirection(s.Id.Value, s.Direction);
+        }
+
+        private void RefreshConnected(SocketId id)
+        {
+            var s = _sockets[id.Value];
+            if (s != null) s.IsConnected = _graph.ConnectionCountOf(id) > 0;
+        }
+
+        #endregion
+
+        #region Connections
+
+        private void OnPathsChanged()
+        {
+            _sourcePath = new MemberPath(ConnectionSourcePath);
+            _targetPath = new MemberPath(ConnectionTargetPath);
+            _strokePath = string.IsNullOrWhiteSpace(ConnectionStrokePath) ? null : new MemberPath(ConnectionStrokePath!);
+            ReloadConnections();
+        }
+
+        private void OnConnectionsSourceChanged(IEnumerable? oldValue, IEnumerable? newValue)
+        {
+            if (oldValue is INotifyCollectionChanged o) CollectionChangedEventManager.RemoveHandler(o, OnConnectionsCollectionChanged);
+            if (newValue is INotifyCollectionChanged n) CollectionChangedEventManager.AddHandler(n, OnConnectionsCollectionChanged);
+            ReloadConnections();
+        }
+
+        private void OnConnectionsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            switch (e.Action)
+            {
+                case NotifyCollectionChangedAction.Add:
+                    foreach (var item in e.NewItems!) AddConnectionItem(item);
+                    break;
+                case NotifyCollectionChangedAction.Remove:
+                    foreach (var item in e.OldItems!) RemoveConnectionItem(item);
+                    break;
+                case NotifyCollectionChangedAction.Replace:
+                    foreach (var item in e.OldItems!) RemoveConnectionItem(item);
+                    foreach (var item in e.NewItems!) AddConnectionItem(item);
+                    break;
+                case NotifyCollectionChangedAction.Move:
+                    break;
+                default:
+                    ReloadConnections();
+                    break;
+            }
+        }
+
+        private void ReloadConnections()
+        {
+            foreach (var pair in new List<KeyValuePair<object, ConnectionId>>(_connByItem))
+            {
+                var src = _graph.GetSource(pair.Value);
+                var dst = _graph.GetTarget(pair.Value);
+                DropConnection(pair.Value, pair.Key);
+                RefreshConnected(src);
+                RefreshConnected(dst);
+            }
+            _unresolved.Clear();
+            _waiting.Clear();
+            var source = ConnectionsSource;
+            if (source != null)
+                foreach (var item in source) AddConnectionItem(item);
+            MarkAllConnectionsDirty();
+        }
+
+        private void AddConnectionItem(object? item)
+        {
+            if (item == null || _connByItem.ContainsKey(item) || _unresolved.Contains(item)) return;
+            TryResolve(item);
+        }
+
+        private void RemoveConnectionItem(object? item)
+        {
+            if (item == null) return;
+            if (_connByItem.TryGetValue(item, out var cid))
+            {
+                var src = _graph.GetSource(cid);
+                var dst = _graph.GetTarget(cid);
+                DropConnection(cid, item);
+                RefreshConnected(src);
+                RefreshConnected(dst);
+            }
+            else _unresolved.Remove(item);
+        }
+
+        private bool TryResolve(object item)
+        {
+            object? a = _sourcePath.GetValue(item), b = _targetPath.GetValue(item);
+            Socket? sa = null, sb = null;
+            bool okA = a != null && _socketByItem.TryGetValue(a, out sa) && sa.Id.HasValue;
+            bool okB = b != null && _socketByItem.TryGetValue(b, out sb) && sb.Id.HasValue;
+            if (!okA || !okB)
+            {
+                _unresolved.Add(item);
+                if (!okA && a != null) Wait(a, item);
+                if (!okB && b != null) Wait(b, item);
+                return false;
+            }
+            SocketId src = sa!.Id!.Value, dst = sb!.Id!.Value;
+            if (_graph.GetSocketDirection(src) == SocketDirection.Input && _graph.GetSocketDirection(dst) == SocketDirection.Output)
+            {
+                var t = src; src = dst; dst = t;
+            }
+            var cid = _graph.Connect(src, dst);
+            SetAt(_connItems, cid.Value, item);
+            _connByItem[item] = cid;
+            sa.IsConnected = true;
+            sb.IsConnected = true;
+            _staticDirty = true;
+            MarkAllConnectionsDirty();
+            return true;
+        }
+
+        private void Wait(object socketItem, object connItem)
+        {
+            if (!_waiting.TryGetValue(socketItem, out var list)) _waiting[socketItem] = list = new List<object>();
+            list.Add(connItem);
+        }
+
+        private void DropConnection(ConnectionId cid, object item)
+        {
+            _ctl.Forget(cid);
+            _live.Remove(cid);
+            _graph.Disconnect(cid);
+            _connItems[cid.Value] = null;
+            _connByItem.Remove(item);
+            MarkAllConnectionsDirty();
+        }
+
+        #endregion
+
+        #region IInteractionHost
+
+        void IInteractionHost.OnViewportChanged()
+        {
+            var vp = _ctl.Viewport;
+            _syncViewport = true;
+            try
+            {
+                Zoom = vp.Zoom;
+                ViewportOffset = vp.Offset.ToPoint();
+            }
+            finally { _syncViewport = false; }
+            _view.Matrix = new Matrix(vp.Zoom, 0, 0, vp.Zoom, vp.Offset.X, vp.Offset.Y);
+            _cullDirty = true;
+            MarkStaticIfViewEscapes();
+            Schedule();
+        }
+
+        void IInteractionHost.OnNodesMoved(IReadOnlyList<NodeId> nodes)
+        {
+            _syncLocation = true;
+            try
+            {
+                for (int i = 0; i < nodes.Count; i++)
+                {
+                    var c = _nodes[nodes[i].Value];
+                    if (c == null) continue;
+                    var b = _graph.GetNodeBounds(nodes[i]);
+                    c.Location = new Point(b.X, b.Y);
+                    int z = _graph.GetZ(nodes[i]);
+                    if (Panel.GetZIndex(c) != z) Panel.SetZIndex(c, z);
+                }
+            }
+            finally { _syncLocation = false; }
+
+            if (_ctl.Mode == InteractionMode.DraggingNodes)
+            {
+                if (!_liveActive)
+                {
+                    _liveActive = true;
+                    _live.Clear();
+                    _graph.ConnectionsOfNodes(nodes, _live);
+                    for (int i = 0; i < nodes.Count; i++) { var c = _nodes[nodes[i].Value]; if (c != null) c.IsDragging = true; }
+                    _staticDirty = true;
+                }
+                _liveDirty = true;
+            }
+            else _staticDirty = true;
+            _cullDirty = true;
+            Schedule();
+        }
+
+        void IInteractionHost.OnSelectionChanged()
+        {
+            _syncSelection = true;
+            try
+            {
+                foreach (var c in _nodes)
+                    if (c != null && c.Id.HasValue)
+                    {
+                        bool sel = _ctl.IsSelected(c.Id.Value);
+                        if (c.IsSelected != sel) c.IsSelected = sel;
+                    }
+            }
+            finally { _syncSelection = false; }
+            int selConns = _ctl.SelectedConnections.Count;
+            if (selConns > 0 || _lastSelectedConnectionCount > 0) { _staticDirty = true; _liveDirty = _liveActive; Schedule(); }
+            _lastSelectedConnectionCount = selConns;
+        }
+
+        bool IInteractionHost.CanConnect(SocketId source, SocketId target)
+        {
+            var cmd = ConnectCommand;
+            var req = MakeRequest(source, target);
+            return cmd != null && req != null && cmd.CanExecute(req);
+        }
+
+        void IInteractionHost.OnConnectRequested(SocketId source, SocketId target)
+        {
+            var cmd = ConnectCommand;
+            var req = MakeRequest(source, target);
+            if (cmd != null && req != null && cmd.CanExecute(req)) cmd.Execute(req);
+        }
+
+        void IInteractionHost.OnDisconnectRequested(ConnectionId connection)
+        {
+            var item = connection.Value < _connItems.Count ? _connItems[connection.Value] : null;
+            var cmd = DisconnectCommand;
+            if (item != null && cmd != null && cmd.CanExecute(item)) cmd.Execute(item);
+        }
+
+        void IInteractionHost.OnDeleteNodesRequested(IReadOnlyList<NodeId> nodes)
+        {
+            var cmd = DeleteNodesCommand;
+            if (cmd == null) return;
+            var items = new List<object>();
+            foreach (var n in nodes) { var c = _nodes[n.Value]; if (c?.Item != null) items.Add(c.Item); }
+            if (items.Count > 0 && cmd.CanExecute(items)) cmd.Execute(items);
+        }
+
+        void IInteractionHost.OnPendingConnectionChanged(PendingConnection? pending)
+        {
+            _pending = pending;
+            Socket? target = pending?.Target is SocketId t ? _sockets[t.Value] : null;
+            if (_dropTarget != null && _dropTarget != target) _dropTarget.DropState = SocketDropState.None;
+            _dropTarget = target;
+            if (target != null)
+                target.DropState = pending!.Value.CanDrop ? SocketDropState.Allowed : SocketDropState.Rejected;
+            _overlayDirty = true;
+            Schedule();
+        }
+
+        void IInteractionHost.OnSelectionRectChanged(Box? worldRect)
+        {
+            _selectionRect = worldRect;
+            _overlayDirty = true;
+            Schedule();
+        }
+
+        private ConnectionRequest? MakeRequest(SocketId source, SocketId target)
+        {
+            var s = _sockets[source.Value];
+            var t = _sockets[target.Value];
+            if (s?.RegisteredItem == null || t?.RegisteredItem == null) return null;
+            return new ConnectionRequest(s.RegisteredItem, t.RegisteredItem, s.Container?.Item, t.Container?.Item);
+        }
+
+        #endregion
+
+        #region Input
+
+        protected override void OnMouseDown(MouseButtonEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Handled) return;
+            var button = Conv.Button(e.ChangedButton);
+            if (!button.HasValue) return;
+            _lastPointer = e.GetPosition(this);
+            if (!_activeButton.HasValue && !IsKeyboardFocusWithin) Focus();
+            if (_ctl.PointerDown(_lastPointer.ToVec(), button.Value, Conv.Modifiers()))
+            {
+                e.Handled = true;
+                if (!_activeButton.HasValue && _ctl.Mode != InteractionMode.Idle)
+                {
+                    _activeButton = button;
+                    CaptureMouse();
+                }
+            }
+            AfterGesture();
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (!_activeButton.HasValue) return;
+            _lastPointer = e.GetPosition(this);
+            _ctl.PointerMove(_lastPointer.ToVec());
+            e.Handled = true;
+        }
+
+        protected override void OnMouseUp(MouseButtonEventArgs e)
+        {
+            base.OnMouseUp(e);
+            var button = Conv.Button(e.ChangedButton);
+            if (!button.HasValue || button != _activeButton) return;
+            _lastPointer = e.GetPosition(this);
+            _ctl.PointerUp(_lastPointer.ToVec(), button.Value);
+            e.Handled = true;
+            if (_ctl.Mode == InteractionMode.Idle)
+            {
+                _activeButton = null;
+                ReleaseMouseCapture();
+            }
+            AfterGesture();
+        }
+
+        protected override void OnLostMouseCapture(MouseEventArgs e)
+        {
+            base.OnLostMouseCapture(e);
+            if (!_activeButton.HasValue) return;
+            var button = _activeButton.Value;
+            _activeButton = null;
+            _ctl.PointerUp(_lastPointer.ToVec(), button);
+            AfterGesture();
+        }
+
+        protected override void OnMouseWheel(MouseWheelEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            if (e.Handled) return;
+            _ctl.Wheel(e.GetPosition(this).ToVec(), e.Delta);
+            e.Handled = true;
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.Handled) return;
+            bool handled = false;
+            switch (e.Key)
+            {
+                case Key.Delete:
+                case Key.Back:
+                    handled = _ctl.KeyDown(EditorKey.Delete);
+                    break;
+                case Key.Escape:
+                    handled = _ctl.KeyDown(EditorKey.Escape);
+                    if (handled && _activeButton.HasValue) { _activeButton = null; ReleaseMouseCapture(); }
+                    break;
+                case Key.A when (Keyboard.Modifiers & ModifierKeys.Control) != 0:
+                    handled = _ctl.KeyDown(EditorKey.SelectAll);
+                    break;
+            }
+            if (handled) e.Handled = true;
+            AfterGesture();
+        }
+
+        private void AfterGesture()
+        {
+            if (_liveActive && _ctl.Mode != InteractionMode.DraggingNodes)
+            {
+                _liveActive = false;
+                foreach (var c in _nodes) if (c != null && c.IsDragging) c.IsDragging = false;
+                _live.Clear();
+                _liveDirty = true;
+                _staticDirty = true;
+                Schedule();
+            }
+        }
+
+        #endregion
+
+        #region Rendering
+
+        private void OnViewportDpChanged()
+        {
+            if (_syncViewport) return;
+            _ctl.SetViewport(new Viewport(Zoom, ViewportOffset.ToVec()));
+        }
+
+        private static void OnLookChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            var ed = (NodeEditor)d;
+            ed._pens.Clear();
+            ed._staticDirty = ed._liveDirty = ed._overlayDirty = true;
+            ed.Schedule();
+        }
+
+        private void MarkAllConnectionsDirty()
+        {
+            if (_liveActive) _liveDirty = true;
+            else _staticDirty = true;
+            Schedule();
+        }
+
+        private void MarkStaticIfViewEscapes()
+        {
+            if (!_hasDrawnRegion) { _staticDirty = true; return; }
+            Box view = _ctl.Viewport.VisibleWorld(ActualWidth, ActualHeight);
+            double viewArea = view.Width * view.Height, drawnArea = _drawnRegion.Width * _drawnRegion.Height;
+            // Redraw when the view leaves the drawn region, or when zooming in left far more geometry than needed.
+            if (!_drawnRegion.ContainsBox(view) || drawnArea > viewArea * 9) _staticDirty = true;
+        }
+
+        private void Schedule()
+        {
+            if (_hooked) return;
+            _hooked = true;
+            CompositionTarget.Rendering += _onRendering;
+        }
+
+        private void Unhook()
+        {
+            if (!_hooked) return;
+            _hooked = false;
+            CompositionTarget.Rendering -= _onRendering;
+        }
+
+        private void OnRendering(object? sender, EventArgs e)
+        {
+            Unhook();
+            if (!IsLoaded) return;
+            if (_graph.ConnectionVersion != _drawnConnVersion && !_liveActive) _staticDirty = true;
+            if (_cullDirty) { _cullDirty = false; CullContainers(); }
+            if (_staticDirty || _liveDirty)
+            {
+                _renderWatch.Restart();
+                if (_staticDirty) { _staticDirty = false; RenderStatic(); }
+                if (_liveDirty) { _liveDirty = false; RenderLive(); }
+                _renderWatch.Stop();
+                LastConnectionRenderMilliseconds = _renderWatch.Elapsed.TotalMilliseconds;
+            }
+            if (_overlayDirty) { _overlayDirty = false; RenderOverlay(); }
+        }
+
+        private void CullContainers()
+        {
+            bool cull = CullNodes;
+            Box view = _ctl.Viewport.VisibleWorld(ActualWidth, ActualHeight);
+            Box keep = view.Inflate(Math.Max(view.Width, view.Height) * 0.1);
+            int visible = 0;
+            foreach (var c in _nodes)
+            {
+                if (c == null || !c.Id.HasValue) continue;
+                Box b = _graph.GetNodeBounds(c.Id.Value);
+                // Nodes not measured yet have no size; keep them visible so they can measure.
+                bool show = !cull || b.Width == 0 || c.IsDragging || keep.Intersects(b);
+                var want = show ? Visibility.Visible : Visibility.Hidden;
+                if (c.Visibility != want) c.Visibility = want;
+                if (show) visible++;
+            }
+            VisibleNodeCount = visible;
+        }
+
+        private void RenderStatic()
+        {
+            if (_connLayer == null) return;
+            Box view = _ctl.Viewport.VisibleWorld(ActualWidth, ActualHeight);
+            _drawnRegion = view.Inflate(Math.Max(view.Width, view.Height) * Overscan);
+            _hasDrawnRegion = true;
+            _drawnConnVersion = _graph.ConnectionVersion;
+            _query.Clear();
+            _graph.QueryConnections(_drawnRegion, _query);
+            BeginBatches();
+            int drawn = 0;
+            for (int i = 0; i < _query.Count; i++)
+            {
+                var id = _query[i];
+                if (_liveActive && _live.Contains(id)) continue;
+                AddCurve(id);
+                drawn++;
+            }
+            DrawnConnectionCount = drawn;
+            using (var dc = _connLayer[0].RenderOpen()) FlushBatches(dc);
+        }
+
+        private void RenderLive()
+        {
+            if (_connLayer == null) return;
+            BeginBatches();
+            if (_liveActive)
+                foreach (var id in _live) AddCurve(id);
+            using (var dc = _connLayer[1].RenderOpen()) FlushBatches(dc);
+        }
+
+        private void RenderOverlay()
+        {
+            if (_overlay == null) return;
+            using (var dc = _overlay[0].RenderOpen())
+            {
+                if (_pending.HasValue)
+                {
+                    var p = _pending.Value;
+                    Brush? brush = p.Target.HasValue && !p.CanDrop ? RejectedConnectionStroke : PendingConnectionStroke;
+                    var pen = _pens.Get(brush);
+                    if (pen != null)
+                    {
+                        var geo = new StreamGeometry();
+                        using (var ctx = geo.Open())
+                        {
+                            ctx.BeginFigure(p.Curve.P0.ToPoint(), false, false);
+                            ctx.BezierTo(p.Curve.P1.ToPoint(), p.Curve.P2.ToPoint(), p.Curve.P3.ToPoint(), true, false);
+                        }
+                        geo.Freeze();
+                        dc.DrawGeometry(null, pen, geo);
+                    }
+                }
+                if (_selectionRect.HasValue)
+                {
+                    var stroke = SelectionStroke;
+                    Pen? pen = stroke == null ? null : new Pen(stroke, 1 / _ctl.Viewport.Zoom);
+                    pen?.Freeze();
+                    dc.DrawRectangle(SelectionFill, pen, _selectionRect.Value.ToRect());
+                }
+            }
+        }
+
+        private sealed class PenBatch
+        {
+            public Pen Pen = null!;
+            public StreamGeometry Geometry = null!;
+            public StreamGeometryContext Context = null!;
+        }
+
+        private int _batchCount;
+
+        private void BeginBatches()
+        {
+            _pens.Thickness = ConnectionThickness;
+            _batchCount = 0;
+        }
+
+        private void AddCurve(ConnectionId id)
+        {
+            Brush? brush;
+            if (_ctl.IsSelected(id)) brush = SelectedConnectionStroke;
+            else if (_strokePath != null) brush = _strokePath.GetValue(_connItems[id.Value]) as Brush ?? ConnectionStroke;
+            else brush = ConnectionStroke;
+            var pen = _pens.Get(brush);
+            if (pen == null) return;
+
+            PenBatch? batch = null;
+            for (int i = 0; i < _batchCount; i++)
+                if (ReferenceEquals(_batches[i].Pen, pen)) { batch = _batches[i]; break; }
+            if (batch == null)
+            {
+                if (_batchCount == _batches.Count) _batches.Add(new PenBatch());
+                batch = _batches[_batchCount++];
+                batch.Pen = pen;
+                batch.Geometry = new StreamGeometry();
+                batch.Context = batch.Geometry.Open();
+            }
+            var c = _graph.GetCurve(id);
+            batch.Context.BeginFigure(new Point(c.P0.X, c.P0.Y), false, false);
+            batch.Context.BezierTo(new Point(c.P1.X, c.P1.Y), new Point(c.P2.X, c.P2.Y), new Point(c.P3.X, c.P3.Y), true, false);
+        }
+
+        private void FlushBatches(DrawingContext dc)
+        {
+            for (int i = 0; i < _batchCount; i++)
+            {
+                var b = _batches[i];
+                b.Context.Close();
+                b.Geometry.Freeze();
+                dc.DrawGeometry(null, b.Pen, b.Geometry);
+                b.Geometry = null!;
+                b.Context = null!;
+                b.Pen = null!;
+            }
+            _batchCount = 0;
+        }
+
+        #endregion
+
+        private static Brush Frozen(Color c)
+        {
+            var b = new SolidColorBrush(c);
+            b.Freeze();
+            return b;
+        }
+
+        private static void SetAt<T>(List<T?> list, int index, T? value) where T : class
+        {
+            while (list.Count <= index) list.Add(null);
+            list[index] = value;
+        }
+    }
+}

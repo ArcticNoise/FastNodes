@@ -1,0 +1,109 @@
+using System.Windows;
+using System.Windows.Controls;
+using FastNodes.Core;
+
+namespace FastNodes
+{
+    /// <summary>
+    /// A connection endpoint placed anywhere inside a node template. Its identity is <see cref="Item"/>, or its
+    /// <see cref="FrameworkElement.DataContext"/> when <see cref="Item"/> is not set; connection items refer to that object.
+    /// The anchor point is the center of the element.
+    /// </summary>
+    public class Socket : Control
+    {
+        static Socket()
+        {
+            DefaultStyleKeyProperty.OverrideMetadata(typeof(Socket), new FrameworkPropertyMetadata(typeof(Socket)));
+        }
+
+        public Socket()
+        {
+            Loaded += (_, __) => Attach();
+            Unloaded += (_, __) => Detach();
+            DataContextChanged += (_, __) => { if (Item == null) Reattach(); };
+        }
+
+        public static readonly DependencyProperty DirectionProperty = DependencyProperty.Register(
+            nameof(Direction), typeof(SocketDirection), typeof(Socket),
+            new PropertyMetadata(SocketDirection.Input, (d, e) => ((Socket)d).Container?.Editor?.OnSocketDirectionChanged((Socket)d)));
+
+        public SocketDirection Direction
+        {
+            get => (SocketDirection)GetValue(DirectionProperty);
+            set => SetValue(DirectionProperty, value);
+        }
+
+        public static readonly DependencyProperty ItemProperty = DependencyProperty.Register(
+            nameof(Item), typeof(object), typeof(Socket),
+            new PropertyMetadata(null, (d, e) => ((Socket)d).Reattach()));
+
+        /// <summary>Identity object that connection items point to. Defaults to the DataContext.</summary>
+        public object? Item
+        {
+            get => GetValue(ItemProperty);
+            set => SetValue(ItemProperty, value);
+        }
+
+        private static readonly DependencyPropertyKey IsConnectedKey = DependencyProperty.RegisterReadOnly(
+            nameof(IsConnected), typeof(bool), typeof(Socket), new PropertyMetadata(false));
+
+        public static readonly DependencyProperty IsConnectedProperty = IsConnectedKey.DependencyProperty;
+
+        public bool IsConnected
+        {
+            get => (bool)GetValue(IsConnectedProperty);
+            internal set => SetValue(IsConnectedKey, value);
+        }
+
+        private static readonly DependencyPropertyKey DropStateKey = DependencyProperty.RegisterReadOnly(
+            nameof(DropState), typeof(SocketDropState), typeof(Socket), new PropertyMetadata(SocketDropState.None));
+
+        public static readonly DependencyProperty DropStateProperty = DropStateKey.DependencyProperty;
+
+        /// <summary>While a connection is dragged over this socket: whether dropping here is allowed.</summary>
+        public SocketDropState DropState
+        {
+            get => (SocketDropState)GetValue(DropStateProperty);
+            internal set => SetValue(DropStateKey, value);
+        }
+
+        internal NodeContainer? Container;
+        internal SocketId? Id;
+        internal object? RegisteredItem;
+
+        internal object? Identity => Item ?? DataContext;
+
+        protected override Size ArrangeOverride(Size arrangeBounds)
+        {
+            Size size = base.ArrangeOverride(arrangeBounds);
+            Container?.OnSocketArranged(this);
+            return size;
+        }
+
+        private void Attach()
+        {
+            if (Container != null) return;
+            var container = Conv.FindAncestor<NodeContainer>(System.Windows.Media.VisualTreeHelper.GetParent(this));
+            if (container == null) return;
+            Container = container;
+            container.AddSocket(this);
+        }
+
+        private void Detach()
+        {
+            var c = Container;
+            if (c == null) return;
+            Container = null;
+            c.RemoveSocket(this);
+        }
+
+        private void Reattach()
+        {
+            if (Container == null) return;
+            var c = Container;
+            Detach();
+            Container = c;
+            c.AddSocket(this);
+        }
+    }
+}

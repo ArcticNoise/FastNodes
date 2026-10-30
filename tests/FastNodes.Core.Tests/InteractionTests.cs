@@ -290,7 +290,18 @@ public class InteractionTests
         Assert.Equal(new[] { _b }, _host.DeleteRequests);
         _c.ClearSelection();
         Assert.False(_c.KeyDown(EditorKey.Delete));
+    }
+
+    [Fact]
+    public void Select_all_selects_every_node_and_is_ignored_mid_gesture()
+    {
+        Assert.True(_c.KeyDown(EditorKey.SelectAll));
+        Assert.Equal(2, _c.SelectedNodes.Count);
+        _c.ClearSelection();
+        _c.PointerDown(new Vec(0, 0), PointerButton.Middle, InputModifiers.None);
         Assert.False(_c.KeyDown(EditorKey.SelectAll));
+        Assert.Empty(_c.SelectedNodes);
+        Assert.False(new InteractionController(new Graph(), _host).KeyDown(EditorKey.SelectAll));
     }
 
     [Fact]

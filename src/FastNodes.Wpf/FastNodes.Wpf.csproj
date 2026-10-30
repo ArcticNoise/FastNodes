@@ -13,7 +13,8 @@
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>
+  <!-- Core sources are compiled into this assembly so the package ships one dll with no extra dependency. -->
   <ItemGroup>
-    <ProjectReference Include="..\FastNodes.Core\FastNodes.Core.csproj" PrivateAssets="all" />
+    <Compile Include="..\FastNodes.Core\**\*.cs" Exclude="..\FastNodes.Core\obj\**;..\FastNodes.Core\bin\**" LinkBase="Core" />
   </ItemGroup>
 </Project>
