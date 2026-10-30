@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Hands-on demo. No measuring, HUD, logging or scenario code. Only the plain view models are shared with the demo. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>FastNodes.Playground</RootNamespace>
+    <ApplicationManifest>..\FastNodes.Demo\app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\FastNodes.Demo\ViewModels.cs" Link="ViewModels.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FastNodes.Wpf\FastNodes.Wpf.csproj" />
+  </ItemGroup>
+</Project>
