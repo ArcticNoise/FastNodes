@@ -39,9 +39,11 @@ if ($LASTEXITCODE -ne 0) { throw "build failed" }
 
 if (-not $SkipTests) {
     Step "unit tests with coverage"
-    dotnet test tests/FastNodes.Core.Tests -c Release --no-build --collect:"XPlat Code Coverage" --results-directory (Join-Path $OutDir "test-results") --logger "trx;LogFileName=tests.trx" |
-        Tee-Object -FilePath (Join-Path $OutDir "tests.log")
-    if ($LASTEXITCODE -ne 0) { throw "tests failed" }
+    foreach ($t in @("FastNodes.Core.Tests", "FastNodes.Wpf.Tests")) {
+        dotnet test "tests/$t" -c Release --no-build --collect:"XPlat Code Coverage" --results-directory (Join-Path $OutDir "test-results/$t") --logger "trx;LogFileName=$t.trx" |
+            Tee-Object -FilePath (Join-Path $OutDir "$t.log")
+        if ($LASTEXITCODE -ne 0) { throw "$t failed" }
+    }
 }
 
 if ($Bench) {

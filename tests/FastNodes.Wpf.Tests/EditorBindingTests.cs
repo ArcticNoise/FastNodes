@@ -1,0 +1,249 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
+using System.Windows;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Xunit;
+
+namespace FastNodes.Wpf.Tests
+{
+    // Consumer-style view models with no library base class.
+    public sealed class TSocket
+    {
+        public TSocket(string name) { Name = name; }
+        public string Name { get; }
+    }
+
+    public sealed class TNode : INotifyPropertyChanged
+    {
+        private Point _position;
+        private bool _isSelected;
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public Point Position { get => _position; set { _position = value; Raise(); } }
+        public bool IsSelected { get => _isSelected; set { _isSelected = value; Raise(); } }
+        public ObservableCollection<TSocket> Inputs { get; } = new ObservableCollection<TSocket> { new TSocket("in") };
+        public ObservableCollection<TSocket> Outputs { get; } = new ObservableCollection<TSocket> { new TSocket("out") };
+        private void Raise([CallerMemberName] string? n = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(n));
+    }
+
+    public sealed class TLink
+    {
+        public TLink(TSocket from, TSocket to) { From = from; To = to; }
+        public TSocket From { get; }
+        public TSocket To { get; }
+    }
+
+    public class EditorBindingTests
+    {
+        private const string Xaml = @"
+<ResourceDictionary xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
+                    xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
+                    xmlns:fn='https://github.com/fastnodes/wpf'>
+  <DataTemplate x:Key='Node'>
+    <StackPanel Width='100'>
+      <Border Height='20' Background='Gray' />
+      <ItemsControl ItemsSource='{Binding Inputs}'>
+        <ItemsControl.ItemTemplate><DataTemplate><fn:Socket Direction='Input' HorizontalAlignment='Left' /></DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <ItemsControl ItemsSource='{Binding Outputs}'>
+        <ItemsControl.ItemTemplate><DataTemplate><fn:Socket Direction='Output' HorizontalAlignment='Right' /></DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </DataTemplate>
+  <Style x:Key='Container' TargetType='fn:NodeContainer' BasedOn='{StaticResource {x:Type fn:NodeContainer}}'>
+    <Setter Property='Location' Value='{Binding Position}' />
+    <Setter Property='IsSelected' Value='{Binding IsSelected}' />
+  </Style>
+</ResourceDictionary>";
+
+        private sealed class Fixture
+        {
+            public readonly Window Window;
+            public readonly NodeEditor Editor;
+            public readonly ObservableCollection<TNode> Nodes = new ObservableCollection<TNode>();
+            public readonly ObservableCollection<TLink> Links = new ObservableCollection<TLink>();
+
+            public Fixture(int nodeCount)
+            {
+                var res = (ResourceDictionary)XamlReader.Parse(Xaml);
+                for (int i = 0; i < nodeCount; i++) Nodes.Add(new TNode { Position = new Point(i * 200, 0) });
+                Editor = new NodeEditor
+                {
+                    ItemTemplate = (DataTemplate)res["Node"],
+                    ItemContainerStyle = (Style)res["Container"],
+                    ItemsSource = Nodes,
+                    ConnectionsSource = Links,
+                    ConnectionSourcePath = "From",
+                    ConnectionTargetPath = "To",
+                };
+                Window = new Window
+                {
+                    Width = 800, Height = 600, Left = -20000, Top = -20000,
+                    ShowInTaskbar = false, ShowActivated = false, WindowStyle = WindowStyle.None,
+                    Content = Editor,
+                };
+                Window.Show();
+                Pump();
+            }
+
+            public void Link(int a, int b) => Links.Add(new TLink(Nodes[a].Outputs[0], Nodes[b].Inputs[0]));
+        }
+
+        private static void Sta(Action<Fixture> body, int nodes = 3)
+        {
+            Exception? error = null;
+            var t = new Thread(() =>
+            {
+                Fixture? f = null;
+                try { f = new Fixture(nodes); body(f); }
+                catch (Exception e) { error = e; }
+                finally
+                {
+                    f?.Window.Close();
+                    Dispatcher.CurrentDispatcher.InvokeShutdown();
+                }
+            });
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+            t.Join();
+            if (error != null) ExceptionDispatchInfo.Capture(error).Throw();
+        }
+
+        private static void Pump()
+            => Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(() => { }));
+
+        private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var c = VisualTreeHelper.GetChild(root, i);
+                if (c is T t) yield return t;
+                foreach (var d in Descendants<T>(c)) yield return d;
+            }
+        }
+
+        [Fact]
+        public void Items_and_connection_items_resolve_through_binding_paths() => Sta(f =>
+        {
+            f.Link(0, 1);
+            f.Link(1, 2);
+            Pump();
+            Assert.Equal(3, f.Editor.NodeCount);
+            Assert.Equal(2, f.Editor.ConnectionCount);
+            Assert.Equal(6, Descendants<Socket>(f.Editor).Count());
+        });
+
+        [Fact]
+        public void Socket_position_follows_the_bound_node_location() => Sta(f =>
+        {
+            Pump();
+            var socket = f.Nodes[1].Outputs[0];
+            var before = f.Editor.GetSocketPosition(socket);
+            Assert.NotNull(before);
+            Assert.InRange(before!.Value.X, 200 + 80, 200 + 100);
+
+            f.Nodes[1].Position = new Point(250, 40);
+            Pump();
+            var after = f.Editor.GetSocketPosition(socket)!.Value;
+            Assert.Equal(before.Value.X + 50, after.X, 3);
+            Assert.Equal(before.Value.Y + 40, after.Y, 3);
+        });
+
+        [Fact]
+        public void Adding_and_removing_connection_items_updates_editor_and_socket_state() => Sta(f =>
+        {
+            f.Link(0, 1);
+            Pump();
+            var connected = Descendants<Socket>(f.Editor).Where(s => s.IsConnected).ToList();
+            Assert.Equal(2, connected.Count);
+
+            f.Links.Clear();
+            Pump();
+            Assert.Equal(0, f.Editor.ConnectionCount);
+            Assert.DoesNotContain(Descendants<Socket>(f.Editor), s => s.IsConnected);
+        });
+
+        [Fact]
+        public void Removing_a_node_drops_its_connections_until_it_returns() => Sta(f =>
+        {
+            f.Link(0, 1);
+            f.Link(1, 2);
+            Pump();
+            var middle = f.Nodes[1];
+            f.Nodes.RemoveAt(1);
+            Pump();
+            Assert.Equal(2, f.Editor.NodeCount);
+            Assert.Equal(0, f.Editor.ConnectionCount);
+
+            f.Nodes.Insert(1, middle);
+            Pump();
+            Assert.Equal(2, f.Editor.ConnectionCount);
+        });
+
+        [Fact]
+        public void Selection_syncs_both_ways_with_the_view_model() => Sta(f =>
+        {
+            f.Editor.SelectAll();
+            Pump();
+            Assert.All(f.Nodes, n => Assert.True(n.IsSelected));
+
+            f.Editor.ClearSelection();
+            Pump();
+            Assert.All(f.Nodes, n => Assert.False(n.IsSelected));
+
+            f.Nodes[2].IsSelected = true;
+            Pump();
+            var containers = Descendants<NodeContainer>(f.Editor).ToList();
+            Assert.Single(containers, c => c.IsSelected);
+        });
+
+        [Fact]
+        public void Zoom_and_offset_properties_drive_the_view_transform() => Sta(f =>
+        {
+            f.Editor.Zoom = 2;
+            f.Editor.ViewportOffset = new Point(10, 20);
+            Pump();
+            var m = ((MatrixTransform)f.Editor.ViewTransform).Matrix;
+            Assert.Equal(2, m.M11, 6);
+            Assert.Equal(10, m.OffsetX, 6);
+            Assert.Equal(20, m.OffsetY, 6);
+            Assert.Equal(new Point(210, 220), f.Editor.WorldToScreen(new Point(100, 100)));
+            Assert.Equal(new Point(100, 100), f.Editor.ScreenToWorld(new Point(210, 220)));
+        });
+
+        [Fact]
+        public void Fit_to_content_shows_every_node() => Sta(f =>
+        {
+            f.Editor.FitToContent(10);
+            Pump();
+            var view = f.Editor.VisibleWorld;
+            foreach (var n in f.Nodes) Assert.True(view.Contains(n.Position));
+        });
+
+        [Fact]
+        public void Replacing_the_sources_rebuilds_the_graph() => Sta(f =>
+        {
+            f.Link(0, 1);
+            Pump();
+            var nodes = new ObservableCollection<TNode> { new TNode(), new TNode { Position = new Point(300, 0) } };
+            var links = new ObservableCollection<TLink> { new TLink(nodes[0].Outputs[0], nodes[1].Inputs[0]) };
+            f.Editor.ItemsSource = nodes;
+            f.Editor.ConnectionsSource = links;
+            Pump();
+            Assert.Equal(2, f.Editor.NodeCount);
+            Assert.Equal(1, f.Editor.ConnectionCount);
+        });
+
+        [Fact]
+        public void Default_theme_styles_apply() => Sta(f =>
+        {
+            Pump();
+            Assert.NotNull(f.Editor.Template);
+            Assert.All(Descendants<NodeContainer>(f.Editor), c => Assert.NotNull(c.Template));
+            Assert.All(Descendants<Socket>(f.Editor), s => Assert.NotNull(s.Template));
+        });
+    }
+}
