@@ -110,7 +110,6 @@ namespace FastNodes
 
             if (_tilePrev != null && Covers(cur, view)) DropLevel(ref _tilePrev);
             if (more) { _tileWork = true; Schedule(); }
-            if (drawnTiles > 0) _lastTileFrame = _frame;
             Diagnostics.StaticTiles += drawnTiles;
             Diagnostics.StaticTileConnections += cost;
             DrawnConnectionCount = cost;

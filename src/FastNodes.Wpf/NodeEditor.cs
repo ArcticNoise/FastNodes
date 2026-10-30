@@ -450,7 +450,7 @@ namespace FastNodes
 
         private BitmapCache? _nodeCache;
         private const double NodeCachePixelUnit = 20000;
-        private long _lastNodeCacheFrame = -10, _lastTileFrame = -10;
+        private long _lastNodeCacheFrame = -10;
         private double? _nodeCacheLead; // scale for the next node cache when a zoom-in gesture re-renders ahead of the zoom
         private readonly NodeSharpClock _nodeSharp = new NodeSharpClock();
         private bool _nodesCached;
@@ -1395,38 +1395,33 @@ namespace FastNodes
             // (376 nodes then 1199 Mcycles, 244 then 693). So every new cache shares NodeCacheChangesPerFrame, visible nodes
             // first, and a node's first frame is skipped.
             // Cost units: 1 per node plus 1 per NodeCachePixelUnit device pixels (home run G: 16 visible switches cost about
-            // 80 Mcycles at 100/1000 overview, where nodes are big, and 35 at 500/5000). Tile frames and cache frames are
-            // kept apart: a frame right after a tile draw adds no new caches, and when tiles wait the cache yields a frame.
+            // 80 Mcycles at 100/1000 overview, where nodes are big, and 35 at 500/5000). Hidden nodes keep their old cache
+            // until they show: a new cache costs render-thread time even on a hidden node (run F: about 3 Mcycles each), and
+            // run H showed a hidden rollout running on into the idle phase. Tile margin work yields to cache frames.
             double budget = NodeCacheChangesPerFrame * 1.5;
             bool deferred = false;
-            if (cache != null && (_lastTileFrame == _frame - 1 || (_tileWork && _lastNodeCacheFrame == _frame - 1 && _lastTileFrame < _frame - 1)))
-            { budget = 0; }
             int changed = 0;
-            for (int pass = 0; pass < 2; pass++)
+            foreach (var c in _nodes)
             {
-                foreach (var c in _nodes)
+                if (c == null || ReferenceEquals(c.CacheMode, cache)) continue;
+                if (c.CacheMode != null && !ReferenceEquals(c.CacheMode, c.EditorCache)) continue; // the app's own cache
+                bool visibleNode = c.Visibility == Visibility.Visible;
+                if (cache != null)
                 {
-                    if (c == null || ReferenceEquals(c.CacheMode, cache)) continue;
-                    if (c.CacheMode != null && !ReferenceEquals(c.CacheMode, c.EditorCache)) continue; // the app's own cache
-                    bool visibleNode = c.Visibility == Visibility.Visible;
-                    if (cache != null)
-                    {
-                        if (visibleNode != (pass == 0)) continue;
-                        // A node's first frame draws it live. Caching it in that frame would rasterize it twice on the render
-                        // thread. A node with no size yet is skipped; getting a size marks the cull dirty again.
-                        if (c.SizedFrame < 0) continue;
-                        if (_frame - c.SizedFrame < 2) { deferred = true; continue; }
-                        if (budget <= 0) { deferred = true; continue; }
-                        double px = c.ActualWidth * c.ActualHeight * scale * scale;
-                        budget -= 1 + px / NodeCachePixelUnit;
-                        changed++;
-                        if (visibleNode) Diagnostics.VisibleCacheModeChanges++;
-                    }
-                    else if (pass == 1) continue;
-                    c.CacheMode = cache;
-                    c.EditorCache = cache;
-                    Diagnostics.CacheModeChanges++;
+                    if (!visibleNode) continue;
+                    // A node's first frame draws it live. Caching it in that frame would rasterize it twice on the render
+                    // thread. A node with no size yet is skipped; getting a size marks the cull dirty again.
+                    if (c.SizedFrame < 0) continue;
+                    if (_frame - c.SizedFrame < 2) { deferred = true; continue; }
+                    if (budget <= 0) { deferred = true; continue; }
+                    double px = c.ActualWidth * c.ActualHeight * scale * scale;
+                    budget -= 1 + px / NodeCachePixelUnit;
+                    changed++;
+                    Diagnostics.VisibleCacheModeChanges++;
                 }
+                c.CacheMode = cache;
+                c.EditorCache = cache;
+                Diagnostics.CacheModeChanges++;
             }
             if (changed > 0) _lastNodeCacheFrame = _frame;
             if (deferred) { _cullDirty = true; Schedule(); }
