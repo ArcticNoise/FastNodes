@@ -16,11 +16,21 @@ namespace FastNodes
             DefaultStyleKeyProperty.OverrideMetadata(typeof(Socket), new FrameworkPropertyMetadata(typeof(Socket)));
         }
 
+        // Shared handlers: thousands of sockets would otherwise allocate three delegates each. Loaded and Unloaded stay
+        // instance handlers because WPF's Loaded broadcast skips elements whose only Loaded handler is a class handler.
+        private static readonly RoutedEventHandler s_loaded = (s, _) => ((Socket)s).Attach();
+        private static readonly RoutedEventHandler s_unloaded = (s, _) => ((Socket)s).Detach();
+        private static readonly DependencyPropertyChangedEventHandler s_dataContextChanged = (s, _) =>
+        {
+            var socket = (Socket)s;
+            if (socket.Item == null) socket.Reattach();
+        };
+
         public Socket()
         {
-            Loaded += (_, __) => Attach();
-            Unloaded += (_, __) => Detach();
-            DataContextChanged += (_, __) => { if (Item == null) Reattach(); };
+            Loaded += s_loaded;
+            Unloaded += s_unloaded;
+            DataContextChanged += s_dataContextChanged;
         }
 
         public static readonly DependencyProperty DirectionProperty = DependencyProperty.Register(
