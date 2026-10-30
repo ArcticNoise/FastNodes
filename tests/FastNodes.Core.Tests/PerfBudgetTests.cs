@@ -155,4 +155,12 @@ public class PerfBudgetTests
         var slow = new PhaseCounters { NodeSharpMaxMs = 5000 };
         Assert.DoesNotContain(PerfBudget.ForPhase("500/5000", true, "overview_pan", Frames(16.7, 72), slow), x => x.Name.Contains("sharp", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Zoom_p99_allows_three_frames_with_jitter_but_not_four()
+    {
+        double lim = PerfBudget.ZoomP99Limit("100/1000")!.Value;
+        Assert.True(50.1 <= lim); // home final run: one three-frame interval read 50.1 ms
+        Assert.False(66.7 <= lim);
+    }
 }

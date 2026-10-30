@@ -252,13 +252,20 @@ namespace FastNodes.Demo
         public static readonly string[] ZoomPhases = { "overview_zoom", "overview_zoom_pause" };
 
         /// <summary>
-        /// p99 frame limit for zoom phases: three 60 Hz frames at 100/1000, four at 500/5000. Run 5's 500/5000 overview_zoom had
-        /// p99 about 250 ms (one node bitmap rollout frame after another) and would fail.
+        /// Timer jitter on a frame interval. The p99 limits mean a whole number of 60 Hz frames, and a three-frame interval
+        /// reads 50.0 to 50.5 ms. Home final runs failed "p99&lt;=50ms" at 50.1 ms on exactly one three-frame interval, the same
+        /// quantum that passes at 50.0 elsewhere. This fixes what the budget measures. It does not admit a fourth frame.
+        /// </summary>
+        public const double FrameJitterMs = 1;
+
+        /// <summary>
+        /// p99 frame limit for zoom phases: three 60 Hz frames at 100/1000, four at 500/5000, plus <see cref="FrameJitterMs"/>.
+        /// Run 5's 500/5000 overview_zoom had p99 about 250 ms (one node bitmap rollout frame after another) and would fail.
         /// </summary>
         public static double? ZoomP99Limit(string preset) => preset switch
         {
-            "100/1000" => 50,
-            "500/5000" => 67,
+            "100/1000" => 50 + FrameJitterMs,
+            "500/5000" => 67 + FrameJitterMs,
             _ => null,
         };
 
