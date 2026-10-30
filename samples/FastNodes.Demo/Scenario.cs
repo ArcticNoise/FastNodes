@@ -295,6 +295,8 @@ namespace FastNodes.Demo
             _probe.Start();
             await action();
             var c = _probe.Stop();
+            c.NodeCount = _ed.NodeCount;
+            c.MovedNodes = phase.Contains("drag_all", StringComparison.Ordinal) ? _ed.NodeCount : phase.Contains("drag_one", StringComparison.Ordinal) ? 1 : 0;
             var f = _w.Frames;
             var r = _w.ConnectionRender;
             _perfRows.Add(ScenarioReport.PerfRow(preset, cull, phase, f, r, _ed.DrawnConnectionCount, _ed.VisibleNodeCount, Environment.WorkingSet / 1048576, c));

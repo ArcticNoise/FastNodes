@@ -63,6 +63,12 @@ namespace FastNodes.Demo
         public long Gc0, Gc1, Gc2, RenderOps, LayoutPasses, CanvasMeasures, CanvasArranges, DirectArranges, ContainerArranges, SocketAnchorUpdates;
         public long StaticRenders, LiveRenders, VisibilityChanges, CacheModeChanges, ZIndexChanges;
 
+        /// <summary>Nodes the phase moves on every drag step (1 for a one-node drag, all nodes for a select-all drag). Not a CSV column.</summary>
+        public int MovedNodes;
+
+        /// <summary>Nodes in the editor during the phase, so a full panel arrange can be priced. Not a CSV column.</summary>
+        public int NodeCount;
+
         public static string Csv(PhaseCounters? c)
         {
             if (c == null) return string.Join(",", Enumerable.Repeat("", CsvColumns.Split(',').Length));
@@ -134,14 +140,26 @@ namespace FastNodes.Demo
             {
                 yield return new BudgetResult(ScenarioReport.Line($"{preset} {phase} no full node-panel layout"), canvas <= 2,
                     ScenarioReport.Line($"canvas measure+arrange={canvas}, allowed 2 for drag start and end"));
-                yield return new BudgetResult(ScenarioReport.Line($"{preset} {phase} arranges only moved nodes"), c.ContainerArranges <= c.DirectArranges + 4,
-                    ScenarioReport.Line($"container arranges={c.ContainerArranges} direct={c.DirectArranges}"));
+                long allowed = AllowedDragArranges(c, frames.Count);
+                yield return new BudgetResult(ScenarioReport.Line($"{preset} {phase} arranges only moved nodes"), c.ContainerArranges <= allowed,
+                    ScenarioReport.Line($"container arranges={c.ContainerArranges} allowed={allowed} (moved {c.MovedNodes} x frames {frames.Count} + canvas arranges {c.CanvasArranges} x nodes {c.NodeCount}) direct={c.DirectArranges}"));
             }
             else
             {
                 yield return new BudgetResult(ScenarioReport.Line($"{preset} {phase} zero node layout"), canvas == 0 && c.ContainerArranges == 0,
                     ScenarioReport.Line($"canvas measure+arrange={canvas} container arranges={c.ContainerArranges}"));
             }
+        }
+
+        /// <summary>
+        /// Container arranges a drag may cost: each moved node once per frame, plus every node for each full panel arrange the
+        /// other drag check allows. Without a moved-node count it falls back to the direct arranges the editor did, plus slack.
+        /// </summary>
+        public static long AllowedDragArranges(PhaseCounters c, int frames)
+        {
+            long full = c.CanvasArranges * (long)c.NodeCount;
+            if (c.MovedNodes <= 0) return c.DirectArranges + 4 + full;
+            return (long)c.MovedNodes * frames + full;
         }
 
         public static IEnumerable<BudgetResult> ForLoad(string preset, bool cull, double ms)

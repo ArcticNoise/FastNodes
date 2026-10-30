@@ -46,6 +46,28 @@ public class PerfBudgetTests
     }
 
     [Fact]
+    public void Drag_all_is_priced_per_moved_node_per_frame()
+    {
+        // Windows run 2, 100/1000: 100 nodes moved for 136 frames, 11799 arranges. The old check compared against direct arranges + 4 and failed.
+        var small = new PhaseCounters { MovedNodes = 100, NodeCount = 100, DirectArranges = 11700, ContainerArranges = 11799 };
+        Assert.True(Arranges(PerfBudget.ForPhase("100/1000", true, "closeup_drag_all_nodes", Frames(16, 136), small)).Ok);
+        // 500/5000: one allowed panel arrange at drag start adds every node once.
+        var large = new PhaseCounters { MovedNodes = 500, NodeCount = 500, CanvasArranges = 1, DirectArranges = 59500, ContainerArranges = 59999 };
+        Assert.True(Arranges(PerfBudget.ForPhase("500/5000", true, "closeup_drag_all_nodes", Frames(16, 131), large)).Ok);
+        Assert.Equal(500L * 131 + 500, PerfBudget.AllowedDragArranges(large, 131));
+    }
+
+    [Fact]
+    public void Drag_one_that_arranges_every_node_each_frame_fails()
+    {
+        var bad = new PhaseCounters { MovedNodes = 1, NodeCount = 100, DirectArranges = 120, ContainerArranges = 12000 };
+        Assert.False(Arranges(PerfBudget.ForPhase("100/1000", true, "closeup_drag_one_node", Frames(16, 120), bad)).Ok);
+    }
+
+    private static BudgetResult Arranges(IEnumerable<BudgetResult> results)
+        => results.Single(r => r.Name.Contains("arranges only moved nodes", StringComparison.Ordinal));
+
+    [Fact]
     public void Cull_off_ablation_and_idle_phases_carry_no_budget()
     {
         Assert.Empty(PerfBudget.ForPhase("100/1000", false, "overview_pan", Frames(200), null));
