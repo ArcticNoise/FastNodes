@@ -88,7 +88,7 @@ namespace FastNodes.Demo
             + "editor_frame_ms,cull_ms,static_renders,live_renders,visibility_changes,cache_mode_changes,zindex_changes,"
             + "containers_prepared,container_prepare_ms,socket_registration_ms,"
             + "static_render_ms,live_render_ms,rigid_renders,rigid_render_ms,rigid_moves,static_geometries,static_cache_w,static_cache_h,"
-            + "alloc_mb,gen2_blocking,gen2_background";
+            + "alloc_mb,gen2_blocking,gen2_background,node_sharp_max_ms,node_soft_at_end_ms,gesture_rescales";
 
         public double WallMs, UiCpuMs, OtherCpuMs, GcPauseMs, RenderOpMs, RenderOpP95Ms, RenderOpMaxMs, InputOpMs, CanvasLayoutMs, EditorFrameMs, CullMs;
         public double ContainerPrepareMs, SocketRegistrationMs;
@@ -98,6 +98,13 @@ namespace FastNodes.Demo
 
         /// <summary>Cache changes on visible nodes, and node bitmap rescales after a zoom settled. Not CSV columns.</summary>
         public long VisibleCacheModeChanges, CacheScaleRefreshes;
+
+        /// <summary>
+        /// Node bitmaps re-rendered mid-gesture ahead of a zoom-in, zoom waits that ended with every visible node sharp, the
+        /// longest such wait (last zoom step to sharp), and how long nodes had been soft when the phase ended (0 if sharp).
+        /// </summary>
+        public long GestureCacheRescales, NodeSharpEvents;
+        public double NodeSharpMaxMs, NodesSoftAtEndMs;
 
         /// <summary>UI-thread milliseconds building connection geometry per layer. Rasterizing it happens on the render thread, in other CPU.</summary>
         public double StaticRenderMs, LiveRenderMs, RigidRenderMs;
@@ -130,14 +137,14 @@ namespace FastNodes.Demo
                 I(c.CacheModeChanges), I(c.ZIndexChanges), I(c.ContainersPrepared), F(c.ContainerPrepareMs), F(c.SocketRegistrationMs),
                 F(c.StaticRenderMs), F(c.LiveRenderMs), I(c.RigidRenders), F(c.RigidRenderMs), I(c.RigidMoves),
                 I(c.StaticGeometries), I(c.StaticCacheWidth), I(c.StaticCacheHeight),
-                F(c.AllocMb), I(c.Gen2Blocking), I(c.Gen2Background));
+                F(c.AllocMb), I(c.Gen2Blocking), I(c.Gen2Background), F(c.NodeSharpMaxMs), F(c.NodesSoftAtEndMs), I(c.GestureCacheRescales));
         }
 
         public string Summary(int frames)
         {
             double perFrame(double v) => frames > 0 ? v / frames : 0;
             return ScenarioReport.Line(
-                $"cpu ui={UiCpuMs:F0}ms other={OtherCpuMs:F0}ms wall={WallMs:F0}ms | render ops {RenderOps} p95={RenderOpP95Ms:F2}ms max={RenderOpMaxMs:F2}ms ui-busy/frame={perFrame(RenderOpMs + InputOpMs):F2}ms | layout passes/frame={perFrame(LayoutPasses):F2} canvas measure={CanvasMeasures} arrange={CanvasArranges} ({CanvasLayoutMs:F1}ms) direct={DirectArranges} container={ContainerArranges} anchors={SocketAnchorUpdates} | editor/frame={perFrame(EditorFrameMs):F2}ms cull={CullMs:F1}ms static={StaticRenders} ({StaticRenderMs:F1}ms, {StaticGeometries} geometries, bitmap {StaticCacheWidth}x{StaticCacheHeight}) live={LiveRenders} ({LiveRenderMs:F1}ms) rigid={RigidRenders} ({RigidRenderMs:F1}ms) moved={RigidMoves} vis={VisibilityChanges} cache={CacheModeChanges} z={ZIndexChanges} | gc {Gc0}/{Gc1}/{Gc2} pause={GcPauseMs:F1}ms alloc={AllocMb:F1}MB gen2 blocking={Gen2Blocking} background={Gen2Background}");
+                $"cpu ui={UiCpuMs:F0}ms other={OtherCpuMs:F0}ms wall={WallMs:F0}ms | render ops {RenderOps} p95={RenderOpP95Ms:F2}ms max={RenderOpMaxMs:F2}ms ui-busy/frame={perFrame(RenderOpMs + InputOpMs):F2}ms | layout passes/frame={perFrame(LayoutPasses):F2} canvas measure={CanvasMeasures} arrange={CanvasArranges} ({CanvasLayoutMs:F1}ms) direct={DirectArranges} container={ContainerArranges} anchors={SocketAnchorUpdates} | editor/frame={perFrame(EditorFrameMs):F2}ms cull={CullMs:F1}ms static={StaticRenders} ({StaticRenderMs:F1}ms, {StaticGeometries} geometries, bitmap {StaticCacheWidth}x{StaticCacheHeight}) live={LiveRenders} ({LiveRenderMs:F1}ms) rigid={RigidRenders} ({RigidRenderMs:F1}ms) moved={RigidMoves} vis={VisibilityChanges} cache={CacheModeChanges} z={ZIndexChanges} | node sharp max={NodeSharpMaxMs:F0}ms soft at end={NodesSoftAtEndMs:F0}ms gesture rescales={GestureCacheRescales} | gc {Gc0}/{Gc1}/{Gc2} pause={GcPauseMs:F1}ms alloc={AllocMb:F1}MB gen2 blocking={Gen2Blocking} background={Gen2Background}");
         }
     }
 
@@ -261,6 +268,12 @@ namespace FastNodes.Demo
         /// </summary>
         public const int ZoomRescalesAllowed = 1;
 
+        /// <summary>
+        /// Longest a zoom phase may leave a visible node stretched up: from the last zoom step to every visible node sharp,
+        /// including a wait still open when the phase ends. Run 6 measured 1.4 to 2.1 s at 500/5000 (inferred from frames.csv).
+        /// </summary>
+        public const double NodeSharpLimitMs = 300;
+
         public static (double P50, double P95)? FrameLimits(string preset) => preset switch
         {
             "100/1000" => (17.5, 34.0),
@@ -294,6 +307,12 @@ namespace FastNodes.Demo
             if (phase == "overview_zoom")
                 yield return new BudgetResult(ScenarioReport.Line($"{preset} {phase} node bitmap rescales<={ZoomRescalesAllowed}"), c.CacheScaleRefreshes <= ZoomRescalesAllowed,
                     ScenarioReport.Line($"rescales={c.CacheScaleRefreshes} visible cache changes={c.VisibleCacheModeChanges}"));
+            if (Array.IndexOf(ZoomPhases, phase) >= 0)
+            {
+                double soft = Math.Max(c.NodeSharpMaxMs, c.NodesSoftAtEndMs);
+                yield return new BudgetResult(ScenarioReport.Line($"{preset} {phase} nodes sharp<={NodeSharpLimitMs:F0}ms after the last zoom step"), soft <= NodeSharpLimitMs,
+                    ScenarioReport.Line($"max={c.NodeSharpMaxMs:F0}ms over {c.NodeSharpEvents} waits, soft at end={c.NodesSoftAtEndMs:F0}ms, gesture rescales={c.GestureCacheRescales}"));
+            }
             bool drag = phase.StartsWith("closeup_drag", StringComparison.Ordinal);
             long canvas = c.CanvasMeasures + c.CanvasArranges;
             if (drag)

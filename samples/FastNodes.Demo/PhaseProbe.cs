@@ -43,6 +43,7 @@ namespace FastNodes.Demo
             _dispatcher.Hooks.OperationCompleted += OnCompleted;
             _dispatcher.Hooks.OperationAborted += OnCompleted;
             _ed.LayoutUpdated += OnLayout;
+            _ed.Diagnostics.ResetNodeSharpMax();
             _d0 = _ed.Diagnostics.Snapshot();
             _gc0 = GC.CollectionCount(0); _gc1 = GC.CollectionCount(1); _gc2 = GC.CollectionCount(2);
             _gcPause0 = GC.GetTotalPauseDuration();
@@ -97,6 +98,10 @@ namespace FastNodes.Demo
                 CacheModeChanges = d.CacheModeChanges - _d0.CacheModeChanges,
                 VisibleCacheModeChanges = d.VisibleCacheModeChanges - _d0.VisibleCacheModeChanges,
                 CacheScaleRefreshes = d.CacheScaleRefreshes - _d0.CacheScaleRefreshes,
+                GestureCacheRescales = d.GestureCacheRescales - _d0.GestureCacheRescales,
+                NodeSharpEvents = d.NodeSharpEvents - _d0.NodeSharpEvents,
+                NodeSharpMaxMs = d.NodeSharpMaxMs,
+                NodesSoftAtEndMs = _ed.NodesSoftForMs,
                 ZIndexChanges = d.ZIndexChanges - _d0.ZIndexChanges,
                 ContainersPrepared = d.ContainersPrepared - _d0.ContainersPrepared,
                 ContainerPrepareMs = d.ContainerPrepareMs - _d0.ContainerPrepareMs,

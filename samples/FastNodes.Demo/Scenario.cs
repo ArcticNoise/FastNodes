@@ -309,6 +309,12 @@ namespace FastNodes.Demo
             // Batching only shows without the cache, because a cached pan draws no geometry. Compare with ablate_noconncache_overview_pan.
             await WithRendering(ConnectionRenderFeatures.All & ~(ConnectionRenderFeatures.Cache | ConnectionRenderFeatures.Batch), async () =>
                 await Measure(preset, true, "ablate_noconncachenobatch_overview_pan", PanCircle(90, 120)));
+            // Cached layers batched as in 0.1.4: what one geometry per pen costs each re-raster. Compare with overview_zoom_pause.
+            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.SplitCached, async () =>
+            {
+                await Measure(preset, true, "ablate_nosplit_overview_zoom_pause", ZoomWithPauses(EditorCenterDevice()));
+                await SettleZoom();
+            });
 
             _w.SetGridVisible(false);
             await Measure(preset, true, "ablate_nogrid_overview_pan", PanCircle(90, 120));
@@ -326,6 +332,14 @@ namespace FastNodes.Demo
             // No live layer: every connection redraws on every drag step.
             await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.LiveDragLayer, () =>
                 DragOne(preset, true, "ablate_nolive_closeup_drag_one_node"));
+            // Batched static bitmap as in 0.1.4: the drag start and the merge re-raster it. Compare with closeup_drag_one_node.
+            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.SplitCached, async () =>
+            {
+                await DragOne(preset, true, "ablate_nosplit_closeup_drag_one_node");
+                await Measure(preset, true, "ablate_nosplit_closeup_after_drag_idle", Idle(40));
+            });
+            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.SplitCached, () =>
+                DragAll(preset, true, "ablate_nosplit_closeup_drag_all_nodes"));
             // No rigid translation: all connections between selected nodes redraw on every step.
             await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.RigidDrag, () =>
                 DragAll(preset, true, "ablate_norigid_closeup_drag_all_nodes"));

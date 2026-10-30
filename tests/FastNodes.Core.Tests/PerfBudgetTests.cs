@@ -128,4 +128,31 @@ public class PerfBudgetTests
     [Fact]
     public void A_zoom_with_one_final_rescale_and_smooth_frames_passes()
         => Assert.All(PerfBudget.ForPhase("500/5000", true, "overview_zoom", Frames(16.7, 72), new PhaseCounters { CacheScaleRefreshes = 1 }), r => Assert.True(r.Ok, r.ToString()));
+
+    [Theory]
+    [InlineData("500/5000", "overview_zoom_pause")]
+    [InlineData("100/1000", "overview_zoom")]
+    public void Run_6_node_blur_fails_the_sharp_budget(string preset, string phase)
+    {
+        // Windows run 6, 500/5000 overview_zoom: nodes stayed stretched 1381 to 2119 ms after the settle refresh.
+        var c = new PhaseCounters { CacheScaleRefreshes = 1, NodeSharpEvents = 3, NodeSharpMaxMs = 2119 };
+        var r = PerfBudget.ForPhase(preset, true, phase, Frames(16.7, 72), c).Single(x => x.Name.Contains("sharp", StringComparison.Ordinal));
+        Assert.False(r.Ok);
+    }
+
+    [Fact]
+    public void A_wait_still_open_at_phase_end_counts()
+    {
+        var c = new PhaseCounters { NodeSharpEvents = 2, NodeSharpMaxMs = 120, NodesSoftAtEndMs = 450 };
+        Assert.False(PerfBudget.ForPhase("500/5000", true, "overview_zoom", Frames(16.7, 72), c).Single(x => x.Name.Contains("sharp", StringComparison.Ordinal)).Ok);
+    }
+
+    [Fact]
+    public void Sharp_within_the_budget_passes_and_other_phases_are_not_checked()
+    {
+        var c = new PhaseCounters { NodeSharpEvents = 4, NodeSharpMaxMs = PerfBudget.NodeSharpLimitMs };
+        Assert.True(PerfBudget.ForPhase("500/5000", true, "overview_zoom_pause", Frames(16.7, 72), c).Single(x => x.Name.Contains("sharp", StringComparison.Ordinal)).Ok);
+        var slow = new PhaseCounters { NodeSharpMaxMs = 5000 };
+        Assert.DoesNotContain(PerfBudget.ForPhase("500/5000", true, "overview_pan", Frames(16.7, 72), slow), x => x.Name.Contains("sharp", StringComparison.Ordinal));
+    }
 }

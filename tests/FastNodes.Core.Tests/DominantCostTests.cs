@@ -52,8 +52,8 @@ public class DominantCostTests
     public void Csv_row_has_one_value_per_header_column()
     {
         int header = ScenarioReport.CsvHeader.Split(',').Length;
-        var row = ScenarioReport.TimingRow("100/1000", true, "load_first_frame", 1, 12.5, 100, new PhaseCounters { StaticCacheWidth = 3840, StaticCacheHeight = 2617, AllocMb = 1.5, Gen2Blocking = 1 });
+        var row = ScenarioReport.TimingRow("100/1000", true, "load_first_frame", 1, 12.5, 100, new PhaseCounters { StaticCacheWidth = 3840, StaticCacheHeight = 2617, AllocMb = 1.5, Gen2Blocking = 1, NodeSharpMaxMs = 250, GestureCacheRescales = 2 });
         Assert.Equal(header, row.Split(',').Length);
-        Assert.EndsWith(",3840,2617,1.500,1,0", row, System.StringComparison.Ordinal);
+        Assert.EndsWith(",3840,2617,1.500,1,0,250.000,0.000,2", row, System.StringComparison.Ordinal);
     }
 }

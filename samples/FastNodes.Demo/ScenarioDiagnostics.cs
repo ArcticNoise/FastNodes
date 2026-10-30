@@ -23,7 +23,7 @@ namespace FastNodes.Demo
         private readonly List<string> _frameRows = new List<string>
         {
             "preset,cull,phase,frame,t_ms,interval_ms,render_interval_ms,static_renders,grid_renders,cache_changes,visible_cache_changes,cache_refreshes,vis_changes,editor_ms,"
-            + "static_px_w,static_px_h,ui_mcycles,other_mcycles,dwm_period_ms,dwm_since_vblank_ms,dwm_refreshes,dwm_frames,dwm_missed,dwm_dropped",
+            + "static_px_w,static_px_h,ui_mcycles,other_mcycles,dwm_period_ms,dwm_since_vblank_ms,dwm_refreshes,dwm_frames,dwm_missed,dwm_dropped,node_sharp_ms",
         };
 
         private bool Diagnose(bool cull) => cull && !_video;
@@ -103,7 +103,8 @@ namespace FastNodes.Demo
         /// <summary>Raw numbers read at one frame callback. Deltas against the previous sample become one frames.csv row.</summary>
         private readonly struct FrameSample
         {
-            private readonly double _t, _renderInterval, _editorMs;
+            private readonly double _t, _renderInterval, _editorMs, _sharpMs;
+            private readonly long _sharpEvents;
             private readonly long _static, _grid, _cache, _visCache, _refresh, _vis, _ui, _proc;
             private readonly int _staticW, _staticH;
             private readonly DisplayTiming.DwmTimingInfo _dwm;
@@ -116,6 +117,7 @@ namespace FastNodes.Demo
                 _static = d.StaticRenders; _grid = d.GridRenders; _cache = d.CacheModeChanges; _visCache = d.VisibleCacheModeChanges;
                 _refresh = d.CacheScaleRefreshes; _vis = d.VisibilityChanges; _editorMs = d.EditorFrameMs;
                 _staticW = d.LastStaticCacheWidth; _staticH = d.LastStaticCacheHeight;
+                _sharpEvents = d.NodeSharpEvents; _sharpMs = d.LastNodeSharpMs;
                 // Signed: the two counters are read a moment apart, so process minus UI can dip below zero on a quiet frame.
                 _ui = cycles ? (long)DisplayTiming.ThreadCycles() : 0;
                 _proc = cycles ? (long)DisplayTiming.ProcessCycles() : 0;
@@ -136,8 +138,10 @@ namespace FastNodes.Demo
                 string dw = dwm && _dwm.Size != 0 && p._dwm.Size != 0
                     ? ScenarioReport.Line($"{DisplayTiming.PeriodMs(_dwm):F3},{DisplayTiming.QpcToMs(_sinceVBlankQpc):F2},{_dwm.CRefresh - p._dwm.CRefresh},{_dwm.CFrame - p._dwm.CFrame},{_dwm.CFramesMissed - p._dwm.CFramesMissed},{_dwm.CFramesDropped - p._dwm.CFramesDropped}")
                     : ",,,,,";
+                // Empty unless a zoom wait ended since the last sample: then milliseconds from the last zoom step to every visible node sharp.
+                string sharp = _sharpEvents != p._sharpEvents ? ScenarioReport.Line($"{_sharpMs:F1}") : "";
                 return ScenarioReport.Line(
-                    $"{preset},{ScenarioReport.OnOff(cull)},{phase},{frame},{_t:F2},{_t - p._t:F2},{_renderInterval:F2},{_static - p._static},{_grid - p._grid},{_cache - p._cache},{_visCache - p._visCache},{_refresh - p._refresh},{_vis - p._vis},{_editorMs - p._editorMs:F2},{_staticW},{_staticH},{cyc},{dw}");
+                    $"{preset},{ScenarioReport.OnOff(cull)},{phase},{frame},{_t:F2},{_t - p._t:F2},{_renderInterval:F2},{_static - p._static},{_grid - p._grid},{_cache - p._cache},{_visCache - p._visCache},{_refresh - p._refresh},{_vis - p._vis},{_editorMs - p._editorMs:F2},{_staticW},{_staticH},{cyc},{dw},{sharp}");
             }
         }
 
