@@ -1261,13 +1261,15 @@ namespace FastNodes
         /// <summary>Device pixels per world unit: zoom times the monitor DPI scale.</summary>
         private double DeviceScalePerWorld => _ctl.Viewport.Zoom * DeviceScale;
 
-        private LayerCachePlan PlanLayer(Box view)
-            => LayerCache.Plan(view, DeviceScalePerWorld, Has(ConnectionRenderFeatures.Cache), MaxCachePixels);
+        private LayerCachePlan PlanLayer(Box view, double margin = LayerCache.CachedMargin)
+            => LayerCache.Plan(view, DeviceScalePerWorld, Has(ConnectionRenderFeatures.Cache), MaxCachePixels, margin);
 
         private void RenderStatic()
         {
             if (_connLayer == null) return;
-            _staticPlan = PlanLayer(ViewWorld());
+            // Mid-drag the static layer is re-rendered at drag start and the view rarely moves, so a thin margin keeps that
+            // first frame cheaper. Drag end re-renders it with the full margin for panning.
+            _staticPlan = PlanLayer(ViewWorld(), _drag.Active ? LayerCache.DragMargin : LayerCache.CachedMargin);
             _hasStaticPlan = true;
             _drawnConnVersion = _graph.ConnectionVersion;
             _query.Clear();

@@ -18,6 +18,19 @@ public class LayerCacheTests
     }
 
     [Fact]
+    public void Drag_margin_plans_a_bitmap_45_percent_of_the_full_one_that_still_covers_the_view()
+    {
+        var view = new Box(100, 50, 2560, 1337);
+        var full = LayerCache.Plan(view, 1, cache: true);
+        var drag = LayerCache.Plan(view, 1, cache: true, margin: LayerCache.DragMargin);
+        Assert.Equal(2816, drag.PixelWidth, 6);
+        Assert.Equal(1593, drag.PixelHeight, 6);
+        Assert.True(drag.Region.ContainsBox(view));
+        Assert.InRange(drag.PixelWidth * drag.PixelHeight / (full.PixelWidth * full.PixelHeight), 0.44, 0.46);
+        Assert.Throws<System.ArgumentOutOfRangeException>(() => LayerCache.Plan(view, 1, cache: true, margin: -0.1));
+    }
+
+    [Fact]
     public void Margin_shrinks_to_fit_the_texture_limit_and_a_wider_view_falls_back_to_vector()
     {
         var wide = LayerCache.Plan(new Box(0, 0, 3840, 2000), 1, cache: true);

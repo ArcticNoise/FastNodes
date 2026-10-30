@@ -44,6 +44,12 @@ namespace FastNodes.Core
         /// <summary>Cached margin per side as a fraction of the larger view edge, before the texture limit trims it.</summary>
         public const double CachedMargin = 0.25;
 
+        /// <summary>
+        /// Cached margin while nodes are dragged. Drag start re-renders the static layer without the dragged connections; a
+        /// 5% margin makes that bitmap 2816 x 1593 on a 2560 x 1337 view, 45% of the 3840 x 2617 full-margin one. The view rarely moves mid-drag.
+        /// </summary>
+        public const double DragMargin = 0.05;
+
         /// <summary>Uncached (vector) margin per side, as the editor used before caching: redraws are cheap to skip, geometry is not cached.</summary>
         public const double VectorMargin = 0.5;
 
@@ -54,15 +60,17 @@ namespace FastNodes.Core
         /// Plans the region for <paramref name="view"/> (world units) at <paramref name="scale"/> device pixels per world unit.
         /// Cached plans keep the region within <paramref name="maxPixels"/> on both edges: on a 2560 x 1337 view the margin is
         /// 640 px per side, a 3840 x 2617 bitmap. If the view itself is wider than the limit the plan falls back to vector.
+        /// <paramref name="margin"/> is the cached margin per side as a fraction of the larger view edge.
         /// </summary>
-        public static LayerCachePlan Plan(Box view, double scale, bool cache, int maxPixels = DefaultMaxPixels)
+        public static LayerCachePlan Plan(Box view, double scale, bool cache, int maxPixels = DefaultMaxPixels, double margin = CachedMargin)
         {
+            if (!(margin >= 0) || double.IsInfinity(margin)) throw new ArgumentOutOfRangeException(nameof(margin), margin, "Margin must be zero or positive and finite.");
             if (!(scale > 0) || double.IsInfinity(scale)) throw new ArgumentOutOfRangeException(nameof(scale), scale, "Scale must be positive and finite.");
             double w = view.Width * scale, h = view.Height * scale;
             if (!cache || w > maxPixels || h > maxPixels)
                 return new LayerCachePlan(view.Inflate(Math.Max(view.Width, view.Height) * VectorMargin), scale, false);
-            double margin = Math.Min(CachedMargin * Math.Max(w, h), Math.Min(maxPixels - w, maxPixels - h) / 2);
-            return new LayerCachePlan(view.Inflate(margin / scale), scale, true);
+            double px = Math.Min(margin * Math.Max(w, h), Math.Min(maxPixels - w, maxPixels - h) / 2);
+            return new LayerCachePlan(view.Inflate(px / scale), scale, true);
         }
 
         /// <summary>
