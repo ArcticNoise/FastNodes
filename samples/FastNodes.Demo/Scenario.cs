@@ -77,6 +77,7 @@ namespace FastNodes.Demo
             if (SystemParameters.IsRemoteSession && !rdpHw)
                 Log($"WARN remote desktop session without the hardware switch: WPF renders in software, so frame times measure the CPU rasterizer.");
 
+            LogMonitors("start");
             await InteractionChecks();
 
             foreach (var (n, l) in new[] { (100, 1000), (500, 5000) })
@@ -85,6 +86,7 @@ namespace FastNodes.Demo
 
             int checks = _failures - _budgetFailures;
             Log($"BUDGETS {(_budgetFailures == 0 ? "PASS" : "FAIL")} ({_budgetFailures} over budget)");
+            LogMonitors("end");
             if (_failures == 0) Log($"RESULT PASS");
             else Log($"RESULT FAIL ({checks} failed checks, {_budgetFailures} failed budgets)");
             return _failures == 0 ? 0 : 1;
@@ -206,6 +208,7 @@ namespace FastNodes.Demo
             await Frames(20);
             if (cull) await Shot(ScenarioReport.Line($"stress-{nodes}-overview"));
             await Measure(preset, cull, "overview_idle", Idle(120));
+            await MeasureLight(preset, cull, "overview_idle_lowinst", Idle(120));
             await Measure(preset, cull, "overview_pan", PanCircle(90, 120));
             await Measure(preset, cull, "overview_zoom", ZoomInOut(EditorCenterDevice(), 6));
             // Not measured: the same zoom-in, with a dump and a screen grab mid-gesture and after the settle.
@@ -374,6 +377,31 @@ namespace FastNodes.Demo
             Log($"COST {preset} cull={ScenarioReport.OnOff(cull)} {phase}: {c.Summary(f.Count)}");
             if (cull) _costs.Add(new PhaseCost(phase, f.Count, f.Percentile(95), c));
             foreach (var res in PerfBudget.ForPhase(preset, cull, phase, f, c)) Budget(res);
+        }
+
+        /// <summary>
+        /// Like <see cref="Measure"/> with the least instrumentation: no dispatcher probe, no HUD timer, and no cycle or DWM reads per frame.
+        /// Compare with the instrumented phase to see what the measuring itself costs.
+        /// </summary>
+        private async Task MeasureLight(string preset, bool cull, string phase, Func<Task> action)
+        {
+            _w.HudEnabled = false;
+            try
+            {
+                await Frames(10);
+                _w.Frames.Reset();
+                _w.ConnectionRender.Reset();
+                using (FrameTimeline(preset, cull, phase, light: true)) await action();
+                var f = _w.Frames;
+                _perfRows.Add(ScenarioReport.PerfRow(preset, cull, phase, f, _w.ConnectionRender, _ed.DrawnConnectionCount, _ed.VisibleNodeCount, Environment.WorkingSet / 1048576));
+                Log($"{ScenarioReport.PerfLine(preset, cull, phase, f, _w.ConnectionRender, _ed.DrawnConnectionCount, _ed.VisibleNodeCount)}");
+            }
+            finally { _w.HudEnabled = true; }
+        }
+
+        private void LogMonitors(string when)
+        {
+            foreach (string line in DisplayTiming.Monitors(new WindowInteropHelper(_w).Handle)) Log($"{line} at={when}");
         }
 
         private void Budget(BudgetResult r)

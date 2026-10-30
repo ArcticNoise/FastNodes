@@ -22,7 +22,8 @@ namespace FastNodes.Demo
         private int _dump;
         private readonly List<string> _frameRows = new List<string>
         {
-            "preset,cull,phase,frame,t_ms,interval_ms,static_renders,cache_changes,cache_refreshes,vis_changes,editor_ms",
+            "preset,cull,phase,frame,t_ms,interval_ms,render_interval_ms,static_renders,grid_renders,cache_changes,cache_refreshes,vis_changes,editor_ms,"
+            + "ui_mcycles,other_mcycles,dwm_period_ms,dwm_since_vblank_ms,dwm_refreshes,dwm_frames,dwm_missed,dwm_dropped",
         };
 
         private bool Diagnose(bool cull) => cull && !_video;
@@ -68,21 +69,42 @@ namespace FastNodes.Demo
             await Frames(30);
         }
 
-        /// <summary>Per-frame rows for frames.csv while a measured phase runs. Dispose to stop.</summary>
-        private IDisposable FrameTimeline(string preset, bool cull, string phase)
+        /// <summary>
+        /// Per-frame rows for frames.csv while a measured phase runs. Dispose to stop. interval_ms is the Stopwatch delta at the frame
+        /// callback, render_interval_ms the RenderingTime delta. Light skips the cycle and DWM reads, leaving those columns empty.
+        /// </summary>
+        private IDisposable FrameTimeline(string preset, bool cull, string phase, bool light = false)
         {
             var d = _ed.Diagnostics;
             var sw = Stopwatch.StartNew();
             double last = 0;
-            long st = d.StaticRenders, ca = d.CacheModeChanges, re = d.CacheScaleRefreshes, vi = d.VisibilityChanges;
+            long st = d.StaticRenders, ca = d.CacheModeChanges, re = d.CacheScaleRefreshes, vi = d.VisibilityChanges, gr = d.GridRenders;
             double ed = d.EditorFrameMs;
+            ulong ui = light ? 0 : DisplayTiming.ThreadCycles(), proc = light ? 0 : DisplayTiming.ProcessCycles();
+            DisplayTiming.DwmTimingInfo dwm = default;
+            bool hasDwm = !light && DisplayTiming.Dwm(out dwm);
             int frame = 0;
             void OnFrame()
             {
                 double t = sw.Elapsed.TotalMilliseconds;
-                _frameRows.Add(ScenarioReport.Line($"{preset},{ScenarioReport.OnOff(cull)},{phase},{frame++},{t:F2},{t - last:F2},{d.StaticRenders - st},{d.CacheModeChanges - ca},{d.CacheScaleRefreshes - re},{d.VisibilityChanges - vi},{d.EditorFrameMs - ed:F2}"));
+                string extra = ",,,,,,,,";
+                if (!light)
+                {
+                    ulong ui1 = DisplayTiming.ThreadCycles(), proc1 = DisplayTiming.ProcessCycles();
+                    double uiM = (ui1 - ui) / 1e6, otherM = ((proc1 - proc) - (ui1 - ui)) / 1e6;
+                    ui = ui1; proc = proc1;
+                    string dwmCols = ",,,,,";
+                    if (hasDwm && DisplayTiming.Dwm(out var now))
+                    {
+                        double sinceVBlank = DisplayTiming.QpcToMs(Stopwatch.GetTimestamp() - (long)now.QpcVBlank);
+                        dwmCols = ScenarioReport.Line($"{DisplayTiming.PeriodMs(now):F3},{sinceVBlank:F2},{now.CRefresh - dwm.CRefresh},{now.CFrame - dwm.CFrame},{now.CFramesMissed - dwm.CFramesMissed},{now.CFramesDropped - dwm.CFramesDropped}");
+                        dwm = now;
+                    }
+                    extra = ScenarioReport.Line($",{uiM:F3},{otherM:F3},{dwmCols}");
+                }
+                _frameRows.Add(ScenarioReport.Line($"{preset},{ScenarioReport.OnOff(cull)},{phase},{frame++},{t:F2},{t - last:F2},{_w.LastRenderingIntervalMs:F2},{d.StaticRenders - st},{d.GridRenders - gr},{d.CacheModeChanges - ca},{d.CacheScaleRefreshes - re},{d.VisibilityChanges - vi},{d.EditorFrameMs - ed:F2}{extra}"));
                 last = t;
-                st = d.StaticRenders; ca = d.CacheModeChanges; re = d.CacheScaleRefreshes; vi = d.VisibilityChanges; ed = d.EditorFrameMs;
+                st = d.StaticRenders; gr = d.GridRenders; ca = d.CacheModeChanges; re = d.CacheScaleRefreshes; vi = d.VisibilityChanges; ed = d.EditorFrameMs;
             }
             _w.FrameRendered += OnFrame;
             return new Unsubscribe(() => _w.FrameRendered -= OnFrame);

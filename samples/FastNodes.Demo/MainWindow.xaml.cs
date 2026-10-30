@@ -37,6 +37,16 @@ namespace FastNodes.Demo
         /// <summary>Connection layer render cost per frame (ms).</summary>
         public FrameTimeStats ConnectionRender { get; } = new FrameTimeStats(4096);
 
+        /// <summary>RenderingTime delta of the last frame (ms), the clock WPF uses for animations; 0 on the first frame.</summary>
+        public double LastRenderingIntervalMs { get; private set; }
+
+        /// <summary>The 250 ms HUD refresh. Off removes its text layout and render from a low-instrumentation phase.</summary>
+        public bool HudEnabled
+        {
+            get => _hudTimer.IsEnabled;
+            set => _hudTimer.IsEnabled = value;
+        }
+
         /// <summary>Raised once per presented frame.</summary>
         public event Action? FrameRendered;
 
@@ -45,7 +55,8 @@ namespace FastNodes.Demo
             // Rendering can fire more than once per frame; RenderingTime only advances on real frames.
             var t = ((RenderingEventArgs)e).RenderingTime;
             if (t == _lastRender) return;
-            if (_lastRender != TimeSpan.MinValue) Frames.Add((t - _lastRender).TotalMilliseconds);
+            LastRenderingIntervalMs = _lastRender != TimeSpan.MinValue ? (t - _lastRender).TotalMilliseconds : 0;
+            if (_lastRender != TimeSpan.MinValue) Frames.Add(LastRenderingIntervalMs);
             _lastRender = t;
             // Sample connection drawing only on frames where the editor drew connections; otherwise the last value repeats.
             var d = Editor.Diagnostics;
