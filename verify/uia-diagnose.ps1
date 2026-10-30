@@ -29,6 +29,14 @@
   powershell -ExecutionPolicy Bypass -File uia-diagnose.ps1 -Bisect
   pwsh -File uia-diagnose.ps1 -OutDir C:\temp -Days 30
   powershell -ExecutionPolicy Bypass -File uia-diagnose.ps1 -SkipProbe -SkipSignatures
+  powershell -ExecutionPolicy Bypass -File uia-diagnose.ps1 -SelfTest
+
+  -SelfTest checks the row helpers (combine, count, CSV, Markdown, probe.json, probe views, bisect
+  comparison) with zero, one and many rows, then exits. It reads nothing from the system and only writes
+  and deletes its own temp files. It also runs on Linux or macOS pwsh. Exit code 0 means all checks passed.
+
+  If the probe fails, the error text from the child process (its stderr, stdout and last stage) is in
+  the console, in summary.md and in probe.json.
 #>
 [CmdletBinding()]
 param(
@@ -38,6 +46,7 @@ param(
     [switch]$Bisect,
     [switch]$SkipProbe,
     [switch]$SkipSignatures,
+    [switch]$SelfTest,
     [switch]$ProbeOnly,
     [string]$ProbeOut
 )
@@ -135,7 +144,7 @@ function Measure-ProbeWindow([int]$Count, [int]$SettleMs) {
     }
 }
 
-function Invoke-ProbeInProcess([int]$Count) {
+function Invoke-ProbeInProcess([int]$Count, [string]$SaveTo) {
     $result = [ordered]@{
         Time = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss', $Inv)
         ProcessId = $PID
@@ -145,34 +154,91 @@ function Invoke-ProbeInProcess([int]$Count) {
         Apartment = [System.Threading.Thread]::CurrentThread.GetApartmentState().ToString()
         Elements = $Count
         ClientsAreListeningBefore = $null; ClientsAreListeningAfter = $null
-        FlagsBeforeWindow = $null; Cold = $null; Warm = $null; Error = $null
+        FlagsBeforeWindow = $null; Cold = $null; Warm = $null
+        Stage = 'start'; Error = $null; ErrorDetail = $null
     }
     try {
-        Add-Type -AssemblyName WindowsBase, PresentationCore, PresentationFramework, UIAutomationProvider
+        foreach ($asm in @('WindowsBase', 'PresentationCore', 'PresentationFramework', 'UIAutomationProvider')) {
+            Write-ProbeStage $result ('load ' + $asm) $SaveTo
+            Add-Type -AssemblyName $asm
+        }
+        Write-ProbeStage $result 'flags before window' $SaveTo
         $result.ClientsAreListeningBefore = [System.Windows.Automation.Provider.AutomationInteropProvider]::ClientsAreListening
         $result.FlagsBeforeWindow = Get-ListenerFlag
+        Write-ProbeStage $result 'cold window' $SaveTo
         $result.Cold = Measure-ProbeWindow -Count $Count -SettleMs 2000
+        Write-ProbeStage $result 'warm window' $SaveTo
         $result.Warm = Measure-ProbeWindow -Count $Count -SettleMs 2000
         $result.ClientsAreListeningAfter = [System.Windows.Automation.Provider.AutomationInteropProvider]::ClientsAreListening
+        Write-ProbeStage $result 'done' $SaveTo
     } catch {
-        $result.Error = $_.Exception.Message
+        $result.Error = 'at stage "' + $result.Stage + '": ' + $_.Exception.Message
+        $result.ErrorDetail = Get-ErrorDetail $_
+        Save-ProbeResult $result $SaveTo
     }
     $result
 }
 
+# Full text of an error record: exception chain, script position and stack. Used for the probe report.
+function Get-ErrorDetail($ErrorRecord) {
+    $parts = @($ErrorRecord.Exception.ToString())
+    if ($ErrorRecord.InvocationInfo) { $parts += $ErrorRecord.InvocationInfo.PositionMessage }
+    if ($ErrorRecord.ScriptStackTrace) { $parts += $ErrorRecord.ScriptStackTrace }
+    $parts -join "`n"
+}
+
+# The probe saves its JSON after every stage. If the child dies hard, the parent still sees the last stage.
+function Save-ProbeResult($Result, [string]$Path) {
+    if (-not $Path) { return }
+    [System.IO.File]::WriteAllText($Path, (ConvertTo-Json -InputObject $Result -Depth 6), [System.Text.UTF8Encoding]::new($false))
+}
+function Write-ProbeStage($Result, [string]$Stage, [string]$Path) {
+    $Result.Stage = $Stage
+    [Console]::Out.WriteLine('probe-stage: ' + $Stage)
+    Save-ProbeResult $Result $Path
+}
+
 if ($ProbeOnly) {
-    $r = Invoke-ProbeInProcess -Count $ProbeElements
-    $json = $r | ConvertTo-Json -Depth 6
-    if ($ProbeOut) { [System.IO.File]::WriteAllText($ProbeOut, $json, (New-Object System.Text.UTF8Encoding($false))) } else { $json }
+    # Boundary of the child process: any error that escapes still ends up in the JSON and on stderr.
+    $r = $null
+    try {
+        $r = Invoke-ProbeInProcess -Count $ProbeElements -SaveTo $ProbeOut
+        if (-not $ProbeOut) { ConvertTo-Json -InputObject $r -Depth 6 }
+    } catch {
+        [Console]::Error.WriteLine('probe failed: ' + (Get-ErrorDetail $_))
+        if ($ProbeOut) {
+            $fail = [ordered]@{ Stage = 'probe-only wrapper'; Error = $_.Exception.Message; ErrorDetail = (Get-ErrorDetail $_) }
+            try { Save-ProbeResult $fail $ProbeOut } catch { [Console]::Error.WriteLine('could not write ' + $ProbeOut + ': ' + $_.Exception.Message) }
+        }
+        exit 3
+    }
+    if ($r.Error) { [Console]::Error.WriteLine('probe error: ' + $r.Error) }
     exit 0
 }
 
 # ---------------------------------------------------------------- main run helpers
 
-$IsWin = [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT
-if (-not $IsWin) { Write-Error 'This script needs Windows.'; exit 2 }
+# Row collections. Build them with [List[object]]::new(), never New-Object: New-Object wraps the list in a
+# PSObject, and @() over a wrapped list throws "Argument types do not match" (PowerShell issue #27558,
+# seen in 5.1.26100). Read rows back only through ConvertTo-RowArray or Join-RowArray, which enumerate with
+# foreach and always return a plain object[] (zero, one or many rows).
+function ConvertTo-RowArray($InputObject) {
+    $out = [System.Collections.Generic.List[object]]::new()
+    if ($null -ne $InputObject) {
+        if ($InputObject -is [System.Collections.IEnumerable] -and $InputObject -isnot [string] -and $InputObject -isnot [System.Collections.IDictionary]) {
+            foreach ($item in $InputObject) { if ($null -ne $item) { $out.Add($item) } }
+        } else { $out.Add($InputObject) }
+    }
+    return ,$out.ToArray()
+}
+# Join-RowArray $a $b $c: rows of all arguments in order, as one object[].
+function Join-RowArray {
+    $out = [System.Collections.Generic.List[object]]::new()
+    foreach ($part in $args) { $out.AddRange((ConvertTo-RowArray $part)) }
+    return ,$out.ToArray()
+}
 
-$Notes = New-Object System.Collections.Generic.List[string]
+$Notes = [System.Collections.Generic.List[string]]::new()
 function Add-Note([string]$Text) { $Notes.Add($Text); Write-Verbose $Text }
 
 $UserName = $env:USERNAME
@@ -191,21 +257,22 @@ function Write-OutFile([string]$Path, [string[]]$Lines) {
     [System.IO.File]::WriteAllText($Path, $text, $Utf8Bom)
 }
 function Write-Csv([string]$Path, $Rows) {
-    if (-not $Rows -or @($Rows).Count -eq 0) { Write-OutFile $Path @('(no rows)'); return }
-    Write-OutFile $Path @($Rows | ConvertTo-Csv -NoTypeInformation)
+    $arr = ConvertTo-RowArray $Rows
+    if ($arr.Count -eq 0) { Write-OutFile $Path @('(no rows)'); return }
+    Write-OutFile $Path ([string[]]($arr | ConvertTo-Csv -NoTypeInformation))
 }
 function ConvertTo-MdCell($Value) {
     if ($null -eq $Value) { return '' }
     ([string]$Value -replace '\|', '\|' -replace '[\r\n]+', ' ')
 }
 function ConvertTo-MdTable($Rows, [string[]]$Columns) {
-    $out = New-Object System.Collections.Generic.List[string]
+    $out = [System.Collections.Generic.List[string]]::new()
     $out.Add('| ' + ($Columns -join ' | ') + ' |')
     $out.Add('|' + (($Columns | ForEach-Object { '---' }) -join '|') + '|')
-    foreach ($r in @($Rows)) {
+    foreach ($r in (ConvertTo-RowArray $Rows)) {
         $out.Add('| ' + (($Columns | ForEach-Object { ConvertTo-MdCell $r.$_ }) -join ' | ') + ' |')
     }
-    $out
+    return ,$out.ToArray()
 }
 function Get-Trimmed([string]$Text, [int]$Max) {
     if (-not $Text) { return '' }
@@ -213,6 +280,171 @@ function Get-Trimmed([string]$Text, [int]$Max) {
     if ($t.Length -gt $Max) { $t.Substring(0, $Max) + '...' } else { $t }
 }
 function Write-Section([string]$Title) { Write-Host ''; Write-Host ('== ' + $Title) -ForegroundColor Cyan }
+
+function Get-ProbeView($Probe) {
+    $childOut = $null
+    if ($Probe.PSObject.Properties['ChildOutput']) { $childOut = $Probe.ChildOutput }
+    $view = [ordered]@{ Label = $Probe.Label; Ok = $false; KeyOn = @(); AnyOn = @(); ColdMs = $null; WarmMs = $null; ClientsListening = $null; Error = $Probe.Error; ChildOutput = $childOut }
+    $d = $Probe.Data
+    if (-not $d -or -not $d.PSObject.Properties['Warm'] -or -not $d.Warm) { return [pscustomobject]$view }
+    $flags = $d.Warm.FlagsAfterSettle
+    $on = @()
+    if ($flags) { $on = ConvertTo-RowArray ($flags.PSObject.Properties | Where-Object { $_.Value -eq $true } | ForEach-Object { $_.Name }) }
+    $view.Ok = $true
+    $view.AnyOn = $on
+    $view.KeyOn = ConvertTo-RowArray ($on | Where-Object { $KeyEvents -contains $_ })
+    if ($d.PSObject.Properties['Cold'] -and $d.Cold) { $view.ColdMs = $d.Cold.ShowToRenderedMs }
+    $view.WarmMs = $d.Warm.ShowToRenderedMs
+    if ($d.PSObject.Properties['ClientsAreListeningAfter']) { $view.ClientsListening = $d.ClientsAreListeningAfter }
+    [pscustomobject]$view
+}
+function Format-ProbeView($v) {
+    if (-not $v.Ok) { return 'probe failed: ' + $v.Error + $(if ($v.ChildOutput) { ' | ' + $v.ChildOutput } else { '' }) }
+    'listener flags on: ' + $(if ($v.AnyOn.Count) { $v.AnyOn -join ', ' } else { 'none' }) +
+    '. ClientsAreListening: ' + $v.ClientsListening +
+    '. Show->ContentRendered cold ' + (Format-Num $v.ColdMs) + ' ms, warm ' + (Format-Num $v.WarmMs) + ' ms.'
+}
+# Compare two probe views: did the listener flags turn off, or did the warm load time drop clearly?
+function Compare-ProbeView($Prev, $Cur) {
+    $prevKey = (ConvertTo-RowArray $Prev.KeyOn).Count; $curKey = (ConvertTo-RowArray $Cur.KeyOn).Count
+    $prevAny = (ConvertTo-RowArray $Prev.AnyOn).Count; $curAny = (ConvertTo-RowArray $Cur.AnyOn).Count
+    $flagOff = [bool]($Cur.Ok -and $prevKey -gt 0 -and $curKey -lt $prevKey)
+    $anyOff = [bool]($Cur.Ok -and $prevAny -gt 0 -and $curAny -eq 0)
+    $faster = [bool]($Cur.Ok -and $Prev.WarmMs -and $Cur.WarmMs -and ($Cur.WarmMs -lt 0.8 * $Prev.WarmMs) -and (($Prev.WarmMs - $Cur.WarmMs) -gt 30))
+    [pscustomobject]@{ FlagsTurnedOff = ($flagOff -or $anyOff); LoadTimeCut = $faster }
+}
+
+# Event rows -> all rows, UIA-related rows, per-provider totals and top crashing apps. Every field is an object[].
+function Get-EventDigest($Rows) {
+    $all = ConvertTo-RowArray $Rows
+    $uia = ConvertTo-RowArray ($all | Where-Object { $_.UiaRelated })
+    $byProvider = ConvertTo-RowArray ($all | Group-Object Provider | Sort-Object Count -Descending | ForEach-Object {
+        [pscustomobject]@{ Provider = $_.Name; Total = $_.Count; UiaRelated = (ConvertTo-RowArray ($_.Group | Where-Object { $_.UiaRelated })).Count }
+    })
+    $top = ConvertTo-RowArray ($uia | Where-Object { $_.App } | Group-Object App | Sort-Object Count -Descending | Select-Object -First 10 | ForEach-Object {
+        $latest = ConvertTo-RowArray ($_.Group | Sort-Object Time -Descending)
+        [pscustomobject]@{ App = $_.Name; Count = $_.Count; Modules = ((ConvertTo-RowArray ($_.Group | ForEach-Object { $_.Module } | Where-Object { $_ })) | Select-Object -Unique) -join ', '; Last = $latest[0].Time }
+    })
+    [pscustomobject]@{ All = $all; Uia = $uia; ByProvider = $byProvider; TopApps = $top }
+}
+
+# Rows of the accessibility.csv: settings rows plus one row per registered AT.
+function Get-AccessibilityRow($AccRows, $AtRows) {
+    $at = [System.Collections.Generic.List[object]]::new()
+    foreach ($a in (ConvertTo-RowArray $AtRows)) { $at.Add([pscustomobject]@{ Area = 'Registered AT'; Name = $a.Id; Value = [string]$a.ATExe + ' running=' + $a.Running }) }
+    Join-RowArray $AccRows $at
+}
+
+# Text of probe.json: always a JSON array, also for zero or one probe.
+function ConvertTo-ProbeJson($Probes) {
+    $arr = ConvertTo-RowArray $Probes
+    if ($arr.Count -eq 0) { return '[]' }
+    $json = ConvertTo-Json -InputObject $arr -Depth 8
+    if ($arr.Count -eq 1 -and $json.TrimStart()[0] -ne '[') { $json = '[' + $json + ']' }
+    $json
+}
+
+# ---------------------------------------------------------------- self-test (no system reads)
+
+function Invoke-SelfTest {
+    $script:StPass = 0; $script:StFail = 0
+    function Test-That([string]$Name, [bool]$Ok, [string]$Got) {
+        if ($Ok) { $script:StPass++; Write-Host ('PASS ' + $Name) }
+        else { $script:StFail++; Write-Host ('FAIL ' + $Name + '  got: ' + $Got) -ForegroundColor Red }
+    }
+    # Any error inside a check stops that group and counts as a failure; nothing is skipped silently.
+    $ErrorActionPreference = 'Stop'
+    $tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ('uia-selftest-' + [guid]::NewGuid().ToString('N'))
+    [void][System.IO.Directory]::CreateDirectory($tmpDir)
+    try {
+        foreach ($n in @(0, 1, 3)) {
+          $tag = '[' + $n + ' rows] '
+          try {
+            $plain = [System.Collections.Generic.List[object]]::new()
+            $wrapped = New-Object System.Collections.Generic.List[object]
+            $ev = [System.Collections.Generic.List[object]]::new()
+            $wer = [System.Collections.Generic.List[object]]::new()
+            $acc = [System.Collections.Generic.List[object]]::new()
+            $ats = [System.Collections.Generic.List[object]]::new()
+            $probes = [System.Collections.Generic.List[object]]::new()
+            for ($i = 0; $i -lt $n; $i++) {
+                $row = [pscustomobject]@{ A = $i; B = 'x|y' }
+                $plain.Add($row); $wrapped.Add($row)
+                $ev.Add([pscustomobject]@{ Time = '2026-10-0' + ($i + 1); Provider = 'Application Error'; Id = 1000; App = 'app' + $i + '.exe'; Module = 'UIAutomationCore.dll'; UiaRelated = ($i -ne 1); Message = 'm' })
+                $wer.Add([pscustomobject]@{ Time = '2026-10-1' + $i; Provider = 'WER file'; Id = 0; App = 'wer.exe'; Module = ''; UiaRelated = $false; Message = 'w' })
+                $acc.Add([pscustomobject]@{ Area = 'HKCU'; Name = 'k' + $i; Value = 'v' })
+                $ats.Add([pscustomobject]@{ Id = 'at' + $i; ATExe = 'at.exe'; Running = $false; Description = 'd' })
+                $probes.Add([pscustomobject]@{ Label = 'p' + $i; Host = 'x'; ChildPid = 1; Data = $null; Error = 'e'; ChildOutput = $null })
+            }
+            Test-That ($tag + 'ConvertTo-RowArray plain list') ((ConvertTo-RowArray $plain).Count -eq $n) ((ConvertTo-RowArray $plain).Count)
+            Test-That ($tag + 'ConvertTo-RowArray New-Object (PSObject-wrapped) list') ((ConvertTo-RowArray $wrapped).Count -eq $n) ((ConvertTo-RowArray $wrapped).Count)
+            Test-That ($tag + 'ConvertTo-RowArray returns object[]') ((ConvertTo-RowArray $plain) -is [object[]]) ((ConvertTo-RowArray $plain).GetType().Name)
+            Test-That ($tag + 'ConvertTo-RowArray of a pipeline') ((ConvertTo-RowArray ($plain | Where-Object { $true })).Count -eq $n) ''
+            Test-That ($tag + 'Join-RowArray events + WER') ((Join-RowArray $ev $wer).Count -eq 2 * $n) ((Join-RowArray $ev $wer).Count)
+            Test-That ($tag + 'Join-RowArray wrapped + plain + null') ((Join-RowArray $wrapped $plain $null).Count -eq 2 * $n) ''
+            $d = Get-EventDigest (Join-RowArray $ev $wer)
+            $uiaWant = @(0..($n - 1) | Where-Object { $n -gt 0 -and $_ -ne 1 }).Count
+            Test-That ($tag + 'event digest all') ($d.All.Count -eq 2 * $n) ($d.All.Count)
+            Test-That ($tag + 'event digest UIA-related') ($d.Uia.Count -eq $uiaWant) ($d.Uia.Count)
+            Test-That ($tag + 'event digest providers') ($d.ByProvider.Count -eq [Math]::Min($n, 1) * 2) ($d.ByProvider.Count)
+            Test-That ($tag + 'event digest top apps') ($d.TopApps.Count -eq $uiaWant) ($d.TopApps.Count)
+            $accRows = Get-AccessibilityRow $acc $ats
+            Test-That ($tag + 'accessibility + ATs') ((ConvertTo-RowArray $accRows).Count -eq 2 * $n) ((ConvertTo-RowArray $accRows).Count)
+            $csv = Join-Path $tmpDir ('t' + $n + '.csv')
+            Write-Csv $csv $wrapped
+            $lines = [System.IO.File]::ReadAllLines($csv)
+            $want = if ($n -eq 0) { 1 } else { $n + 1 }
+            Test-That ($tag + 'Write-Csv line count') ($lines.Count -eq $want) ($lines.Count)
+            $md = ConvertTo-MdTable $wrapped @('A', 'B')
+            Test-That ($tag + 'ConvertTo-MdTable line count') ($md.Count -eq $n + 2) ($md.Count)
+            $json = ConvertTo-ProbeJson $probes
+            $back = ConvertTo-RowArray ($json | ConvertFrom-Json)
+            Test-That ($tag + 'probe.json is an array') ($json.TrimStart().StartsWith('[')) ($json.Substring(0, [Math]::Min(20, $json.Length)))
+            Test-That ($tag + 'probe.json round trip') ($back.Count -eq $n) ($back.Count)
+            $views = ConvertTo-RowArray ($probes | ForEach-Object { Get-ProbeView $_ })
+            Test-That ($tag + 'probe views') ($views.Count -eq $n) ($views.Count)
+          } catch { Test-That ($tag + 'no error in this group') $false ($_.Exception.Message + ' ' + $_.InvocationInfo.PositionMessage) }
+        }
+        $okProbe = [pscustomobject]@{ Label = 'ok'; Error = $null; ChildOutput = $null; Data = ('{"ClientsAreListeningAfter":true,"Cold":{"ShowToRenderedMs":900},"Warm":{"ShowToRenderedMs":800,"FlagsAfterSettle":{"StructureChanged":true,"PropertyChanged":true,"ToolTipOpened":false}}}' | ConvertFrom-Json) }
+        $offProbe = [pscustomobject]@{ Label = 'off'; Error = $null; ChildOutput = $null; Data = ('{"ClientsAreListeningAfter":false,"Cold":{"ShowToRenderedMs":300},"Warm":{"ShowToRenderedMs":200,"FlagsAfterSettle":{"StructureChanged":false}}}' | ConvertFrom-Json) }
+        $badProbe = [pscustomobject]@{ Label = 'bad'; Error = 'probe exited with code 1'; ChildOutput = 'stderr: boom'; Data = $null }
+        $vOk = Get-ProbeView $okProbe; $vOff = Get-ProbeView $offProbe; $vBad = Get-ProbeView $badProbe
+        Test-That 'probe view: two key flags on' ($vOk.Ok -and $vOk.KeyOn.Count -eq 2 -and $vOk.AnyOn.Count -eq 2) ($vOk.KeyOn -join ',')
+        Test-That 'probe view: one flag on still an array' ((Get-ProbeView ([pscustomobject]@{ Label = 'one'; Error = $null; Data = ('{"Warm":{"ShowToRenderedMs":1,"FlagsAfterSettle":{"StructureChanged":true}}}' | ConvertFrom-Json) })).AnyOn.Count -eq 1) ''
+        Test-That 'probe view: no flags on' ($vOff.Ok -and $vOff.AnyOn.Count -eq 0) ($vOff.AnyOn -join ',')
+        Test-That 'probe view: failure keeps child output' (-not $vBad.Ok -and (Format-ProbeView $vBad) -match 'boom') (Format-ProbeView $vBad)
+        $c1 = Compare-ProbeView $vOk $vOff
+        Test-That 'bisect: flags turned off and load time cut' ($c1.FlagsTurnedOff -and $c1.LoadTimeCut) ($c1 | Out-String)
+        $c2 = Compare-ProbeView $vOk $vOk
+        Test-That 'bisect: no change' (-not $c2.FlagsTurnedOff -and -not $c2.LoadTimeCut) ($c2 | Out-String)
+        $c3 = Compare-ProbeView $vOk $vBad
+        Test-That 'bisect: failed probe is not a change' (-not $c3.FlagsTurnedOff -and -not $c3.LoadTimeCut) ($c3 | Out-String)
+        $bisect = [System.Collections.Generic.List[object]]::new()
+        Test-That 'bisect rows: zero confirmed' ((ConvertTo-RowArray ($bisect | Where-Object { $_.FlagsTurnedOff })).Count -eq 0) ''
+        $bisect.Add([pscustomobject]@{ Step = 1; FlagsTurnedOff = $true })
+        Test-That 'bisect rows: one confirmed' ((ConvertTo-RowArray ($bisect | Where-Object { $_.FlagsTurnedOff })).Count -eq 1) ''
+        $saved = $script:UserName; $script:UserName = 'vasya'
+        Test-That 'redaction' ((Protect-Text 'C:\Users\vasya\AppData') -eq 'C:\Users\%USERNAME%\AppData') (Protect-Text 'C:\Users\vasya\AppData')
+        $script:UserName = $saved
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($PSCommandPath, [ref]$null, [ref]$null)
+        $selfFn = $ast.Find({ param($a) $a -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq 'Invoke-SelfTest' }, $true)
+        $bad = ConvertTo-RowArray ($ast.FindAll({ param($a) $a -is [System.Management.Automation.Language.CommandAst] -and $a.GetCommandName() -eq 'New-Object' -and $a.Extent.Text -match 'Collections\.Generic' }, $true) |
+            Where-Object { $_.Extent.StartOffset -lt $selfFn.Extent.StartOffset -or $_.Extent.StartOffset -gt $selfFn.Extent.EndOffset })
+        Test-That 'no New-Object generic collections in the script' ($bad.Count -eq 0) (($bad | ForEach-Object { 'line ' + $_.Extent.StartLineNumber }) -join ', ')
+    } catch {
+        Test-That 'no error in the single-case checks' $false ($_.Exception.Message + ' ' + $_.InvocationInfo.PositionMessage)
+    } finally {
+        Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    Write-Host ('Self-test: ' + $script:StPass + ' passed, ' + $script:StFail + ' failed. PowerShell ' + $PSVersionTable.PSVersion + ' ' + $PSVersionTable.PSEdition + '.')
+    $script:StFail -eq 0
+}
+
+if ($SelfTest) { if (Invoke-SelfTest) { exit 0 } else { exit 1 } }
+
+$IsWin = [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT
+if (-not $IsWin) { Write-Error 'This script needs Windows.'; exit 2 }
+
 
 $LanguageMode = $ExecutionContext.SessionState.LanguageMode.ToString()
 $IsAdmin = $false
@@ -378,7 +610,7 @@ $LikelyProviderRegex = '^(explorer|ShellExperienceHost|StartMenuExperienceHost|S
 
 Write-Section '1. Processes with UIA / MSAA modules'
 $MySession = (Get-Process -Id $PID).SessionId
-$SelfPids = New-Object System.Collections.Generic.HashSet[int]
+$SelfPids = [System.Collections.Generic.HashSet[int]]::new()
 [void]$SelfPids.Add($PID)
 $Stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 
@@ -399,8 +631,8 @@ function Get-SignatureInfo([string]$Path) {
     $v
 }
 
-$ProcInfos = New-Object System.Collections.Generic.List[object]
-$ModuleRows = New-Object System.Collections.Generic.List[object]
+$ProcInfos = [System.Collections.Generic.List[object]]::new()
+$ModuleRows = [System.Collections.Generic.List[object]]::new()
 foreach ($p in (Get-Process | Sort-Object Id)) {
     if ($p.Id -eq 0 -or $p.Id -eq 4) { continue }
     $path = $null
@@ -476,7 +708,7 @@ else { Write-Host 'None of the known programs is running.' }
 function Invoke-Scoring {
 foreach ($pi in $ProcInfos) {
     $score = 0.0
-    $reasons = New-Object System.Collections.Generic.List[string]
+    $reasons = [System.Collections.Generic.List[string]]::new()
     foreach ($h in @($pi.Hits | Sort-Object Weight -Descending | Group-Object Module | ForEach-Object { $_.Group[0] })) {
         $score += $h.Weight
         if ($h.Weight -gt 0) { $reasons.Add('loads ' + $h.Module) }
@@ -502,7 +734,7 @@ Invoke-Scoring
 # ---------------------------------------------------------------- 3. accessibility settings
 
 Write-Section '3. Accessibility settings'
-$AccRows = New-Object System.Collections.Generic.List[object]
+$AccRows = [System.Collections.Generic.List[object]]::new()
 function Add-RegValue([string]$Key, [string]$Label) {
     if (-not (Test-Path -LiteralPath $Key)) { $AccRows.Add([pscustomobject]@{ Area = $Label; Name = '(key absent)'; Value = '' }); return }
     try {
@@ -548,7 +780,7 @@ try {
 }
 $SvcRows | Format-Table Name, DisplayName, State, StartMode -AutoSize | Out-String -Width 220 | ForEach-Object { Write-Host $_ }
 
-$AtRows = New-Object System.Collections.Generic.List[object]
+$AtRows = [System.Collections.Generic.List[object]]::new()
 $atKey = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs'
 if (Test-Path -LiteralPath $atKey) {
     foreach ($k in (Get-ChildItem -LiteralPath $atKey -ErrorAction SilentlyContinue)) {
@@ -563,7 +795,7 @@ foreach ($at in @($AtRows | Where-Object { $_.Running })) {
     foreach ($pi in @($ProcInfos | Where-Object { $_.Name -eq [System.IO.Path]::GetFileNameWithoutExtension($at.ATExe) })) { $pi.Score += 2; $pi.Reasons = ($pi.Reasons + '; registered AT running').Trim('; ') }
 }
 
-$Candidates = Get-Candidate
+$Candidates = ConvertTo-RowArray (Get-Candidate)
 $ByPid = @{}
 foreach ($pi in $ProcInfos) { $ByPid[$pi.Pid] = $pi }
 foreach ($pi in $Candidates) { $pi.Signed = Get-SignatureInfo $pi.Path }
@@ -591,7 +823,7 @@ foreach ($filter in @(
         if ($_.FullyQualifiedErrorId -notmatch 'NoMatchingEventsFound') { Add-Note ('Get-WinEvent ' + ($filter.Keys -join ',') + ': ' + $_.Exception.Message) }
     }
 }
-$EventRows = New-Object System.Collections.Generic.List[object]
+$EventRows = [System.Collections.Generic.List[object]]::new()
 foreach ($e in ($raw.Values | Sort-Object TimeCreated -Descending)) {
     $msg = ''
     try { $msg = [string]$e.Message } catch { $msg = '' }
@@ -615,7 +847,7 @@ foreach ($e in ($raw.Values | Sort-Object TimeCreated -Descending)) {
     })
 }
 
-$WerRows = New-Object System.Collections.Generic.List[object]
+$WerRows = [System.Collections.Generic.List[object]]::new()
 foreach ($root in @((Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\WER'), (Join-Path $env:ProgramData 'Microsoft\Windows\WER'))) {
     foreach ($sub in @('ReportArchive', 'ReportQueue')) {
         $dir = Join-Path $root $sub
@@ -633,70 +865,97 @@ foreach ($root in @((Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\WER'), (Join
         } catch { Add-Note ('WER scan ' + $dir + ': ' + $_.Exception.Message) }
     }
 }
-$AllEvents = @($EventRows) + @($WerRows)
-$UiaEvents = @($AllEvents | Where-Object { $_.UiaRelated })
-$EventSummary = @($AllEvents | Group-Object Provider | Sort-Object Count -Descending | ForEach-Object {
-    [pscustomobject]@{ Provider = $_.Name; Total = $_.Count; UiaRelated = @($_.Group | Where-Object { $_.UiaRelated }).Count }
-})
-$TopApps = @($UiaEvents | Where-Object { $_.App } | Group-Object App | Sort-Object Count -Descending | Select-Object -First 10 | ForEach-Object {
-    [pscustomobject]@{ App = $_.Name; Count = $_.Count; Modules = (@($_.Group | ForEach-Object { $_.Module } | Where-Object { $_ }) | Select-Object -Unique) -join ', '; Last = @($_.Group | Sort-Object Time -Descending)[0].Time }
-})
+$Digest = Get-EventDigest (Join-RowArray $EventRows $WerRows)
+$AllEvents = $Digest.All
+$UiaEvents = $Digest.Uia
+$EventSummary = $Digest.ByProvider
+$TopApps = $Digest.TopApps
 Write-Host ('Crash/error events kept: ' + $AllEvents.Count + '. UIA-related: ' + $UiaEvents.Count + '.')
 if ($TopApps.Count) { $TopApps | Format-Table -AutoSize | Out-String -Width 220 | ForEach-Object { Write-Host (Protect-Text $_) } }
 
 # ---------------------------------------------------------------- 6. probe
 
+function Get-FileTail([string]$Path, [int]$Max) {
+    if (-not (Test-Path -LiteralPath $Path)) { return '' }
+    $t = ([System.IO.File]::ReadAllText($Path)).Trim()
+    if ($t.Length -gt $Max) { $t = '...' + $t.Substring($t.Length - $Max) }
+    $t
+}
+
 function Invoke-Probe([string]$Label) {
-    $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('uia-probe-' + [guid]::NewGuid().ToString('N') + '.json')
+    $base = Join-Path ([System.IO.Path]::GetTempPath()) ('uia-probe-' + [guid]::NewGuid().ToString('N'))
+    $tmp = $base + '.json'; $outLog = $base + '.out.txt'; $errLog = $base + '.err.txt'
     $winPs = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $exe = if (Test-Path -LiteralPath $winPs) { $winPs } else { (Get-Process -Id $PID).Path }
     $argLine = '-NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" -ProbeOnly -ProbeElements ' + $ProbeElements.ToString($Inv) + ' -ProbeOut "' + $tmp + '"'
-    $result = [ordered]@{ Label = $Label; Host = $exe; ChildPid = $null; Data = $null; Error = $null }
+    $result = [ordered]@{ Label = $Label; Host = $exe; ChildPid = $null; ExitCode = $null; Data = $null; Error = $null; ChildOutput = $null }
     try {
-        $proc = Start-Process -FilePath $exe -ArgumentList $argLine -PassThru -WindowStyle Minimized
+        # -NoNewWindow: the child shares this console, so its stdout and stderr can be redirected to files,
+        # and no minimized console start-up state is passed on to the probe window.
+        $proc = Start-Process -FilePath $exe -ArgumentList $argLine -PassThru -NoNewWindow -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+        $null = $proc.Handle   # keeps the process handle so ExitCode is readable after exit
         [void]$SelfPids.Add($proc.Id)
         $result.ChildPid = $proc.Id
-        if (-not $proc.WaitForExit(120000)) { $result.Error = 'probe did not finish in 120 s (left running, not killed)'; return [pscustomobject]$result }
+        if (-not $proc.WaitForExit(120000)) {
+            $result.Error = 'probe did not finish in 120 s (left running, not killed)'
+        } else {
+            $proc.WaitForExit()
+            $result.ExitCode = $proc.ExitCode
+        }
         if (Test-Path -LiteralPath $tmp) {
             $result.Data = Get-Content -LiteralPath $tmp -Raw | ConvertFrom-Json
-            Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue
-            if ($result.Data.Error) { $result.Error = [string]$result.Data.Error }
-        } else { $result.Error = 'probe wrote no output (exit code ' + $proc.ExitCode + ')' }
-    } catch { $result.Error = $_.Exception.Message }
+            if (-not $result.Error -and $result.Data.PSObject.Properties['Error'] -and $result.Data.Error) { $result.Error = [string]$result.Data.Error }
+            if (-not $result.Error -and $result.Data.PSObject.Properties['Stage'] -and $result.Data.Stage -ne 'done') { $result.Error = 'probe stopped at stage "' + $result.Data.Stage + '" (exit code ' + $result.ExitCode + ')' }
+        } elseif (-not $result.Error) {
+            $result.Error = 'probe wrote no output (exit code ' + $result.ExitCode + ')'
+        }
+        if ($result.Error) {
+            $parts = @()
+            $e = Get-FileTail $errLog 1500
+            $o = Get-FileTail $outLog 600
+            if ($e) { $parts += 'stderr: ' + $e }
+            if ($o) { $parts += 'stdout: ' + $o }
+            if ($result.Data -and $result.Data.PSObject.Properties['ErrorDetail'] -and $result.Data.ErrorDetail) { $parts += 'detail: ' + (Get-Trimmed ([string]$result.Data.ErrorDetail) 1500) }
+            if (-not $parts.Count) { $parts += 'the child printed nothing' }
+            $result.ChildOutput = Get-Trimmed ($parts -join ' | ') 3000
+        }
+    } catch {
+        $result.Error = 'could not start the probe: ' + $_.Exception.Message
+    } finally {
+        foreach ($f in @($tmp, $outLog, $errLog)) { Remove-Item -LiteralPath $f -ErrorAction SilentlyContinue }
+    }
     [pscustomobject]$result
 }
 
-function Get-ProbeView($Probe) {
-    $view = [ordered]@{ Label = $Probe.Label; Ok = $false; KeyOn = @(); AnyOn = @(); ColdMs = $null; WarmMs = $null; ClientsListening = $null; Error = $Probe.Error }
-    $d = $Probe.Data
-    if (-not $d -or -not $d.Warm) { return [pscustomobject]$view }
-    $flags = $d.Warm.FlagsAfterSettle
-    $on = @()
-    if ($flags) { $on = @($flags.PSObject.Properties | Where-Object { $_.Value -eq $true } | ForEach-Object { $_.Name }) }
-    $view.Ok = $true
-    $view.AnyOn = $on
-    $view.KeyOn = @($on | Where-Object { $KeyEvents -contains $_ })
-    if ($d.Cold) { $view.ColdMs = $d.Cold.ShowToRenderedMs }
-    $view.WarmMs = $d.Warm.ShowToRenderedMs
-    $view.ClientsListening = $d.ClientsAreListeningAfter
-    [pscustomobject]$view
-}
-function Format-ProbeView($v) {
-    if (-not $v.Ok) { return 'probe failed: ' + $v.Error }
-    'listener flags on: ' + $(if ($v.AnyOn.Count) { $v.AnyOn -join ', ' } else { 'none' }) +
-    '. ClientsAreListening: ' + $v.ClientsListening +
-    '. Show->ContentRendered cold ' + (Format-Num $v.ColdMs) + ' ms, warm ' + (Format-Num $v.WarmMs) + ' ms.'
+# Runs the probe in a child process. If the child never got as far as its first stage (no JSON at all, so
+# powershell.exe could not start the script), and this thread is STA, run the same probe in this process.
+function Invoke-ProbeWithFallback([string]$Label) {
+    $p = Invoke-Probe $Label
+    if ($p.Data -or -not $p.Error) { return $p }
+    $Probes.Add($p)
+    Write-Host (Format-ProbeView (Get-ProbeView $p)) -ForegroundColor Yellow
+    if ([System.Threading.Thread]::CurrentThread.GetApartmentState() -ne [System.Threading.ApartmentState]::STA) {
+        Add-Note 'Probe fallback skipped: this PowerShell thread is not STA.'
+        return $p
+    }
+    Write-Host 'The child probe never started. Running the probe inside this PowerShell process instead.'
+    $data = Invoke-ProbeInProcess -Count $ProbeElements
+    $err = $data.Error
+    if (-not $err -and $data.Stage -ne 'done') { $err = 'in-process probe stopped at stage "' + $data.Stage + '"' }
+    $detail = $null
+    if ($data.ErrorDetail) { $detail = 'detail: ' + (Get-Trimmed ([string]$data.ErrorDetail) 1500) }
+    [pscustomobject]@{ Label = $Label + ' (in-process fallback)'; Host = 'this process'; ChildPid = $PID; ExitCode = $null; Data = (ConvertTo-Json -InputObject $data -Depth 6 | ConvertFrom-Json); Error = $err; ChildOutput = $detail }
 }
 
-$Probes = New-Object System.Collections.Generic.List[object]
-$BisectRows = New-Object System.Collections.Generic.List[object]
+$Probes = [System.Collections.Generic.List[object]]::new()
+$BisectRows = [System.Collections.Generic.List[object]]::new()
 $ProbeView = $null
 if ($SkipProbe) { Add-Note 'Probe skipped (-SkipProbe).' }
 elseif ($LanguageMode -ne 'FullLanguage') { Add-Note 'Probe skipped: constrained language mode.' }
 elseif (-not $PSCommandPath) { Add-Note 'Probe skipped: run the script as a file (-File) so the probe can relaunch it.' }
 else {
     Write-Section '6. Live probe (a WPF window opens for a few seconds; do not close it)'
-    $first = Invoke-Probe 'baseline'
+    $first = Invoke-ProbeWithFallback 'baseline'
     $Probes.Add($first)
     $ProbeView = Get-ProbeView $first
     Write-Host (Format-ProbeView $ProbeView)
@@ -721,21 +980,21 @@ if ($Bisect -and $ProbeView -and $ProbeView.Ok) {
         $step++
         $closed = @($alive | Where-Object { -not (Get-Process -Id $_.Pid -ErrorAction SilentlyContinue) })
         $closedNames = (@($closed | ForEach-Object { $_.Name + ' (' + $_.Pid + ')' })) -join ', '
-        $probe = Invoke-Probe ('step ' + $step)
+        $probe = Invoke-ProbeWithFallback ('step ' + $step)
         $Probes.Add($probe)
         $v = Get-ProbeView $probe
-        $flagOff = $v.Ok -and $prev.KeyOn.Count -gt 0 -and $v.KeyOn.Count -lt $prev.KeyOn.Count
-        $anyOff = $v.Ok -and $prev.AnyOn.Count -gt 0 -and $v.AnyOn.Count -eq 0
-        $faster = $v.Ok -and $prev.WarmMs -and $v.WarmMs -and ($v.WarmMs -lt 0.8 * $prev.WarmMs) -and (($prev.WarmMs - $v.WarmMs) -gt 30)
+        $cmp = Compare-ProbeView $prev $v
+        $flagsOff = $cmp.FlagsTurnedOff
+        $faster = $cmp.LoadTimeCut
         $BisectRows.Add([pscustomobject]@{
             Step = $step; UserNote = $answer; ClosedDetected = $closedNames
             KeyFlagsBefore = $prev.KeyOn -join ' '; KeyFlagsAfter = $v.KeyOn -join ' '
             AnyFlagsAfter = $v.AnyOn -join ' '
             WarmMsBefore = $prev.WarmMs; WarmMsAfter = $v.WarmMs
-            FlagsTurnedOff = ($flagOff -or $anyOff); LoadTimeCut = $faster; Error = $v.Error
+            FlagsTurnedOff = $flagsOff; LoadTimeCut = $faster; Error = $v.Error
         })
         Write-Host ('Closed (detected): ' + $(if ($closedNames) { $closedNames } else { 'nothing from the list' }) + '. ' + (Format-ProbeView $v))
-        if ($flagOff -or $anyOff) {
+        if ($flagsOff) {
             Write-Host '>>> Listener flags turned off after this closure. This is the strongest evidence.' -ForegroundColor Yellow
             foreach ($c in $closed) { $c.Score += 10; $c.Reasons = 'BISECT: closing it turned UIA listener flags off; ' + $c.Reasons }
         } elseif ($faster) {
@@ -745,7 +1004,7 @@ if ($Bisect -and $ProbeView -and $ProbeView.Ok) {
         if ($v.Ok) { $prev = $v }
         if ($v.Ok -and $v.AnyOn.Count -eq 0) { Write-Host 'No listener flags are on now. You can stop (q).' }
     }
-    $Candidates = @($Candidates | Sort-Object @{ Expression = 'Score'; Descending = $true }, Name)
+    $Candidates = ConvertTo-RowArray ($Candidates | Sort-Object @{ Expression = 'Score'; Descending = $true }, Name)
 } elseif ($Bisect) {
     Add-Note 'Bisect skipped: the baseline probe did not run or failed.'
 }
@@ -759,15 +1018,15 @@ New-Item -ItemType Directory -Path $Folder -Force | Out-Null
 Write-Csv (Join-Path $Folder 'modules.csv') $ModuleRows
 Write-Csv (Join-Path $Folder 'known-clients.csv') $KnownRows
 Write-Csv (Join-Path $Folder 'events.csv') $AllEvents
-Write-Csv (Join-Path $Folder 'accessibility.csv') (@($AccRows) + @($AtRows | ForEach-Object { [pscustomobject]@{ Area = 'Registered AT'; Name = $_.Id; Value = $_.ATExe + ' running=' + $_.Running } }))
+Write-Csv (Join-Path $Folder 'accessibility.csv') (Get-AccessibilityRow $AccRows $AtRows)
 Write-Csv (Join-Path $Folder 'services.csv') $SvcRows
 if ($BisectRows.Count) { Write-Csv (Join-Path $Folder 'bisect.csv') $BisectRows }
-Write-OutFile (Join-Path $Folder 'probe.json') @((@($Probes) | ConvertTo-Json -Depth 8))
+Write-OutFile (Join-Path $Folder 'probe.json') @(ConvertTo-ProbeJson $Probes)
 
 $os = ''
 try { $o = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop; $os = $o.Caption + ' ' + $o.Version + ' build ' + $o.BuildNumber } catch { $os = [Environment]::OSVersion.VersionString }
 
-$md = New-Object System.Collections.Generic.List[string]
+$md = [System.Collections.Generic.List[string]]::new()
 $md.Add('# UIA client diagnostic')
 $md.Add('')
 $md.Add('Machine ' + $env:COMPUTERNAME + ', ' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss zzz', $Inv) + '. ' + $os + '.')
@@ -775,7 +1034,7 @@ $md.Add('PowerShell ' + $PSVersionTable.PSVersion.ToString() + ' (' + $(if ([Env
 $md.Add('')
 $md.Add('## Verdict')
 $md.Add('')
-$confirmed = @($BisectRows | Where-Object { $_.FlagsTurnedOff })
+$confirmed = ConvertTo-RowArray ($BisectRows | Where-Object { $_.FlagsTurnedOff })
 if ($confirmed.Count) {
     foreach ($b in $confirmed) { $md.Add('- **Confirmed by bisect.** Closing ' + $(if ($b.ClosedDetected) { $b.ClosedDetected } else { '"' + $b.UserNote + '"' }) + ' turned the UIA listener flags off (step ' + $b.Step + ').') }
 } elseif ($BisectRows.Count) {
@@ -784,7 +1043,7 @@ if ($confirmed.Count) {
 if ($ProbeView) {
     if ($ProbeView.Ok -and $ProbeView.AnyOn.Count) { $md.Add('- Probe: a fresh WPF window saw UIA listeners (' + ($ProbeView.AnyOn -join ', ') + '). Some running process subscribes to UIA events for every window, not only for your app.') }
     elseif ($ProbeView.Ok) { $md.Add('- Probe: no UIA listeners on a fresh WPF window. If your app still sees listeners, the client targets your app specifically (debugger tooling, a test or automation tool, or software that hooks that app).') }
-    else { $md.Add('- Probe failed: ' + $ProbeView.Error) }
+    else { $md.Add('- Probe ' + (Format-ProbeView $ProbeView) + ' Run with -SelfTest to check the script itself, and send probe.json.') }
 }
 $md.Add('- Ranked by evidence below. Loaded modules show a process *can* talk UIA, not that it subscribes. The bisect is the proof.')
 $md.Add('')

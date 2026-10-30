@@ -167,12 +167,14 @@ It is read-only and needs no admin rights. It does not need the repo or the .NET
 ```powershell
 powershell -ExecutionPolicy Bypass -File uia-diagnose.ps1            # report
 powershell -ExecutionPolicy Bypass -File uia-diagnose.ps1 -Bisect    # then close programs one by one yourself
+powershell -ExecutionPolicy Bypass -File uia-diagnose.ps1 -SelfTest  # checks the script's own row handling, exit 0 = pass
 ```
 
 It lists processes with UIA or MSAA modules loaded, known assistive and automation programs, accessibility settings,
 input services, and UIA-related crashes in the event log. A child process opens a WPF window with 2000 TextBlocks and
 reports `AutomationPeer.ListenerExists` for each event. It writes `uia-diag-<machine>-<timestamp>/` with `summary.md`
 (the verdict comes first) and a zip. The user name in paths is replaced with `%USERNAME%`.
+If the probe fails, the child's stderr, stdout and last stage are in the console, `summary.md` and `probe.json`.
 
 ## Culture
 
