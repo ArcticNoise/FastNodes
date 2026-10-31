@@ -1487,6 +1487,7 @@ namespace FastNodes
                 if (c.Visibility != want) { c.Visibility = want; Diagnostics.VisibilityChanges++; }
                 if (show) visible++;
             }
+            visible += VisibleDrawnCount();
             VisibleNodeCount = visible;
 
             double scale = TargetNodeCacheScale();
@@ -1537,6 +1538,7 @@ namespace FastNodes
                     Diagnostics.CacheModeChanges++;
                 }
             }
+            CacheDrawn(cache, scale, ref budget, ref deferred, ref changed);
             if (changed > 0) _lastNodeCacheFrame = _frame;
             if (deferred) { _cullDirty = true; Schedule(); }
             if (_nodeSharp.Waiting && _nodeSharp.Frame(NowMs(), VisibleNodesSharp(scale)) is double softMs)

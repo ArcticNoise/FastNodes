@@ -31,6 +31,8 @@ namespace FastNodes
             public DrawingVisual? V;
             public bool Shown, Stale = true, DrawnSelected, Subscribed;
             public long DropFrame = -1;
+            /// <summary>Frame the drawing was last rendered; its bitmap cache waits a frame so it does not rasterize twice.</summary>
+            public long DrawnFrame = -10;
         }
 
         private readonly Dictionary<object, NodeRec> _recByItem = new Dictionary<object, NodeRec>(RefComparer.Instance);
@@ -592,6 +594,47 @@ namespace FastNodes
             _lingerTimer.Start();
         }
 
+        /// <summary>Drawn nodes in view that show a drawing; counted with the visible containers for the cache policy.</summary>
+        private int VisibleDrawnCount()
+        {
+            if (!DrawingActive) return 0;
+            int n = 0;
+            foreach (var id in _viewNodes) if (RecOf(id) is { Shown: true, C: null }) n++;
+            return n;
+        }
+
+        /// <summary>
+        /// Gives drawn nodes the containers' bitmap cache, from the same per-frame budget. Uncached, every drawn node's
+        /// vectors and text re-rasterize on the render thread each pan frame (home run, 500/5000 fit: 82 ms pan frames
+        /// against 16.6 with cached containers).
+        /// </summary>
+        private void CacheDrawn(CacheMode? cache, double scale, ref double budget, ref bool deferred, ref int changed)
+        {
+            if (_nodeLayer == null) return;
+            if (cache == null)
+            {
+                foreach (var r in _recs) if (r?.V != null && r.V.CacheMode != null) { r.V.CacheMode = null; Diagnostics.CacheModeChanges++; }
+                return;
+            }
+            if (!DrawingActive) return;
+            for (int pass = 0; pass < 2; pass++)
+                foreach (var id in _viewNodes)
+                {
+                    var r = RecOf(id);
+                    var v = r?.V;
+                    if (r == null || v == null || !r.Shown || ReferenceEquals(v.CacheMode, cache)) continue;
+                    if (pass == 0 && NodeCachePolicy.IsSharp((v.CacheMode as BitmapCache)?.RenderAtScale, scale)) continue;
+                    if (_frame - r.DrawnFrame < 2) { deferred = true; continue; }
+                    if (budget <= 0) { deferred = true; continue; }
+                    var b = _graph.GetNodeBounds(id);
+                    budget -= 1 + b.Width * b.Height * scale * scale / NodeCachePixelUnit;
+                    v.CacheMode = cache;
+                    changed++;
+                    Diagnostics.VisibleCacheModeChanges++;
+                    Diagnostics.CacheModeChanges++;
+                }
+        }
+
         private bool CanDraw(NodeRec r) => r.Layout != null && (r.FromSnapshot ? r.Snapshot != null : NodeDrawer != null);
 
         private void DrawRec(NodeRec r)
@@ -616,6 +659,7 @@ namespace FastNodes
             Diagnostics.NodeDraws++;
             Diagnostics.NodeDrawMs += EditorDiagnostics.Since(t0);
             r.DrawnSelected = ctx.IsSelected;
+            r.DrawnFrame = _frame;
             r.Stale = false;
             if (!r.Shown) { r.Shown = true; _shownCount++; }
         }

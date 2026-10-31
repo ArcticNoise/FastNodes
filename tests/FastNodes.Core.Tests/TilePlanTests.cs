@@ -21,6 +21,13 @@ public class TilePlanTests
     public void Visible_stale_tiles_draw_now(bool visible, bool content, bool stale, bool expected)
         => Assert.Equal(expected, TilePlan.MustDrawNow(visible, content, stale));
 
+    [Theory]
+    [InlineData(true, true, true)]   // visible hole: a new level with no older level under it draws past the budget
+    [InlineData(true, false, false)] // an older level still shows the wires there
+    [InlineData(false, true, false)] // margin holes wait
+    public void Visible_uncovered_tiles_draw_now(bool visible, bool uncovered, bool expected)
+        => Assert.Equal(expected, TilePlan.MustDrawNow(visible, false, false, uncovered));
+
     [Fact]
     public void Enumerate_covers_the_area_with_origin_anchored_tiles()
     {

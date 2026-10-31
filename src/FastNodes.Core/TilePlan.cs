@@ -53,8 +53,12 @@ namespace FastNodes.Core
         /// wrong wires (a drag split: the dragged node's wires at their old place) until it redraws, so it never waits.
         /// Playground 500/5000: the split's stale tiles waited out the whole drag behind the node-cache wait (every drag frame
         /// changes a node cache), which showed the old wires for about 0.5 s.
+        /// A visible tile that nothing covers (no bitmap at this level and no older level under it) shows a hole with no
+        /// wires, so it never waits either. Home run, 500/5000: after FitToContent changed the zoom, the new level drew 300-500
+        /// connections a frame over about 24 frames and the view showed empty regions meanwhile.
         /// </summary>
-        public static bool MustDrawNow(bool visible, bool content, bool stale) => visible && (content || stale);
+        public static bool MustDrawNow(bool visible, bool content, bool stale, bool uncovered = false)
+            => visible && (content || stale || uncovered);
 
         /// <summary>World edge of a tile at <paramref name="scale"/> device pixels per world unit.</summary>
         public static double WorldSize(double scale) => TilePixels / scale;

@@ -111,8 +111,10 @@ namespace FastNodes
             for (int i = 0; i < _tileKeys.Count; i++)
             {
                 var k = _tileKeys[i];
-                bool visible = TilePlan.TileBox(k, cur.World).Intersects(view);
-                if (!TilePlan.MustDrawNow(visible, content, _tileStale.Contains(k)) && drawnTiles > 0 && cost >= budget) { more = true; continue; }
+                Box tileBox = TilePlan.TileBox(k, cur.World);
+                bool visible = tileBox.Intersects(view);
+                bool uncovered = visible && !cur.Tiles.ContainsKey(k) && (_tilePrev == null || !CoversBox(_tilePrev, tileBox));
+                if (!TilePlan.MustDrawNow(visible, content, _tileStale.Contains(k), uncovered) && drawnTiles > 0 && cost >= budget) { more = true; continue; }
                 cost += DrawTile(cur, k);
                 drawnTiles++;
             }
