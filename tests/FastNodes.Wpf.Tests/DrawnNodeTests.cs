@@ -1,3 +1,4 @@
+using System.Linq;
 using System.IO;
 using System.Collections.ObjectModel;
 using System.Reflection;
@@ -194,6 +195,28 @@ namespace FastNodes.Wpf.Tests
             Assert.Equal(60 + TNodeDrawer.OutCenter.X, p.X, 3);
             Assert.Equal(90 + TNodeDrawer.OutCenter.Y, p.Y, 3);
         });
+
+        [Fact]
+        public void Dragging_more_selected_nodes_than_the_realize_limit_moves_all_of_them() => Sta(f =>
+        {
+            // Regression: select-all + drag crashed with ArgumentOutOfRange when a dragged node past the last realized id was drawn.
+            int n = f.Editor.RealizeSelectedLimit + 4;
+            Assert.Equal(n, f.Nodes.Count);
+            f.Editor.SelectAll();
+            f.Settle();
+            Assert.Equal(0, f.Editor.RealizedNodeCount);
+            var before = f.Nodes.Select(x => x.Position).ToList();
+            var ctl = (InteractionController)typeof(NodeEditor).GetField("_ctl", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(f.Editor)!;
+            Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
+            for (int i = 1; i <= 5; i++) { ctl.PointerMove(new Vec(60 + 10 * i, 60 + 5 * i)); f.Settle(1); }
+            ctl.PointerUp(new Vec(110, 85), PointerButton.Left);
+            f.Settle();
+            for (int i = 0; i < n; i++)
+            {
+                Assert.Equal(before[i].X + 50, f.Nodes[i].Position.X, 3);
+                Assert.Equal(before[i].Y + 25, f.Nodes[i].Position.Y, 3);
+            }
+        }, nodes: 20);
 
         [Fact]
         public void Selecting_a_node_realizes_it_with_sockets_at_the_described_anchors() => Sta(f =>

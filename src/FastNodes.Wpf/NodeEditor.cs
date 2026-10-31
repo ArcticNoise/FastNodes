@@ -981,7 +981,7 @@ namespace FastNodes
             {
                 for (int i = 0; i < nodes.Count; i++)
                 {
-                    var c = _nodes[nodes[i].Value];
+                    var c = ContainerOf(nodes[i]);
                     if (c == null) { MoveDrawn(nodes[i]); continue; }
                     var b = _graph.GetNodeBounds(nodes[i]);
                     c.Location = new Point(b.X, b.Y);
@@ -999,7 +999,7 @@ namespace FastNodes
                     // Split once per drag: the static layer drops every attached connection, the rigid layer takes the ones
                     // with both ends moving, and the live layer redraws the rest each step.
                     _drag.Begin(_graph, nodes, Has(ConnectionRenderFeatures.RigidDrag));
-                    for (int i = 0; i < nodes.Count; i++) { var c = _nodes[nodes[i].Value]; if (c != null) c.IsDragging = true; }
+                    for (int i = 0; i < nodes.Count; i++) { var c = ContainerOf(nodes[i]); if (c != null) c.IsDragging = true; }
                     StaticSplitChanged(_drag.All);
                     _rigidDirty = true;
                 }
@@ -1008,7 +1008,7 @@ namespace FastNodes
             else
             {
                 if (_ctl.Mode == InteractionMode.DraggingNodes)
-                    for (int i = 0; i < nodes.Count; i++) { var c = _nodes[nodes[i].Value]; if (c != null && !c.IsDragging) c.IsDragging = true; }
+                    for (int i = 0; i < nodes.Count; i++) { var c = ContainerOf(nodes[i]); if (c != null && !c.IsDragging) c.IsDragging = true; }
                 _staticDirty = true;
             }
             _cullDirty = true;
@@ -1869,6 +1869,10 @@ namespace FastNodes
             b.Freeze();
             return b;
         }
+
+        /// <summary>The node's control, or null while it is drawn. <see cref="_nodes"/> only grows as controls are created, so a
+        /// drawn node whose id is past the last realized one has no slot: index it only through here.</summary>
+        private NodeContainer? ContainerOf(NodeId id) => id.Value >= 0 && id.Value < _nodes.Count ? _nodes[id.Value] : null;
 
         private static void SetAt<T>(List<T?> list, int index, T? value) where T : class
         {
