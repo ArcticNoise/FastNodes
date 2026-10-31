@@ -23,6 +23,7 @@
                             BorderThickness="{TemplateBinding BorderThickness}">
                         <Canvas x:Name="PART_World">
                             <local:DrawingLayer x:Name="PART_Connections" />
+                            <local:NodeDrawingLayer x:Name="PART_Nodes" />
                             <ItemsPresenter />
                             <local:DrawingLayer x:Name="PART_Overlay" />
                         </Canvas>

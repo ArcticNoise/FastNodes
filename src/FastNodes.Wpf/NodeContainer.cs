@@ -143,6 +143,12 @@ namespace FastNodes
             Editor?.OnContainerLocationChanged(this);
         }
 
+        protected override void OnIsKeyboardFocusWithinChanged(DependencyPropertyChangedEventArgs e)
+        {
+            base.OnIsKeyboardFocusWithinChanged(e);
+            Editor?.OnContainerFocusChanged(this, (bool)e.NewValue);
+        }
+
         private void OnIsSelectedChanged()
         {
             Editor?.OnContainerSelectionChanged(this);

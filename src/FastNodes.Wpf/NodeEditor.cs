@@ -42,7 +42,8 @@ namespace FastNodes
 
         private readonly List<NodeContainer?> _nodes = new List<NodeContainer?>();
         private readonly List<Socket?> _sockets = new List<Socket?>();
-        private readonly Dictionary<object, Socket> _socketByItem = new Dictionary<object, Socket>(RefComparer.Instance);
+        private readonly Dictionary<object, SocketId> _socketIdByItem = new Dictionary<object, SocketId>(RefComparer.Instance);
+        private readonly List<object?> _socketItems = new List<object?>();
         private readonly List<object?> _connItems = new List<object?>();
         private readonly Dictionary<object, ConnectionId> _connByItem = new Dictionary<object, ConnectionId>(RefComparer.Instance);
         private readonly HashSet<object> _unresolved = new HashSet<object>(RefComparer.Instance);
@@ -598,8 +599,8 @@ namespace FastNodes
         /// <summary>World-space center of a realized socket, or null.</summary>
         public Point? GetSocketPosition(object socketItem)
         {
-            if (socketItem != null && _socketByItem.TryGetValue(socketItem, out var s) && s.Id.HasValue)
-                return _graph.GetSocketPosition(s.Id.Value).ToPoint();
+            if (socketItem != null && _socketIdByItem.TryGetValue(socketItem, out var s))
+                return _graph.GetSocketPosition(s).ToPoint();
             return null;
         }
 
@@ -617,6 +618,7 @@ namespace FastNodes
             _world = GetTemplateChild(PartWorld) as FrameworkElement;
             _connLayer = GetTemplateChild(PartConnections) as DrawingLayer;
             _overlay = GetTemplateChild(PartOverlay) as DrawingLayer;
+            SetNodeLayer(GetTemplateChild(PartNodes) as NodeDrawingLayer);
             if (_world != null) _world.RenderTransform = _view;
             _staticDirty = _overlayDirty = true;
             Schedule();
@@ -633,12 +635,16 @@ namespace FastNodes
             var c = (NodeContainer)element;
             c.Editor = this;
             c.Item = item;
-            var id = _graph.AddNode(new Box(c.Location.X, c.Location.Y, 0, 0));
+            var rec = EnsureRec(item, c.Location);
+            var id = rec.Id;
+            rec.C = c;
+            rec.DropFrame = -1;
             c.Id = id;
             SetAt(_nodes, id.Value, c);
             foreach (var s in c.Sockets) RegisterSocket(c, s);
             if (c.IsSelected) OnContainerSelectionChanged(c);
-            DeferIfLoadIsLarge(c);
+            else if (rec.Layout != null && _ctl.IsSelected(id)) { _syncSelection = true; c.IsSelected = true; _syncSelection = false; }
+            if (rec.Layout == null) DeferIfLoadIsLarge(c);
             _cullDirty = true;
             Schedule();
             Diagnostics.ContainersPrepared++;
@@ -654,10 +660,10 @@ namespace FastNodes
             {
                 foreach (var s in c.Sockets) UnregisterSocket(s);
                 var id = c.Id.Value;
-                _ctl.Forget(id);
-                _graph.RemoveNode(id);
                 _nodes[id.Value] = null;
-                if (_drag.Active) ReleaseDrag();
+                var rec = RecOf(id);
+                if (rec != null) rec.C = null;
+                if (!_derealizing) RemoveRec(rec, id);
             }
             c.Id = null;
             c.Editor = null;
@@ -704,18 +710,26 @@ namespace FastNodes
             object? item = s.Identity;
             if (item == null) return;
             long t0 = EditorDiagnostics.Now();
+            if (_socketIdByItem.TryGetValue(item, out var described) && _graph.GetSocketNode(described) == c.Id.Value
+                && _sockets[described.Value] == null && IsDescribedSocket(described))
+            {
+                // The drawn node already has this socket and its connections: the element only takes it over.
+                s.Id = described;
+                s.RegisteredItem = item;
+                _sockets[described.Value] = s;
+                s.IsConnected = _graph.ConnectionCountOf(described) > 0;
+                UpdateSocketAnchor(c, s);
+                Diagnostics.SocketRegistrations++;
+                return;
+            }
             var id = _graph.AddSocket(c.Id.Value, s.Direction, Vec.Zero, 0);
             s.Id = id;
             s.RegisteredItem = item;
             SetAt(_sockets, id.Value, s);
-            _socketByItem[item] = s;
+            SetAt(_socketItems, id.Value, item);
+            _socketIdByItem[item] = id;
             UpdateSocketAnchor(c, s);
-            if (_waiting.TryGetValue(item, out var list))
-            {
-                _waiting.Remove(item);
-                foreach (var conn in list)
-                    if (_unresolved.Remove(conn)) TryResolve(conn);
-            }
+            ResolveWaiting(item);
             Diagnostics.SocketRegistrations++;
             Diagnostics.SocketRegistrationMs += EditorDiagnostics.Since(t0);
         }
@@ -725,6 +739,37 @@ namespace FastNodes
             if (!s.Id.HasValue) return;
             var id = s.Id.Value;
             var item = s.RegisteredItem!;
+            if (_dropTarget == s) _dropTarget = null;
+            if (IsDescribedSocket(id) && _derealizing)
+            {
+                _sockets[id.Value] = null;
+                RestoreSpecAnchor(id);
+                s.Id = null;
+                s.RegisteredItem = null;
+                s.IsConnected = false;
+                s.DropState = SocketDropState.None;
+                return;
+            }
+            RemoveGraphSocket(id, item);
+            s.Id = null;
+            s.RegisteredItem = null;
+            s.IsConnected = false;
+            s.DropState = SocketDropState.None;
+        }
+
+        private void ResolveWaiting(object item)
+        {
+            if (_waiting.TryGetValue(item, out var list))
+            {
+                _waiting.Remove(item);
+                foreach (var conn in list)
+                    if (_unresolved.Remove(conn)) TryResolve(conn);
+            }
+        }
+
+        /// <summary>Removes a socket from the graph; its connections go back to waiting for the socket item.</summary>
+        private void RemoveGraphSocket(SocketId id, object item)
+        {
             var conns = _graph.ConnectionsOfSocketRaw(id);
             while (conns.Count > 0)
             {
@@ -738,12 +783,8 @@ namespace FastNodes
             }
             _graph.RemoveSocket(id);
             _sockets[id.Value] = null;
-            if (_socketByItem.TryGetValue(item, out var cur) && cur == s) _socketByItem.Remove(item);
-            if (_dropTarget == s) _dropTarget = null;
-            s.Id = null;
-            s.RegisteredItem = null;
-            s.IsConnected = false;
-            s.DropState = SocketDropState.None;
+            _socketItems[id.Value] = null;
+            if (_socketIdByItem.TryGetValue(item, out var cur) && cur == id) _socketIdByItem.Remove(item);
             MarkAllConnectionsDirty();
         }
 
@@ -782,8 +823,10 @@ namespace FastNodes
 
         private void RefreshConnected(SocketId id)
         {
+            if (!_graph.Contains(id)) return;
             var s = _sockets[id.Value];
             if (s != null) s.IsConnected = _graph.ConnectionCountOf(id) > 0;
+            OnDrawnStateChanged(_graph.GetSocketNode(id));
         }
 
         #endregion
@@ -868,9 +911,9 @@ namespace FastNodes
         private bool TryResolve(object item)
         {
             object? a = _sourcePath.GetValue(item), b = _targetPath.GetValue(item);
-            Socket? sa = null, sb = null;
-            bool okA = a != null && _socketByItem.TryGetValue(a, out sa) && sa.Id.HasValue;
-            bool okB = b != null && _socketByItem.TryGetValue(b, out sb) && sb.Id.HasValue;
+            SocketId sa = default, sb = default;
+            bool okA = a != null && _socketIdByItem.TryGetValue(a, out sa);
+            bool okB = b != null && _socketIdByItem.TryGetValue(b, out sb);
             if (!okA || !okB)
             {
                 _unresolved.Add(item);
@@ -878,7 +921,7 @@ namespace FastNodes
                 if (!okB && b != null) Wait(b, item);
                 return false;
             }
-            SocketId src = sa!.Id!.Value, dst = sb!.Id!.Value;
+            SocketId src = sa, dst = sb;
             if (_graph.GetSocketDirection(src) == SocketDirection.Input && _graph.GetSocketDirection(dst) == SocketDirection.Output)
             {
                 var t = src; src = dst; dst = t;
@@ -886,8 +929,8 @@ namespace FastNodes
             var cid = _graph.Connect(src, dst);
             SetAt(_connItems, cid.Value, item);
             _connByItem[item] = cid;
-            sa.IsConnected = true;
-            sb.IsConnected = true;
+            RefreshConnected(sa);
+            RefreshConnected(sb);
             _staticDirty = true;
             MarkAllConnectionsDirty();
             return true;
@@ -939,7 +982,7 @@ namespace FastNodes
                 for (int i = 0; i < nodes.Count; i++)
                 {
                     var c = _nodes[nodes[i].Value];
-                    if (c == null) continue;
+                    if (c == null) { MoveDrawn(nodes[i]); continue; }
                     var b = _graph.GetNodeBounds(nodes[i]);
                     c.Location = new Point(b.X, b.Y);
                     int z = _graph.GetZ(nodes[i]);
@@ -985,6 +1028,7 @@ namespace FastNodes
                     }
             }
             finally { _syncSelection = false; }
+            OnDrawnSelectionChanged();
             int selConns = _ctl.SelectedConnections.Count;
             if (selConns > 0 || _lastSelectedConnectionCount > 0) { _staticDirty = true; _liveDirty = _rigidDirty = _drag.Active; Schedule(); }
             _lastSelectedConnectionCount = selConns;
@@ -1016,7 +1060,7 @@ namespace FastNodes
             var cmd = DeleteNodesCommand;
             if (cmd == null) return;
             var items = new List<object>();
-            foreach (var n in nodes) { var c = _nodes[n.Value]; if (c?.Item != null) items.Add(c.Item); }
+            foreach (var n in nodes) { var item = RecOf(n)?.Item; if (item != null) items.Add(item); }
             if (items.Count > 0 && cmd.CanExecute(items)) cmd.Execute(items);
         }
 
@@ -1041,10 +1085,10 @@ namespace FastNodes
 
         private ConnectionRequest? MakeRequest(SocketId source, SocketId target)
         {
-            var s = _sockets[source.Value];
-            var t = _sockets[target.Value];
-            if (s?.RegisteredItem == null || t?.RegisteredItem == null) return null;
-            return new ConnectionRequest(s.RegisteredItem, t.RegisteredItem, s.Container?.Item, t.Container?.Item);
+            object? s = source.Value < _socketItems.Count ? _socketItems[source.Value] : null;
+            object? t = target.Value < _socketItems.Count ? _socketItems[target.Value] : null;
+            if (s == null || t == null) return null;
+            return new ConnectionRequest(s, t, RecOf(_graph.GetSocketNode(source))?.Item, RecOf(_graph.GetSocketNode(target))?.Item);
         }
 
         #endregion
@@ -1058,6 +1102,7 @@ namespace FastNodes
             var button = Conv.Button(e.ChangedButton);
             if (!button.HasValue) return;
             _lastPointer = e.GetPosition(this);
+            if (!_activeButton.HasValue) UpdateHover(_lastPointer);
             if (!_activeButton.HasValue && !IsKeyboardFocusWithin) Focus();
             if (_ctl.PointerDown(_lastPointer.ToVec(), button.Value, Conv.Modifiers()))
             {
@@ -1074,7 +1119,7 @@ namespace FastNodes
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            if (!_activeButton.HasValue) return;
+            if (!_activeButton.HasValue) { UpdateHover(e.GetPosition(this)); return; }
             _lastPointer = e.GetPosition(this);
             _ctl.PointerMove(_lastPointer.ToVec());
             e.Handled = true;
@@ -1282,6 +1327,7 @@ namespace FastNodes
             if (_staticDirty && _dragHeld) ReleaseDrag(); // any static render merges a held drag: it costs the same
             if (_drag.Active && !_rigidDirty) TrackRigid();
             if (_unrealized.Count > 0) RealizePending();
+            if (_realizeDirty || _cullDirty) ApplyRealization();
             if (_cullDirty)
             {
                 _cullDirty = false;

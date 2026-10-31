@@ -1,0 +1,673 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using FastNodes.Core;
+
+namespace FastNodes
+{
+    // Drawn nodes: every item has a record and a graph node; only the nodes that need one get a container.
+    public partial class NodeEditor
+    {
+        public const string PartNodes = "PART_Nodes";
+
+        internal sealed class NodeRec
+        {
+            public NodeId Id;
+            public object Item = null!;
+            public NodeContainer? C;
+            /// <summary>Set when the node can be drawn: from the drawer, or from a snapshot.</summary>
+            public NodeLayout? Layout;
+            public BitmapSource? Snapshot;
+            public bool FromSnapshot;
+            /// <summary>Where the capture sits relative to the node's top-left; wider than the node when sockets overhang it.</summary>
+            public Rect SnapshotRect;
+            public DrawingVisual? V;
+            public bool Shown, Stale = true, DrawnSelected, Subscribed;
+            public long DropFrame = -1;
+        }
+
+        private readonly Dictionary<object, NodeRec> _recByItem = new Dictionary<object, NodeRec>(RefComparer.Instance);
+        private readonly List<NodeRec?> _recs = new List<NodeRec?>();
+        private readonly HashSet<NodeRec> _realized = new HashSet<NodeRec>();
+        private readonly HashSet<int> _describedSockets = new HashSet<int>();
+        private readonly RealizationTracker _tracker = new RealizationTracker();
+        private readonly HashSet<NodeId> _wanted = new HashSet<NodeId>();
+        private readonly List<NodeId> _viewNodes = new List<NodeId>();
+        private readonly List<NodeRec> _recScratch = new List<NodeRec>();
+        private NodeDrawingLayer? _nodeLayer;
+        private NodeCanvas? _nodesHost;
+        private MemberPath? _locPath, _selPath;
+        private NodeDrawContext? _drawCtx;
+        private DispatcherTimer? _lingerTimer;
+        private NodeId? _hover;
+        private RealizeReason _hoverReason;
+        private bool _derealizing, _realizeDirty, _recsDirty, _zoomRealizing;
+        private int _shownCount;
+
+        #region Dependency properties
+
+        public static readonly DependencyProperty NodeDrawerProperty = DependencyProperty.Register(
+            nameof(NodeDrawer), typeof(INodeDrawer), typeof(NodeEditor),
+            new PropertyMetadata(null, (d, e) => ((NodeEditor)d).OnDrawingModeChanged()));
+
+        /// <summary>
+        /// Draws idle nodes instead of creating their controls. Needs <see cref="NodeLocationPath"/>. A node gets its control
+        /// while hovered or near the cursor, selected (up to <see cref="RealizeSelectedLimit"/> nodes), focused, or zoomed past
+        /// <see cref="RealizeZoomThreshold"/>, and keeps it <see cref="RealizeLingerMs"/> after.
+        /// </summary>
+        public INodeDrawer? NodeDrawer
+        {
+            get => (INodeDrawer?)GetValue(NodeDrawerProperty);
+            set => SetValue(NodeDrawerProperty, value);
+        }
+
+        public static readonly DependencyProperty DrawIdleNodesProperty = DependencyProperty.Register(
+            nameof(DrawIdleNodes), typeof(bool), typeof(NodeEditor),
+            new PropertyMetadata(false, (d, e) => ((NodeEditor)d).OnDrawingModeChanged()));
+
+        /// <summary>
+        /// Draws idle nodes the <see cref="NodeDrawer"/> does not describe (or every node, without one) from a snapshot of
+        /// their control: each node is created once, captured with <see cref="RenderTargetBitmap"/>, then dropped. Any change
+        /// the item reports, other than its location, takes a new snapshot. Needs <see cref="NodeLocationPath"/>.
+        /// </summary>
+        public bool DrawIdleNodes
+        {
+            get => (bool)GetValue(DrawIdleNodesProperty);
+            set => SetValue(DrawIdleNodesProperty, value);
+        }
+
+        public static readonly DependencyProperty NodeLocationPathProperty = DependencyProperty.Register(
+            nameof(NodeLocationPath), typeof(string), typeof(NodeEditor),
+            new PropertyMetadata(null, (d, e) => ((NodeEditor)d).OnDrawingModeChanged()));
+
+        /// <summary>Path from a node item to its <see cref="Point"/> location, the same one the container's Location binds to.</summary>
+        public string? NodeLocationPath
+        {
+            get => (string?)GetValue(NodeLocationPathProperty);
+            set => SetValue(NodeLocationPathProperty, value);
+        }
+
+        public static readonly DependencyProperty NodeSelectedPathProperty = DependencyProperty.Register(
+            nameof(NodeSelectedPath), typeof(string), typeof(NodeEditor),
+            new PropertyMetadata(null, (d, e) => ((NodeEditor)d).OnDrawingModeChanged()));
+
+        /// <summary>Optional path from a node item to its bool selection, the same one the container's IsSelected binds to.</summary>
+        public string? NodeSelectedPath
+        {
+            get => (string?)GetValue(NodeSelectedPathProperty);
+            set => SetValue(NodeSelectedPathProperty, value);
+        }
+
+        public static readonly DependencyProperty RealizeZoomThresholdProperty = DependencyProperty.Register(
+            nameof(RealizeZoomThreshold), typeof(double), typeof(NodeEditor),
+            new PropertyMetadata(double.PositiveInfinity, (d, e) => ((NodeEditor)d).MarkRealize()));
+
+        /// <summary>At this zoom or above every node in view gets its control. Default: never.</summary>
+        public double RealizeZoomThreshold
+        {
+            get => (double)GetValue(RealizeZoomThresholdProperty);
+            set => SetValue(RealizeZoomThresholdProperty, value);
+        }
+
+        public static readonly DependencyProperty RealizeLingerMsProperty = DependencyProperty.Register(
+            nameof(RealizeLingerMs), typeof(double), typeof(NodeEditor),
+            new PropertyMetadata(400.0, (d, e) => { var ed = (NodeEditor)d; ed._tracker.LingerMs = (double)e.NewValue; ed.MarkRealize(); }));
+
+        /// <summary>How long a node keeps its control after the last reason for it ends, so a passing cursor does not churn.</summary>
+        public double RealizeLingerMs
+        {
+            get => (double)GetValue(RealizeLingerMsProperty);
+            set => SetValue(RealizeLingerMsProperty, value);
+        }
+
+        /// <summary>Selected nodes get controls while at most this many are selected; past it they stay drawn.</summary>
+        public int RealizeSelectedLimit { get; set; } = 16;
+
+        #endregion
+
+        #region Public
+
+        /// <summary>Node containers that exist now.</summary>
+        public int RealizedNodeCount => NodesHost?.Children.Count ?? 0;
+
+        /// <summary>Nodes shown by their drawing (no control, or a control not rendered yet).</summary>
+        public int DrawnNodeCount => _shownCount;
+
+        /// <summary>Redraws one drawn item, or all of them. Call it when a change the item does not report alters its look.</summary>
+        public void InvalidateNodeDrawing(object? item = null)
+        {
+            if (item != null) { if (_recByItem.TryGetValue(item, out var r)) MarkStale(r); }
+            else foreach (var r in _recByItem.Values) MarkStale(r);
+            _cullDirty = true;
+            Schedule();
+        }
+
+        #endregion
+
+        internal NodeCanvas? NodesHost
+        {
+            get => _nodesHost;
+            set
+            {
+                if (_nodesHost == value) return;
+                _nodesHost = value;
+                _recsDirty = true;
+                MarkRealize();
+            }
+        }
+
+        /// <summary>Whether items get containers lazily; otherwise the canvas realizes every item, as before.</summary>
+        internal bool DrawingActive => (NodeDrawer != null || DrawIdleNodes) && _locPath != null && _nodeLayer != null;
+
+        internal bool RealizesAllNodes => !DrawingActive;
+
+        private void MarkRealize()
+        {
+            _realizeDirty = true;
+            Schedule();
+        }
+
+        private void SetNodeLayer(NodeDrawingLayer? layer)
+        {
+            if (_nodeLayer == layer) return;
+            _nodeLayer = layer;
+            OnDrawingModeChanged();
+        }
+
+        private void OnDrawingModeChanged()
+        {
+            _locPath = string.IsNullOrWhiteSpace(NodeLocationPath) ? null : new MemberPath(NodeLocationPath!);
+            _selPath = string.IsNullOrWhiteSpace(NodeSelectedPath) ? null : new MemberPath(NodeSelectedPath!);
+            _recScratch.Clear();
+            foreach (var r in _recByItem.Values) if (r.C == null) _recScratch.Add(r);
+            foreach (var r in _recScratch) RemoveRec(r, r.Id);
+            _recScratch.Clear();
+            foreach (var r in _recByItem.Values) { r.V = null; r.Shown = false; }
+            _shownCount = 0;
+            _nodeLayer?.Clear();
+            _tracker.ClearReason((RealizeReason)0x7FFFFFFF, 0);
+            _hover = null;
+            // Containers come back through the generator in the new mode (all of them, or only the wanted ones).
+            if (Items.Count > 0) Items.Refresh();
+            _recsDirty = true;
+            MarkRealize();
+        }
+
+        protected override void OnItemsChanged(NotifyCollectionChangedEventArgs e)
+        {
+            base.OnItemsChanged(e);
+            if (!DrawingActive) return;
+            switch (e.Action)
+            {
+                case NotifyCollectionChangedAction.Add:
+                    foreach (var item in e.NewItems!) if (item != null) EnsureRec(item, null);
+                    break;
+                case NotifyCollectionChangedAction.Remove:
+                    foreach (var item in e.OldItems!) RemoveDrawnItem(item);
+                    break;
+                case NotifyCollectionChangedAction.Replace:
+                    foreach (var item in e.OldItems!) RemoveDrawnItem(item);
+                    foreach (var item in e.NewItems!) if (item != null) EnsureRec(item, null);
+                    break;
+                case NotifyCollectionChangedAction.Move:
+                    break;
+                default:
+                    _recsDirty = true;
+                    break;
+            }
+            MarkRealize();
+        }
+
+        private void RemoveDrawnItem(object? item)
+        {
+            // A realized item goes when the generator clears its container.
+            if (item != null && _recByItem.TryGetValue(item, out var r) && r.C == null) RemoveRec(r, r.Id);
+        }
+
+        private void SyncRecs()
+        {
+            _recsDirty = false;
+            var present = new HashSet<object>(RefComparer.Instance);
+            foreach (var item in Items) if (item != null) present.Add(item);
+            _recScratch.Clear();
+            foreach (var r in _recByItem.Values) if (r.C == null && !present.Contains(r.Item)) _recScratch.Add(r);
+            foreach (var r in _recScratch) RemoveRec(r, r.Id);
+            _recScratch.Clear();
+            foreach (var item in present) EnsureRec(item, null);
+        }
+
+        internal NodeRec? RecOf(NodeId id) => id.Value >= 0 && id.Value < _recs.Count ? _recs[id.Value] : null;
+
+        private Point ReadLocation(object item) => _locPath?.GetValue(item) is Point p ? p : default;
+
+        /// <summary>The item's record and graph node, created once per item; Prepare and the item sync both call it.</summary>
+        internal NodeRec EnsureRec(object item, Point? location)
+        {
+            if (_recByItem.TryGetValue(item, out var r)) return r;
+            bool active = DrawingActive;
+            NodeLayout? layout = active ? NodeDrawer?.Describe(item) : null;
+            Point p = location ?? ReadLocation(item);
+            var id = _graph.AddNode(new Box(p.X, p.Y, layout?.Size.X ?? 0, layout?.Size.Y ?? 0));
+            r = new NodeRec { Id = id, Item = item, Layout = layout };
+            SetAt(_recs, id.Value, r);
+            _recByItem[item] = r;
+            if (layout != null)
+            {
+                foreach (var spec in layout.Sockets)
+                {
+                    var sid = _graph.AddSocket(id, spec.Direction, spec.Center, spec.Radius);
+                    SetAt(_sockets, sid.Value, null);
+                    SetAt(_socketItems, sid.Value, spec.Identity);
+                    _socketIdByItem[spec.Identity] = sid;
+                    _describedSockets.Add(sid.Value);
+                    ResolveWaiting(spec.Identity);
+                }
+                Subscribe(r);
+            }
+            if (active)
+            {
+                if (_selPath?.GetValue(item) is true && !_ctl.IsSelected(id)) _ctl.SetSelected(id, true);
+                if (layout == null) _tracker.Set(id, RealizeReason.Pinned, true, NowMs());
+                _cullDirty = true;
+                MarkRealize();
+            }
+            return r;
+        }
+
+        private void RemoveRec(NodeRec? r, NodeId id)
+        {
+            _ctl.Forget(id);
+            _tracker.Forget(id);
+            if (_hover == id) _hover = null;
+            if (_drag.Active) ReleaseDrag();
+            if (r != null)
+            {
+                var sockets = new List<int>(_graph.SocketsOfNodeRaw(id));
+                foreach (int sv in sockets)
+                {
+                    var sid = new SocketId(sv);
+                    var s = _sockets[sv];
+                    if (s != null) { s.Id = null; s.RegisteredItem = null; s.IsConnected = false; s.DropState = SocketDropState.None; }
+                    RemoveGraphSocket(sid, _socketItems[sv]!);
+                    _describedSockets.Remove(sv);
+                }
+                Unsubscribe(r);
+                HideDrawn(r);
+                if (r.V != null) _nodeLayer?.Remove(r.V);
+                r.V = null;
+                _realized.Remove(r);
+                _recByItem.Remove(r.Item);
+                _recs[id.Value] = null;
+            }
+            _graph.RemoveNode(id);
+            _cullDirty = true;
+        }
+
+        private bool IsDescribedSocket(SocketId id) => _describedSockets.Contains(id.Value);
+
+        private void RestoreSpecAnchor(SocketId id)
+        {
+            var layout = RecOf(_graph.GetSocketNode(id))?.Layout;
+            var identity = _socketItems[id.Value];
+            if (layout == null || identity == null) return;
+            foreach (var spec in layout.Sockets)
+                if (ReferenceEquals(spec.Identity, identity))
+                {
+                    int before = _graph.ConnectionVersion;
+                    _graph.SetSocketAnchor(id, spec.Center, spec.Radius);
+                    if (_graph.ConnectionVersion != before) MarkAllConnectionsDirty();
+                    return;
+                }
+        }
+
+        internal bool IsSocketConnected(object identity) =>
+            identity != null && _socketIdByItem.TryGetValue(identity, out var id) && _graph.ConnectionCountOf(id) > 0;
+
+        #region Item notifications
+
+        private void Subscribe(NodeRec r)
+        {
+            if (r.Subscribed || !(r.Item is INotifyPropertyChanged n)) return;
+            n.PropertyChanged += OnItemPropertyChanged;
+            r.Subscribed = true;
+        }
+
+        private void Unsubscribe(NodeRec r)
+        {
+            if (!r.Subscribed) return;
+            ((INotifyPropertyChanged)r.Item).PropertyChanged -= OnItemPropertyChanged;
+            r.Subscribed = false;
+        }
+
+        private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (sender == null || !_recByItem.TryGetValue(sender, out var r) || r.C != null) return; // a container binds it
+            string? name = e.PropertyName;
+            bool all = string.IsNullOrEmpty(name);
+            if (_locPath != null && (all || name == _locPath.FirstName))
+            {
+                var p = ReadLocation(sender);
+                var b = _graph.GetNodeBounds(r.Id);
+                if (p.X != b.X || p.Y != b.Y)
+                {
+                    _graph.MoveNode(r.Id, p.ToVec());
+                    if (r.V != null) r.V.Offset = new Vector(p.X, p.Y);
+                    MarkAllConnectionsDirty();
+                    _cullDirty = true;
+                    Schedule();
+                }
+                if (!all) return;
+            }
+            if (_selPath != null && (all || name == _selPath.FirstName))
+            {
+                bool sel = _selPath.GetValue(sender) is true;
+                if (!_syncSelection && sel != _ctl.IsSelected(r.Id)) _ctl.SetSelected(r.Id, sel);
+                if (!all) return;
+            }
+            MarkStale(r);
+            _cullDirty = true;
+            Schedule();
+        }
+
+        #endregion
+
+        #region State from the editor
+
+        private void MoveDrawn(NodeId id)
+        {
+            var r = RecOf(id);
+            if (r == null) return;
+            var b = _graph.GetNodeBounds(id);
+            if (r.V != null) r.V.Offset = new Vector(b.X, b.Y);
+            _locPath?.SetValue(r.Item, new Point(b.X, b.Y));
+        }
+
+        private void OnDrawnSelectionChanged()
+        {
+            if (!DrawingActive) return;
+            double now = NowMs();
+            _syncSelection = true;
+            try
+            {
+                foreach (var r in _recs)
+                {
+                    if (r == null || r.C != null) continue;
+                    bool sel = _ctl.IsSelected(r.Id);
+                    if (_selPath != null && (_selPath.GetValue(r.Item) is true) != sel) _selPath.SetValue(r.Item, sel);
+                    if (r.Shown && r.DrawnSelected != sel) MarkStale(r);
+                }
+            }
+            finally { _syncSelection = false; }
+            // A selected node gets its control, so a press on its sockets or its content reaches them.
+            _tracker.ClearReason(RealizeReason.Selected, now);
+            var selected = _ctl.SelectedNodes;
+            if (selected.Count <= RealizeSelectedLimit)
+                foreach (var n in selected) _tracker.Set(n, RealizeReason.Selected, true, now);
+            _cullDirty = true;
+            MarkRealize();
+        }
+
+        private void OnDrawnStateChanged(NodeId node)
+        {
+            var r = RecOf(node);
+            if (r == null) return;
+            MarkStale(r);
+            _cullDirty = true;
+            Schedule();
+        }
+
+        private void MarkStale(NodeRec r)
+        {
+            r.Stale = true;
+            if (r.FromSnapshot && r.Snapshot != null && DrawingActive)
+            {
+                // The snapshot no longer shows the item: show its control and take a new one.
+                r.Snapshot = null;
+                _tracker.Set(r.Id, RealizeReason.Pinned, true, NowMs());
+                _realizeDirty = true;
+            }
+        }
+
+        internal void OnContainerFocusChanged(NodeContainer c, bool focused)
+        {
+            if (!c.Id.HasValue || !DrawingActive) return;
+            _tracker.Set(c.Id.Value, RealizeReason.Focused, focused, NowMs());
+            MarkRealize();
+        }
+
+        private void UpdateHover(Point screen)
+        {
+            if (!DrawingActive) return;
+            var vp = _ctl.Viewport;
+            var world = vp.ScreenToWorld(screen.ToVec());
+            var target = NodeHover.Target(_graph, world, 16 / vp.Zoom, out var reason);
+            if (target == _hover && reason == _hoverReason) return;
+            SetHover(target, reason);
+        }
+
+        private void SetHover(NodeId? target, RealizeReason reason)
+        {
+            double now = NowMs();
+            const RealizeReason hoverReasons = RealizeReason.Hovered | RealizeReason.NearSocket;
+            if (_hover.HasValue && _hover != target) _tracker.Set(_hover.Value, hoverReasons, false, now);
+            if (target.HasValue)
+            {
+                _tracker.Set(target.Value, hoverReasons & ~reason, false, now);
+                _tracker.Set(target.Value, reason, true, now);
+            }
+            _hover = target;
+            _hoverReason = reason;
+            MarkRealize();
+        }
+
+        protected override void OnMouseLeave(System.Windows.Input.MouseEventArgs e)
+        {
+            base.OnMouseLeave(e);
+            if (_hover.HasValue && !_activeButton.HasValue) SetHover(null, RealizeReason.None);
+        }
+
+        #endregion
+
+        #region Realization
+
+        private void ApplyRealization()
+        {
+            _realizeDirty = false;
+            var host = NodesHost;
+            if (!DrawingActive || host == null || _nodeLayer == null) return;
+            if (_recsDirty) SyncRecs();
+            double now = NowMs();
+            var d = Diagnostics;
+
+            Box view = _ctl.Viewport.VisibleWorld(ActualWidth, ActualHeight);
+            Box keep = view.Inflate(Math.Max(view.Width, view.Height) * 0.1);
+            _viewNodes.Clear();
+            if (ActualWidth > 0 && ActualHeight > 0) _graph.QueryNodes(keep, _viewNodes);
+
+            bool zoomOn = _ctl.Viewport.Zoom >= RealizeZoomThreshold;
+            if (zoomOn || _zoomRealizing)
+            {
+                _tracker.ClearReason(RealizeReason.Zoom, now);
+                if (zoomOn) foreach (var n in _viewNodes) _tracker.Set(n, RealizeReason.Zoom, true, now);
+                _zoomRealizing = zoomOn;
+            }
+
+            _wanted.Clear();
+            double? next = _tracker.Collect(now, _wanted);
+
+            // Create the wanted containers. Their drawings stay until they have rendered once, so nothing pops.
+            _recScratch.Clear();
+            foreach (var id in _wanted) { var r = RecOf(id); if (r != null && r.C == null) _recScratch.Add(r); }
+            if (_recScratch.Count > 0)
+            {
+                Dictionary<object, int>? index = null;
+                if (_recScratch.Count > 8)
+                {
+                    index = new Dictionary<object, int>(RefComparer.Instance);
+                    for (int i = 0; i < Items.Count; i++) { var it = Items[i]; if (it != null) index[it] = i; }
+                }
+                foreach (var r in _recScratch)
+                {
+                    int i = index != null ? (index.TryGetValue(r.Item, out var k) ? k : -1) : Items.IndexOf(r.Item);
+                    if (i < 0) continue;
+                    host.Realize(i);
+                    if (r.C != null) _realized.Add(r);
+                }
+            }
+
+            // Swap: hide a drawing once its control has rendered; show it before a control goes, drop the control a frame later.
+            _recScratch.Clear();
+            _recScratch.AddRange(_realized);
+            int snapBudget = 8;
+            foreach (var r in _recScratch)
+            {
+                var c = r.C;
+                if (c == null) { _realized.Remove(r); continue; }
+                bool wanted = _wanted.Contains(r.Id);
+                if (wanted)
+                {
+                    r.DropFrame = -1;
+                    if (r.Shown && !c.Pending)
+                    {
+                        if (c.Visibility != Visibility.Visible || (c.SizedFrame >= 0 && _frame > c.SizedFrame)) HideDrawn(r);
+                        else _realizeDirty = true;
+                    }
+                    if (DrawIdleNodes && r.Snapshot == null && _tracker.ReasonsOf(r.Id) == RealizeReason.Pinned && snapBudget > 0
+                        && !c.Pending && c.IsLoaded && c.Visibility == Visibility.Visible && c.SizedFrame >= 0 && _frame > c.SizedFrame + 1
+                        && !c.IsKeyboardFocusWithin)
+                    {
+                        if (TrySnapshot(r)) { snapBudget--; _tracker.Set(r.Id, RealizeReason.Pinned, false, now); next = Math.Min(next ?? double.MaxValue, now + _tracker.LingerMs); }
+                    }
+                    else if (DrawIdleNodes && r.Snapshot == null && _tracker.ReasonsOf(r.Id) == RealizeReason.Pinned) _realizeDirty = true;
+                    continue;
+                }
+                if (!CanDraw(r)) continue;
+                if (r.DropFrame < 0)
+                {
+                    if (!r.Shown || r.Stale) DrawRec(r);
+                    r.DropFrame = _frame;
+                    _realizeDirty = true;
+                }
+                else if (_frame > r.DropFrame)
+                {
+                    _derealizing = true;
+                    try { host.Derealize(c); }
+                    finally { _derealizing = false; }
+                    _realized.Remove(r);
+                    r.DropFrame = -1;
+                    d.NodesDerealized++;
+                }
+                else _realizeDirty = true;
+            }
+            _recScratch.Clear();
+
+            // Draw the idle nodes in view that have no drawing yet, or a stale one.
+            foreach (var id in _viewNodes)
+            {
+                var r = RecOf(id);
+                if (r == null || r.C != null || !CanDraw(r)) continue;
+                if (!r.Shown || r.Stale) DrawRec(r);
+            }
+
+            if (next.HasValue) StartLingerTimer(next.Value - now);
+            if (_realizeDirty) Schedule();
+        }
+
+        private void StartLingerTimer(double ms)
+        {
+            if (_lingerTimer == null)
+            {
+                _lingerTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher);
+                _lingerTimer.Tick += (_, __) => { _lingerTimer!.Stop(); MarkRealize(); };
+            }
+            _lingerTimer.Stop();
+            _lingerTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(1, ms + 1));
+            _lingerTimer.Start();
+        }
+
+        private bool CanDraw(NodeRec r) => r.Layout != null && (r.FromSnapshot ? r.Snapshot != null : NodeDrawer != null);
+
+        private void DrawRec(NodeRec r)
+        {
+            if (_nodeLayer == null) return;
+            if (r.V == null)
+            {
+                r.V = new DrawingVisual();
+                _nodeLayer.Add(r.V);
+            }
+            var b = _graph.GetNodeBounds(r.Id);
+            r.V.Offset = new Vector(b.X, b.Y);
+            var ctx = _drawCtx ??= new NodeDrawContext(this);
+            ctx.IsSelected = _ctl.IsSelected(r.Id);
+            ctx.PixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            long t0 = EditorDiagnostics.Now();
+            using (var dc = r.V.RenderOpen())
+            {
+                if (r.FromSnapshot) dc.DrawImage(r.Snapshot, r.SnapshotRect);
+                else NodeDrawer!.Draw(dc, r.Item, ctx);
+            }
+            Diagnostics.NodeDraws++;
+            Diagnostics.NodeDrawMs += EditorDiagnostics.Since(t0);
+            r.DrawnSelected = ctx.IsSelected;
+            r.Stale = false;
+            if (!r.Shown) { r.Shown = true; _shownCount++; }
+        }
+
+        private void HideDrawn(NodeRec r)
+        {
+            if (!r.Shown) return;
+            r.V?.RenderOpen().Close();
+            r.Shown = false;
+            _shownCount--;
+        }
+
+        /// <summary>Captures an idle realized node and makes it drawable from the capture and its element sockets.</summary>
+        private bool TrySnapshot(NodeRec r)
+        {
+            var c = r.C!;
+            double w = c.ActualWidth, h = c.ActualHeight;
+            if (w <= 0 || h <= 0) return false;
+            var dpi = VisualTreeHelper.GetDpi(this);
+            // Capture everything the container paints, sockets overhanging its edges included, snapped out to whole device pixels.
+            Rect all = VisualTreeHelper.GetDescendantBounds(c);
+            all.Union(new Rect(0, 0, w, h));
+            double sx = dpi.DpiScaleX, sy = dpi.DpiScaleY;
+            double x0 = Math.Floor(all.X * sx) / sx, y0 = Math.Floor(all.Y * sy) / sy;
+            int pw = (int)Math.Ceiling((all.Right - x0) * sx), ph = (int)Math.Ceiling((all.Bottom - y0) * sy);
+            var box = new Rect(x0, y0, pw / sx, ph / sy);
+            var rtb = new RenderTargetBitmap(pw, ph, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+            // Through a brush: Render(c) would apply the container's own offset in the canvas. A brush with Stretch None
+            // aligns the content's painted bounds (all) to the rect's top-left.
+            var dv = new DrawingVisual();
+            var brush = new VisualBrush(c) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top };
+            using (var dc = dv.RenderOpen()) dc.DrawRectangle(brush, null, new Rect(all.X - x0, all.Y - y0, all.Width, all.Height));
+            rtb.Render(dv);
+            rtb.Freeze();
+            var specs = new List<SocketSpec>();
+            foreach (var s in c.Sockets)
+            {
+                if (!s.Id.HasValue || s.RegisteredItem == null || !c.IsAncestorOf(s)) continue;
+                Point center = s.TransformToAncestor(c).Transform(new Point(s.ActualWidth / 2, s.ActualHeight / 2));
+                specs.Add(new SocketSpec(s.RegisteredItem, s.Direction, center.ToVec(), Math.Max(s.ActualWidth, s.ActualHeight) / 2));
+                _describedSockets.Add(s.Id.Value.Value);
+            }
+            r.Layout = new NodeLayout(new Vec(w, h), specs);
+            r.Snapshot = rtb;
+            r.SnapshotRect = box;
+            r.FromSnapshot = true;
+            r.Stale = true;
+            Subscribe(r);
+            Diagnostics.NodeSnapshots++;
+            return true;
+        }
+
+        #endregion
+    }
+}

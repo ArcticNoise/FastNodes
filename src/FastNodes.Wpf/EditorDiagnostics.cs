@@ -29,6 +29,16 @@ namespace FastNodes
         public long SocketRegistrations { get; internal set; }
         public double SocketRegistrationMs { get; internal set; }
         public long ContainersPrepared { get; internal set; }
+
+        /// <summary>Containers dropped because their node went back to being drawn (see <see cref="INodeDrawer"/>).</summary>
+        public long NodesDerealized { get; internal set; }
+
+        /// <summary>Node drawings rendered, and the UI-thread time spent on them.</summary>
+        public long NodeDraws { get; internal set; }
+        public double NodeDrawMs { get; internal set; }
+
+        /// <summary>Idle nodes captured for <see cref="NodeEditor.DrawIdleNodes"/>.</summary>
+        public long NodeSnapshots { get; internal set; }
         public double ContainerPrepareMs { get; internal set; }
 
         /// <summary>Editor per-frame callbacks that did work, and their total time (cull plus connection drawing).</summary>
@@ -111,9 +121,9 @@ namespace FastNodes
         public void Reset()
         {
             CanvasMeasures = CanvasArranges = DirectArranges = ContainerArranges = SocketAnchorUpdates = 0;
-            SocketRegistrations = ContainersPrepared = EditorFrames = VisibilityChanges = CacheModeChanges = VisibleCacheModeChanges = NodesRealizedLate = 0;
+            SocketRegistrations = ContainersPrepared = NodesDerealized = NodeDraws = NodeSnapshots = EditorFrames = VisibilityChanges = CacheModeChanges = VisibleCacheModeChanges = NodesRealizedLate = 0;
             CacheScaleRefreshes = GestureCacheRescales = NodeSharpEvents = ZIndexChanges = StaticRenders = StaticTiles = StaticTileConnections = LiveRenders = RigidRenders = GridRenders = RigidMoves = 0;
-            CanvasMeasureMs = CanvasArrangeMs = SocketRegistrationMs = ContainerPrepareMs = 0;
+            CanvasMeasureMs = CanvasArrangeMs = SocketRegistrationMs = ContainerPrepareMs = NodeDrawMs = 0;
             EditorFrameMs = CullMs = LastNodeSharpMs = NodeSharpMaxMs = StaticRenderMs = LiveRenderMs = RigidRenderMs = 0;
             LastStaticDrawn = LastStaticCacheWidth = LastStaticCacheHeight = LastStaticGeometries = 0;
         }
