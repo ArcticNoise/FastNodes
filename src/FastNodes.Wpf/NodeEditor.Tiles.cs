@@ -222,6 +222,9 @@ namespace FastNodes
 
         private readonly List<TileKey> _tileProbe = new List<TileKey>();
 
+        /// <summary>Opacity of a tile hidden behind <paramref name="prev"/>: cached before the reveal only at the same scale.</summary>
+        private static double HiddenOpacity(TileLevel level, TileLevel prev) => level.Scale == prev.Scale ? HiddenTileOpacity : 0;
+
         private static void Reveal(TileLevel level)
         {
             if (level.Revealed) return;
@@ -259,7 +262,9 @@ namespace FastNodes
             // Behind an older level, only tiles it leaves uncovered show: zoom-out edges fill, nothing visibly draws twice.
             // Not opacity 0: WPF skips caching an invisible bitmap, so the reveal rasterized every hidden tile in one
             // render frame (run D: 250 ms after a select-all drop). At HiddenTileOpacity each caches as it is drawn.
-            if (!level.Revealed && _tilePrev != null && CoversBox(_tilePrev, box)) visual.Opacity = HiddenTileOpacity;
+            // Only a level rebuilt behind a rebased one at the same scale needs that. A zoom level's hidden tiles stay at 0:
+            // caching them cost zoom-out frames (Task E, 6 runs: p95 43.3-57.2 ms at 1/512, 42.0-48.6 at 0).
+            if (!level.Revealed && _tilePrev != null && CoversBox(_tilePrev, box)) visual.Opacity = HiddenOpacity(level, _tilePrev);
             if (level.Tiles.TryGetValue(k, out var old)) level.Root.Children.Remove(old);
             _tileStale.Remove(k);
             level.Tiles[k] = visual;

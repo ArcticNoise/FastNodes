@@ -485,6 +485,19 @@ namespace FastNodes.Wpf.Tests
         }, nodes: 3);
 
         [Fact]
+        public void Only_a_level_rebuilt_at_the_same_scale_caches_its_hidden_tiles()
+        {
+            // Perf guard (Task E): caching a zoom level's hidden tiles cost zoom-out frames. A level rebuilt behind a rebased one
+            // still caches them, or its reveal rasterizes them all in one render frame (run D: 250 ms after a select-all drop).
+            var lt = typeof(NodeEditor).GetNestedType("TileLevel", BindingFlags.NonPublic)!;
+            var m = typeof(NodeEditor).GetMethod("HiddenOpacity", BindingFlags.NonPublic | BindingFlags.Static)!;
+            object L(double s) => Activator.CreateInstance(lt, s)!;
+            Assert.Equal(1.0 / 512, (double)m.Invoke(null, new[] { L(1), L(1) })!);
+            Assert.Equal(0.0, (double)m.Invoke(null, new[] { L(0.5), L(1) })!);
+            Assert.Equal(0.0, (double)m.Invoke(null, new[] { L(2), L(1) })!);
+        }
+
+        [Fact]
         public void Zoomed_out_drawn_nodes_draw_as_one_image_that_matches_the_vector_drawing() => Sta(f =>
         {
             // Perf guard (03bd1c5): at each new zoom the render thread re-realized node text and pens, about 160 ms a zoom-out
