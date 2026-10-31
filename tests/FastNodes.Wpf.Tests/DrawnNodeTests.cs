@@ -565,6 +565,24 @@ namespace FastNodes.Wpf.Tests
         }, nodes: 3);
 
         [Fact]
+        public void A_node_going_back_to_its_drawing_keeps_the_static_wires() => Sta(f =>
+        {
+            // Task H: every control the band select's linger dropped redrew all static wire tiles, then a 300 ms frame.
+            for (int i = 0; i + 1 < f.Nodes.Count; i++) f.Links.Add(new TLink(f.Nodes[i].Outputs[0], f.Nodes[i + 1].Inputs[0]));
+            f.Settle(); Wait(100); f.Settle();
+            var d = f.Editor.Diagnostics;
+            var wires = Shot(f.Editor, WireRect);
+            f.Nodes[1].IsSelected = true; f.Settle(); Wait(100); f.Settle();
+            Assert.True(f.Editor.RealizedNodeCount >= 1, "the selected node has no control");
+            long renders = d.StaticRenders, dropped = d.NodesDerealized;
+            f.Nodes[1].IsSelected = false;
+            Wait(1500); f.Settle();
+            Assert.True(d.NodesDerealized > dropped, "the control was not dropped");
+            Assert.Equal(renders, d.StaticRenders);
+            Assert.True(Diff(wires, Shot(f.Editor, WireRect)) < 0.01, "the wires moved when the node went back to its drawing");
+        }, nodes: 3);
+
+        [Fact]
         public void A_drag_that_leaves_some_wires_behind_splits_them_as_before() => Sta(f =>
         {
             for (int i = 0; i + 1 < f.Nodes.Count; i++) f.Links.Add(new TLink(f.Nodes[i].Outputs[0], f.Nodes[i + 1].Inputs[0]));

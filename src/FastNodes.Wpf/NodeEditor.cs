@@ -668,7 +668,10 @@ namespace FastNodes
             c.Id = null;
             c.Editor = null;
             c.Item = null;
-            _staticDirty = true;
+            // A node going back to its drawing keeps its wires: its described sockets restore their anchors, and an anchor
+            // that moves bumps ConnectionVersion, which redraws the static wires. A full static redraw here cost band select
+            // two 300 ms frames each time the band's linger dropped controls (Task H: 45 tiles, 9000 wire draws a redraw).
+            if (!_derealizing) _staticDirty = true;
             Schedule();
             base.ClearContainerForItemOverride(element, item);
         }
