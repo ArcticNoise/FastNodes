@@ -12,7 +12,7 @@ namespace FastNodes.Playground
     /// </summary>
     public sealed class StressFace : FrameworkElement
     {
-        private const double Width0 = 180, HeaderH = 28, RowH = 24, Pad = 12;
+        internal const double Width0 = 180, HeaderH = 28, RowH = 24, Pad = 12, Height0 = HeaderH + 4 * RowH + 8;
         private static readonly Brush[] Headers = { Frozen(0x2F, 0x6F, 0xB0), Frozen(0xB0, 0x4F, 0x8A), Frozen(0x3C, 0x8A, 0x4F), Frozen(0x6B, 0x6F, 0x78) };
         private static readonly Brush Muted = Frozen(0x9A, 0xA4, 0xB5);
         private static readonly Geometry HeaderShape = MakeHeader();
@@ -25,21 +25,29 @@ namespace FastNodes.Playground
             DataContextChanged += (s, e) => { _node = e.NewValue as StressNode; _title = null; InvalidateVisual(); };
         }
 
-        protected override Size MeasureOverride(Size availableSize) => new Size(Width0, HeaderH + 4 * RowH + 8);
+        protected override Size MeasureOverride(Size availableSize) => new Size(Width0, Height0);
 
         protected override void OnRender(DrawingContext dc)
         {
             if (_node == null) return;
             double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-            dc.DrawGeometry(Headers[(uint)_node.Kind % Headers.Length], null, HeaderShape);
-            _title ??= Text(_node.Title, Brushes.White, FontWeights.SemiBold, dip);
-            dc.DrawText(_title, new Point(10, (HeaderH - _title.Height) / 2));
+            _title ??= Title(_node, dip);
+            Draw(dc, _node, _title, dip);
+        }
+
+        internal static FormattedText Title(StressNode node, double dip) => Text(node.Title, Brushes.White, FontWeights.SemiBold, dip);
+
+        /// <summary>The face at the origin. <see cref="StressNodeDrawer"/> draws the same, so a drawn node matches its control.</summary>
+        internal static void Draw(DrawingContext dc, StressNode node, FormattedText title, double dip)
+        {
+            dc.DrawGeometry(Headers[(uint)node.Kind % Headers.Length], null, HeaderShape);
+            dc.DrawText(title, new Point(10, (HeaderH - title.Height) / 2));
             for (int i = 0; i < 4; i++)
             {
                 double y = HeaderH + i * RowH;
-                var l = Label(_node.Inputs[i].Name, dip);
+                var l = Label(node.Inputs[i].Name, dip);
                 dc.DrawText(l, new Point(Pad, y + (RowH - l.Height) / 2));
-                var r = Label(_node.Outputs[i].Name, dip);
+                var r = Label(node.Outputs[i].Name, dip);
                 dc.DrawText(r, new Point(Width0 - Pad - r.Width, y + (RowH - r.Height) / 2));
             }
         }

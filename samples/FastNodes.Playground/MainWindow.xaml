@@ -135,7 +135,12 @@
                        SelectedConnectionStroke="#FFFFB03B"
                        Background="#FF1B1D22"
                        GridSpacing="32"
-                       GridBrush="#FF30343C">
+                       GridBrush="#FF30343C"
+                       NodeLocationPath="Position"
+                       NodeSelectedPath="IsSelected">
+            <fn:NodeEditor.NodeDrawer>
+                <pg:StressNodeDrawer />
+            </fn:NodeEditor.NodeDrawer>
             <fn:NodeEditor.ItemContainerStyle>
                 <Style TargetType="fn:NodeContainer" BasedOn="{StaticResource {x:Type fn:NodeContainer}}">
                     <Setter Property="Location" Value="{Binding Position}" />

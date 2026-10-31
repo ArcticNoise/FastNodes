@@ -1,0 +1,77 @@
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Media;
+using FastNodes.Core;
+using FastNodes.Demo;
+
+namespace FastNodes.Playground
+{
+    /// <summary>
+    /// Draws an idle stress node as its container would render: the NodeContainer chrome (Generic.xaml: 1.5 border,
+    /// corner radius 6), the <see cref="StressFace"/>, and the eight Socket dots (12 x 12, border 2, at margin -7 off each side).
+    /// </summary>
+    public sealed class StressNodeDrawer : INodeDrawer
+    {
+        private const double Border = 1.5, Corner = 6, SocketSize = 12, SocketBorder = 2, SocketOut = 7;
+        private static readonly Brush Fill = Frozen(0x2B, 0x2F, 0x38);
+        private static readonly Brush SocketFill = Frozen(0x1B, 0x1D, 0x22);
+        private static readonly Pen Edge = FrozenPen(Frozen(0x3D, 0x43, 0x50), Border);
+        private static readonly Pen SelectedEdge = FrozenPen(Frozen(0xFF, 0xB0, 0x3B), Border);
+        private static readonly Dictionary<Brush, Pen> SocketPens = new Dictionary<Brush, Pen>();
+        private static readonly Size Outer = new Size(StressFace.Width0 + 2 * Border, StressFace.Height0 + 2 * Border);
+        private static readonly Geometry Inner = MakeInner();
+
+        public NodeLayout? Describe(object item)
+        {
+            if (!(item is StressNode n)) return null;
+            var specs = new SocketSpec[8];
+            for (int i = 0; i < 4; i++)
+            {
+                double y = SocketY(i);
+                specs[i] = new SocketSpec(n.Inputs[i], SocketDirection.Input, new Vec(InX, y), SocketSize / 2);
+                specs[4 + i] = new SocketSpec(n.Outputs[i], SocketDirection.Output, new Vec(OutX, y), SocketSize / 2);
+            }
+            return new NodeLayout(new Vec(Outer.Width, Outer.Height), specs);
+        }
+
+        public void Draw(DrawingContext dc, object item, NodeDrawContext context)
+        {
+            var n = (StressNode)item;
+            // Border.OnRender: the background fills the inner rect with radius minus half the border; the stroke runs on
+            // the rect inset by half the border.
+            dc.DrawGeometry(Fill, null, Inner);
+            double h = Border / 2;
+            dc.DrawRoundedRectangle(null, context.IsSelected ? SelectedEdge : Edge, new Rect(h, h, Outer.Width - Border, Outer.Height - Border), Corner - h, Corner - h);
+            dc.PushTransform(new TranslateTransform(Border, Border));
+            StressFace.Draw(dc, n, StressFace.Title(n, context.PixelsPerDip), context.PixelsPerDip);
+            dc.Pop();
+            for (int i = 0; i < 4; i++)
+            {
+                DrawSocket(dc, n.Inputs[i], new Point(InX, SocketY(i)), context);
+                DrawSocket(dc, n.Outputs[i], new Point(OutX, SocketY(i)), context);
+            }
+        }
+
+        private static double InX => Border - SocketOut + SocketSize / 2;
+        private static double OutX => Border + StressFace.Width0 + SocketOut - SocketSize / 2;
+        private static double SocketY(int row) => Border + StressFace.HeaderH + row * StressFace.RowH + StressFace.RowH / 2;
+
+        private static void DrawSocket(DrawingContext dc, SocketViewModel s, Point center, NodeDrawContext context)
+        {
+            var brush = s.Brush;
+            if (!SocketPens.TryGetValue(brush, out var pen)) SocketPens[brush] = pen = FrozenPen(brush, SocketBorder);
+            double r = (SocketSize - SocketBorder) / 2;
+            dc.DrawEllipse(context.IsConnected(s) ? brush : SocketFill, pen, center, r, r);
+        }
+
+        private static Geometry MakeInner()
+        {
+            var g = new RectangleGeometry(new Rect(Border, Border, StressFace.Width0, StressFace.Height0), Corner - Border / 2, Corner - Border / 2);
+            g.Freeze();
+            return g;
+        }
+
+        private static Brush Frozen(byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromRgb(r, g, b)); x.Freeze(); return x; }
+        private static Pen FrozenPen(Brush b, double t) { var p = new Pen(b, t); p.Freeze(); return p; }
+    }
+}
