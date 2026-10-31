@@ -101,19 +101,21 @@ namespace FastNodes
 
             // A content change shows no stale tiles: the visible ones all draw this frame, the margin over the next ones.
             // Margin work waits a frame when node caches changed this frame; both land on the render thread next frame.
-            if (!content && _lastNodeCacheFrame == _frame && (_tilePrev != null ? Covers(_tilePrev, view) || Covers(cur, view) : Covers(cur, view)))
+            bool staleInView = false;
+            foreach (var k in _tileStale) if (TilePlan.TileBox(k, cur.World).Intersects(view)) { staleInView = true; break; }
+            if (!content && !staleInView && _lastNodeCacheFrame == _frame && (_tilePrev != null ? Covers(_tilePrev, view) || Covers(cur, view) : Covers(cur, view)))
             { _tileWork = true; Schedule(); return false; }
             int budget = Math.Max(1, StaticTileFrameBudget);
-            int cost = 0, drawnTiles = 0, i = 0;
-            for (; i < _tileKeys.Count; i++)
+            int cost = 0, drawnTiles = 0;
+            bool more = false;
+            for (int i = 0; i < _tileKeys.Count; i++)
             {
                 var k = _tileKeys[i];
                 bool visible = TilePlan.TileBox(k, cur.World).Intersects(view);
-                if (!(content && visible) && drawnTiles > 0 && cost >= budget) break;
+                if (!TilePlan.MustDrawNow(visible, content, _tileStale.Contains(k)) && drawnTiles > 0 && cost >= budget) { more = true; continue; }
                 cost += DrawTile(cur, k);
                 drawnTiles++;
             }
-            bool more = i < _tileKeys.Count;
 
             // Drop tiles far outside the view.
             Box keep = view.Inflate(edge * TilePlan.KeepMargin);
@@ -139,6 +141,18 @@ namespace FastNodes
             => UseTiles && _tilesShown && _tileCur != null && _tilePrev == null && !_staticDirty && _graph.ConnectionVersion == _drawnConnVersion;
 
         /// <summary>Marks the current level's drawn tiles under these connections stale; each redraws in place, old bitmap up until then.</summary>
+        private void StaleTilesUnder(IEnumerable<ConnectionId> connections)
+        {
+            var cur = _tileCur!;
+            foreach (var c in connections)
+            {
+                Box b = _graph.GetCurve(c).Bounds.Inflate(TileStrokeReach);
+                _tileDrop.Clear();
+                TilePlan.Enumerate(b, cur.World, _tileDrop);
+                foreach (var k in _tileDrop) if (cur.Tiles.ContainsKey(k)) _tileStale.Add(k);
+            }
+        }
+
         private void StaleTilesUnder(IReadOnlyList<int> connections)
         {
             var cur = _tileCur!;

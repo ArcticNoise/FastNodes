@@ -12,6 +12,15 @@ public class TilePlanTests
     public void Single_bitmap_never_draws_under_shown_tiles(bool dirty, bool hold, bool tilesShown, bool expected)
         => Assert.Equal(expected, TilePlan.SingleBitmapMayDraw(dirty, hold, tilesShown));
 
+    [Theory]
+    [InlineData(true, false, true, true)]   // visible stale tile: the drag split's old wires, never deferred
+    [InlineData(true, true, false, true)]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, false, true, false)] // margin tiles wait for the budget
+    [InlineData(false, true, false, false)]
+    public void Visible_stale_tiles_draw_now(bool visible, bool content, bool stale, bool expected)
+        => Assert.Equal(expected, TilePlan.MustDrawNow(visible, content, stale));
+
     [Fact]
     public void Enumerate_covers_the_area_with_origin_anchored_tiles()
     {

@@ -61,14 +61,29 @@ namespace FastNodes.Playground
                 SetCursorPos((int)grip.X, (int)grip.Y);
                 w.Activate(); await Frames(3);
                 Log("before-drag " + State(ed));
-                if (GetForegroundWindow() != new WindowInteropHelper(w).Handle) { Log("ABORT not foreground"); return; }
+                var hwnd = new WindowInteropHelper(w).Handle;
+                if (GetForegroundWindow() != hwnd) { w.WindowState = WindowState.Minimized; await Frames(5); w.WindowState = WindowState.Normal; w.Activate(); await Frames(10); }
+                // Topmost: a click at the grip lands in our own window even if another one keeps the focus.
+                bool ours = GetAncestor(WindowFromPoint(new POINT { X = (int)grip.X, Y = (int)grip.Y }), 2) == hwnd;
+                Log(F($"foreground={GetForegroundWindow() == hwnd} under-cursor-ours={ours}"));
+                if (!ours) { Log("ABORT grip not over our window"); return; }
+                // Crop around the node's start: wires drawn there at the old position are the ghost.
+                var c0 = ed.WorldToScreen(new Point(node.Position.X, node.Position.Y));
+                double dpi = PresentationSource.FromVisual(ed)!.CompositionTarget!.TransformToDevice.M11;
+                _crop = new Int32Rect(0, Math.Max(0, (int)(c0.Y * dpi) - 500), Math.Min((int)(ed.ActualWidth * dpi), (int)(c0.X * dpi) + 900), 0);
+                _crop.Height = Math.Min((int)(ed.ActualHeight * dpi) - _crop.Y, 900);
+                var frames = new System.Collections.Generic.List<(string, byte[])>();
+                void FrameGrab(object? s2, EventArgs e2) { frames.Add((F($"f{frames.Count:000} stale={StaleCount(ed)} {State(ed)}"), GrabCrop(ed))); }
                 mouse_event(LeftDown, 0, 0, 0, UIntPtr.Zero);
                 await Frames(5);
+                CompositionTarget.Rendering += FrameGrab;
                 SetCursorPos((int)grip.X - 3, (int)grip.Y - 3); await Frames(3);
                 for (int i = 1; i <= 12; i++) { SetCursorPos((int)grip.X - i * 60 / 12, (int)grip.Y - i * 160 / 12); await Frames(2); }
-                await Frames(2);
+                int moveFrames = frames.Count;
+                await Frames(60); // hold still: every later frame should equal the settled picture
+                CompositionTarget.Rendering -= FrameGrab;
                 mouse_event(LeftUp, 0, 0, 0, UIntPtr.Zero);
-                Log(F($"moved to {node.Position}"));
+                Log(F($"moved to {node.Position} move-frames={moveFrames}"));
                 if (node.Position == new Point(0, 0)) { Log("ABORT drag did not move the node"); return; }
                 var shots = new (string, byte[])[4];
                 shots[0] = ("release", Grab(ed, "01-release"));
@@ -85,12 +100,14 @@ namespace FastNodes.Playground
                 await Task.Delay(1500); await Frames(90);
                 var fresh = Grab(ed, "05-fresh");
                 foreach (var (when, px) in shots)
+                    Log(F($"GHOST {when} differing-pixels={Diff(px, fresh)} of {px.Length / 4}"));
+                var freshCrop = Crop(fresh, (int)Math.Round(ed.ActualWidth * dpi));
+                for (int i = 0; i < frames.Count; i++)
                 {
-                    int diff = 0;
-                    for (int i = 0; i < px.Length; i += 4)
-                        if (Math.Abs(px[i] - fresh[i]) + Math.Abs(px[i + 1] - fresh[i + 1]) + Math.Abs(px[i + 2] - fresh[i + 2]) > 48) diff++;
-                    Log(F($"GHOST {when} differing-pixels={diff} of {px.Length / 4}"));
+                    Log(F($"FRAME {frames[i].Item1} diff-vs-fresh={Diff(frames[i].Item2, freshCrop)}"));
+                    Save(frames[i].Item2, F($"fr{i:000}"));
                 }
+                Save(freshCrop, "fr-fresh");
             }
             catch (Exception e) { Log("ERROR " + e); }
             finally { _log.Dispose(); Application.Current.Shutdown(); }
@@ -162,6 +179,57 @@ namespace FastNodes.Playground
             return px;
         }
 
+        private static Int32Rect _crop;
+
+        private static int Diff(byte[] a, byte[] b)
+        {
+            int diff = 0;
+            for (int i = 0; i < a.Length && i < b.Length; i += 4)
+                if (Math.Abs(a[i] - b[i]) + Math.Abs(a[i + 1] - b[i + 1]) + Math.Abs(a[i + 2] - b[i + 2]) > 48) diff++;
+            return diff;
+        }
+
+        private static byte[] Crop(byte[] full, int width)
+        {
+            var o = new byte[_crop.Width * _crop.Height * 4];
+            for (int y = 0; y < _crop.Height; y++) Buffer.BlockCopy(full, ((_crop.Y + y) * width + _crop.X) * 4, o, y * _crop.Width * 4, _crop.Width * 4);
+            return o;
+        }
+
+        private static void Save(byte[] px, string name)
+        {
+            var bmp = BitmapSource.Create(_crop.Width, _crop.Height, 96, 96, PixelFormats.Bgra32, null, px, _crop.Width * 4);
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(bmp));
+            using var fs = File.Create(Path.Combine(_dir, name + ".png"));
+            enc.Save(fs);
+        }
+
+        private static int StaleCount(NodeEditor ed)
+            => (typeof(NodeEditor).GetField("_tileStale", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(ed) as System.Collections.Generic.HashSet<FastNodes.Core.TileKey>)?.Count ?? -1;
+
+        /// <summary>The screen as composed now (the previous frame's present), cropped.</summary>
+        private static byte[] GrabCrop(NodeEditor ed)
+        {
+            var o = ed.PointToScreen(new Point(0, 0));
+            int w = _crop.Width, h = _crop.Height;
+            IntPtr screen = GetDC(IntPtr.Zero), mem = CreateCompatibleDC(screen), bmp = CreateCompatibleBitmap(screen, w, h);
+            try
+            {
+                IntPtr old = SelectObject(mem, bmp);
+                BitBlt(mem, 0, 0, w, h, screen, (int)Math.Round(o.X) + _crop.X, (int)Math.Round(o.Y) + _crop.Y, 0x00CC0020 | 0x40000000);
+                SelectObject(mem, old);
+                var src = Imaging.CreateBitmapSourceFromHBitmap(bmp, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                var px = new byte[w * h * 4];
+                new FormatConvertedBitmap(src, PixelFormats.Bgra32, null, 0).CopyPixels(px, w * 4, 0);
+                return px;
+            }
+            finally { DeleteObject(bmp); DeleteDC(mem); ReleaseDC(IntPtr.Zero, screen); }
+        }
+
+        [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+        [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(POINT p);
+        [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr h, uint flags);
         [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
         private const uint LeftDown = 0x0002, LeftUp = 0x0004;
         [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);

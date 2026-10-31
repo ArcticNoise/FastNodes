@@ -48,6 +48,14 @@ namespace FastNodes.Core
         /// </summary>
         public static bool SingleBitmapMayDraw(bool staticDirty, bool hold, bool tilesShown) => staticDirty && !hold && !tilesShown;
 
+        /// <summary>
+        /// Whether a tile must draw this frame, past the per-frame budget and the node-cache wait. A visible stale tile shows
+        /// wrong wires (a drag split: the dragged node's wires at their old place) until it redraws, so it never waits.
+        /// Playground 500/5000: the split's stale tiles waited out the whole drag behind the node-cache wait (every drag frame
+        /// changes a node cache), which showed the old wires for about 0.5 s.
+        /// </summary>
+        public static bool MustDrawNow(bool visible, bool content, bool stale) => visible && (content || stale);
+
         /// <summary>World edge of a tile at <paramref name="scale"/> device pixels per world unit.</summary>
         public static double WorldSize(double scale) => TilePixels / scale;
 

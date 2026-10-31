@@ -957,7 +957,7 @@ namespace FastNodes
                     // with both ends moving, and the live layer redraws the rest each step.
                     _drag.Begin(_graph, nodes, Has(ConnectionRenderFeatures.RigidDrag));
                     for (int i = 0; i < nodes.Count; i++) { var c = _nodes[nodes[i].Value]; if (c != null) c.IsDragging = true; }
-                    StaticSplitChanged();
+                    StaticSplitChanged(_drag.All);
                     _rigidDirty = true;
                 }
                 _liveDirty = true;
@@ -1190,21 +1190,24 @@ namespace FastNodes
             _dragHeld = false;
             _mergeTimer?.Stop();
             if (!_drag.Active) return;
+            var split = new List<ConnectionId>(_drag.All);
             _drag.Clear();
-            StaticSplitChanged();
+            StaticSplitChanged(split);
             _liveDirty = _rigidDirty = true;
             Schedule();
         }
 
         /// <summary>
         /// The set of connections the static layer leaves out changed (a drag split or merge). The single-bitmap path
-        /// redraws. Tiles refresh in place over the next frames at the normal per-frame budget, visible ones first, and each
-        /// old tile stays up until its replacement is drawn. Redrawing every visible tile in the mouse-down frame stalled
-        /// a drag start at overview, where each tile holds hundreds of wires.
+        /// redraws. With tiles, only the tiles under those connections go stale, and the visible ones redraw this frame
+        /// (<see cref="TilePlan.MustDrawNow"/>): until then they show the dragged wires where the node was. Redrawing every
+        /// visible tile in the mouse-down frame stalled a drag start at overview, where each tile holds hundreds of wires;
+        /// falls back to that refresh only when a level is still building.
         /// </summary>
-        private void StaticSplitChanged()
+        private void StaticSplitChanged(IEnumerable<ConnectionId> connections)
         {
-            if (UseTiles && _tilesShown) { _tileRefresh = true; _tileWork = true; }
+            if (UseTiles && _tilesShown && _tileCur != null && _tilePrev == null) { StaleTilesUnder(connections); _tileWork = true; }
+            else if (UseTiles && _tilesShown) { _tileRefresh = true; _tileWork = true; }
             else _staticDirty = true;
         }
 
