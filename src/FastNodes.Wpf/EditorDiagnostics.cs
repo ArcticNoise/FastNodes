@@ -124,6 +124,9 @@ namespace FastNodes
         public long StaticTileContentRenders { get; internal set; }
         public long StaticTileLevels { get; internal set; }
 
+        /// <summary>Tiles a level reveal showed that were hidden at opacity 0 since an earlier frame, so never cached: each rasterizes in the reveal's render frame.</summary>
+        public long StaticTilesRevealedUncached { get; internal set; }
+
         /// <summary>Geometries the last static render submitted: one per stroke when batching, one per connection otherwise.</summary>
         public int LastStaticGeometries { get; internal set; }
 
@@ -133,7 +136,7 @@ namespace FastNodes
         {
             CanvasMeasures = CanvasArranges = DirectArranges = ContainerArranges = SocketAnchorUpdates = 0;
             SocketRegistrations = ContainersPrepared = NodesDerealized = NodeDraws = NodeSnapshots = EditorFrames = VisibilityChanges = CacheModeChanges = VisibleCacheModeChanges = NodesRealizedLate = 0;
-            CacheScaleRefreshes = GestureCacheRescales = NodeSharpEvents = NodeImageDraws = ZIndexChanges = StaticRenders = StaticTiles = StaticTileConnections = LiveRenders = RigidRenders = GridRenders = RigidMoves = StaticRides = StaticRebases = LocalMerges = 0;
+            CacheScaleRefreshes = GestureCacheRescales = NodeSharpEvents = NodeImageDraws = ZIndexChanges = StaticRenders = StaticTiles = StaticTileConnections = LiveRenders = RigidRenders = GridRenders = RigidMoves = StaticRides = StaticRebases = LocalMerges = StaticTilesRevealedUncached = 0;
             CanvasMeasureMs = CanvasArrangeMs = SocketRegistrationMs = ContainerPrepareMs = NodeDrawMs = 0;
             EditorFrameMs = CullMs = LastNodeSharpMs = NodeSharpMaxMs = StaticRenderMs = LiveRenderMs = RigidRenderMs = 0;
             LastStaticDrawn = LastStaticCacheWidth = LastStaticCacheHeight = LastStaticGeometries = 0;

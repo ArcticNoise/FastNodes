@@ -109,7 +109,11 @@ namespace FastNodes
                     // Keep whichever level shows more of the view. Always dropping a half-drawn level blanked what it already
                     // showed: after a zoom-out from 4.0 the settle dropped it and only the old zoom-in level's patch had wires
                     // (Task F, V's misplaced wires) until the new level filled at the hole budget.
-                    if (_tilePrev == null || TilePlan.KeepsBuildingLevel(CoveredFraction(_tileCur, view), CoveredFraction(_tilePrev, view))) { DropLevel(ref _tilePrev); Reveal(_tileCur); _tilePrev = _tileCur; }
+                    // The kept level's tiles hidden at opacity 0 behind the older one were never cached: revealing them
+                    // rasterized them all in one render frame (Task I: the extra level a long zoom-out starts cost a 70 ms
+                    // frame each time). They are dropped instead and redraw as holes; only what the level shows counts.
+                    if (_tilePrev == null || TilePlan.KeepsBuildingLevel(CoveredFraction(_tileCur, view, shownOnly: true), CoveredFraction(_tilePrev, view)))
+                    { DropLevel(ref _tilePrev); DropUncached(_tileCur); Reveal(_tileCur); _tilePrev = _tileCur; }
                     else DropLevel(ref _tileCur);
                 }
                 _tileStale.Clear(); // the new level draws every tile fresh
@@ -118,6 +122,7 @@ namespace FastNodes
                 layer.Children.Add(_tileCur.Root);
             }
             var cur = _tileCur;
+            _tileFresh.Clear();
 
             double edge = Math.Max(view.Width, view.Height);
             _tileKeys.Clear();
@@ -144,6 +149,7 @@ namespace FastNodes
                 bool uncovered = visible && !cur.Tiles.ContainsKey(k) && (_tilePrev == null || !CoversBox(_tilePrev, tileBox));
                 if (!TilePlan.MustDrawNow(visible, content, _tileStale.Contains(k), TilePlan.HoleDrawsNow(uncovered, ZoomSettling, _gestureHoles, cost, budget)) && drawnTiles > 0 && cost >= budget) { more = true; continue; }
                 cost += DrawTile(cur, k);
+                _tileFresh.Add(k);
                 drawnTiles++;
             }
 
@@ -214,14 +220,14 @@ namespace FastNodes
             return true;
         }
 
-        /// <summary>Share of the view's tiles the level has drawn.</summary>
-        private double CoveredFraction(TileLevel level, Box view)
+        /// <summary>Share of the view's tiles the level has drawn; with <paramref name="shownOnly"/>, those not hidden at opacity 0.</summary>
+        private double CoveredFraction(TileLevel level, Box view, bool shownOnly = false)
         {
             _tileDrop.Clear();
             TilePlan.Enumerate(level.Local(view), level.World, _tileDrop);
             if (_tileDrop.Count == 0) return 1;
             int have = 0;
-            foreach (var k in _tileDrop) if (level.Tiles.ContainsKey(k)) have++;
+            foreach (var k in _tileDrop) if (level.Tiles.TryGetValue(k, out var v) && !(shownOnly && v.Opacity == 0)) have++;
             return (double)have / _tileDrop.Count;
         }
 
@@ -238,11 +244,26 @@ namespace FastNodes
         /// <summary>Opacity of a tile hidden behind <paramref name="prev"/>: cached before the reveal only at the same scale.</summary>
         private static double HiddenOpacity(TileLevel level, TileLevel prev) => level.Scale == prev.Scale ? HiddenTileOpacity : 0;
 
-        private static void Reveal(TileLevel level)
+        private void Reveal(TileLevel level)
         {
             if (level.Revealed) return;
             level.Revealed = true;
-            foreach (var v in level.Tiles.Values) v.Opacity = 1;
+            foreach (var kv in level.Tiles)
+            {
+                if (kv.Value.Opacity == 0 && !(level == _tileCur && _tileFresh.Contains(kv.Key))) Diagnostics.StaticTilesRevealedUncached++;
+                kv.Value.Opacity = 1;
+            }
+        }
+
+        /// <summary>Tiles the current level drew this frame: hidden or not, they rasterize this frame anyway.</summary>
+        private readonly HashSet<TileKey> _tileFresh = new();
+
+        /// <summary>Drops the level's tiles hidden at opacity 0: WPF never cached them, so a reveal would rasterize them all at once.</summary>
+        private void DropUncached(TileLevel level)
+        {
+            _tileDrop.Clear();
+            foreach (var kv in level.Tiles) if (kv.Value.Opacity == 0) _tileDrop.Add(kv.Key);
+            foreach (var k in _tileDrop) { level.Root.Children.Remove(level.Tiles[k]); level.Tiles.Remove(k); _tileStale.Remove(k); }
         }
 
         private void DropLevel(ref TileLevel? level)
