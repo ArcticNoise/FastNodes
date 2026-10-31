@@ -40,6 +40,21 @@ namespace FastNodes.Core
             return current;
         }
 
+        /// <summary>Writes the last segment of the path. Returns false when an intermediate step is null.</summary>
+        /// <exception cref="InvalidOperationException">The last segment names no writable public instance property.</exception>
+        public bool SetValue(object? source, object? value)
+        {
+            object? current = source;
+            for (int i = 0; i < _segments.Length - 1 && current != null; i++)
+                current = _segments[i].Read(current);
+            if (current == null) return false;
+            _segments[_segments.Length - 1].Write(current, value);
+            return true;
+        }
+
+        /// <summary>The first segment's name, which a PropertyChanged notification on the source object carries.</summary>
+        public string FirstName => _segments[0].Name;
+
         private sealed class Segment
         {
             private readonly string _name;
@@ -47,7 +62,28 @@ namespace FastNodes.Core
             private Type? _lastType;
             private Func<object, object?>? _lastReader;
 
+            private readonly Dictionary<Type, Action<object, object?>> _writers = new Dictionary<Type, Action<object, object?>>();
+
             public Segment(string name) { _name = name; }
+
+            public string Name => _name;
+
+            public void Write(object target, object? value)
+            {
+                Type type = target.GetType();
+                if (!_writers.TryGetValue(type, out var writer))
+                {
+                    PropertyInfo? prop = type.GetProperty(_name, BindingFlags.Public | BindingFlags.Instance);
+                    if (prop == null || !prop.CanWrite || prop.GetSetMethod() == null || prop.GetIndexParameters().Length != 0)
+                        throw new InvalidOperationException($"Type '{type.FullName}' has no writable public property '{_name}'.");
+                    var o = Expression.Parameter(typeof(object), "o");
+                    var v = Expression.Parameter(typeof(object), "v");
+                    var body = Expression.Assign(Expression.Property(Expression.Convert(o, type), prop), Expression.Convert(v, prop.PropertyType));
+                    writer = Expression.Lambda<Action<object, object?>>(body, o, v).Compile();
+                    _writers[type] = writer;
+                }
+                writer(target, value);
+            }
 
             public object? Read(object target)
             {
