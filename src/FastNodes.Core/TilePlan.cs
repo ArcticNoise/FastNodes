@@ -65,9 +65,12 @@ namespace FastNodes.Core
         /// </summary>
         public const int HoleBudgetFactor = 4;
 
-        /// <summary>Whether a hole (a visible tile nothing covers) draws this frame past the budget.</summary>
-        public static bool HoleDrawsNow(bool uncovered, bool zooming, int cost, int budget)
-            => uncovered && !zooming && cost < budget * HoleBudgetFactor;
+        /// <summary>
+        /// Whether a hole (a visible tile nothing covers) draws this frame past the budget. Holes a zoom gesture left
+        /// are capped at <see cref="HoleBudgetFactor"/> budgets a frame; other holes (fit, jump) all draw at once.
+        /// </summary>
+        public static bool HoleDrawsNow(bool uncovered, bool zooming, bool afterGesture, int cost, int budget)
+            => uncovered && !zooming && (!afterGesture || cost < budget * HoleBudgetFactor);
 
         public static bool MustDrawNow(bool visible, bool content, bool stale, bool uncovered = false, bool zooming = false)
             => visible && (content || stale || (uncovered && !zooming));

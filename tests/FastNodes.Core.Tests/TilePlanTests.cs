@@ -41,8 +41,12 @@ public class TilePlanTests
     [InlineData(true, false, 600, false)] // past HoleBudgetFactor budgets the rest waits a frame
     [InlineData(true, true, 0, false)]    // zoom gesture
     [InlineData(false, false, 0, false)]
-    public void Holes_draw_past_the_budget_up_to_a_cap(bool uncovered, bool zooming, int cost, bool expected)
-        => Assert.Equal(expected, TilePlan.HoleDrawsNow(uncovered, zooming, cost, 150));
+    public void Holes_draw_past_the_budget_up_to_a_cap_after_a_gesture(bool uncovered, bool zooming, int cost, bool expected)
+        => Assert.Equal(expected, TilePlan.HoleDrawsNow(uncovered, zooming, afterGesture: true, cost, 150));
+
+    [Fact]
+    public void Holes_without_a_gesture_all_draw_at_once()
+        => Assert.True(TilePlan.HoleDrawsNow(uncovered: true, zooming: false, afterGesture: false, cost: 10_000, budget: 150));
 
     [Fact]
     public void Enumerate_covers_the_area_with_origin_anchored_tiles()

@@ -105,6 +105,7 @@ namespace FastNodes
             foreach (var k in _tileStale) if (TilePlan.TileBox(k, cur.World).Intersects(view)) { staleInView = true; break; }
             if (!content && !staleInView && _lastNodeCacheFrame == _frame && (_tilePrev != null ? Covers(_tilePrev, view) || Covers(cur, view) : Covers(cur, view)))
             { _tileWork = true; Schedule(); return false; }
+            if (ZoomSettling) _gestureHoles = true;
             int budget = Math.Max(1, StaticTileFrameBudget);
             int cost = 0, drawnTiles = 0;
             bool more = false;
@@ -114,7 +115,7 @@ namespace FastNodes
                 Box tileBox = TilePlan.TileBox(k, cur.World);
                 bool visible = tileBox.Intersects(view);
                 bool uncovered = visible && !cur.Tiles.ContainsKey(k) && (_tilePrev == null || !CoversBox(_tilePrev, tileBox));
-                if (!TilePlan.MustDrawNow(visible, content, _tileStale.Contains(k), TilePlan.HoleDrawsNow(uncovered, ZoomSettling, cost, budget)) && drawnTiles > 0 && cost >= budget) { more = true; continue; }
+                if (!TilePlan.MustDrawNow(visible, content, _tileStale.Contains(k), TilePlan.HoleDrawsNow(uncovered, ZoomSettling, _gestureHoles, cost, budget)) && drawnTiles > 0 && cost >= budget) { more = true; continue; }
                 cost += DrawTile(cur, k);
                 drawnTiles++;
             }
@@ -129,6 +130,7 @@ namespace FastNodes
             if (_tilePrev != null && Covers(cur, view)) DropLevel(ref _tilePrev);
             if (_tilePrev == null) Reveal(cur);
             if (more) { _tileWork = true; Schedule(); }
+            else if (!ZoomSettling) _gestureHoles = false;
             Diagnostics.StaticTiles += drawnTiles;
             Diagnostics.StaticTileConnections += cost;
             DrawnConnectionCount = cost;
@@ -139,6 +141,9 @@ namespace FastNodes
         /// True when a local connection change can redraw just the tiles it touches: tiles are up, one level is shown, and
         /// nothing else is waiting on a full redraw (the version check below would otherwise lose it).
         /// </summary>
+        /// <summary>Set while a zoom gesture's holes are still filling; those fill at a capped rate.</summary>
+        private bool _gestureHoles;
+
         private bool CanRefreshTilesLocally()
             => UseTiles && _tilesShown && _tileCur != null && _tilePrev == null && !_staticDirty && _graph.ConnectionVersion == _drawnConnVersion;
 
