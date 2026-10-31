@@ -1461,6 +1461,10 @@ namespace FastNodes
                 CullContainers();
                 d.CullMs += EditorDiagnostics.Since(tc);
             }
+            // Realizing and culling can queue static or tile work too (dropping a control sets _staticDirty). A tile pass under a
+            // ride drew with every wire dragged: empty tiles under the ride's shift, so a select-all drag past the view edge
+            // showed no wires until the drop (Task G, V).
+            EndRideIfNeeded();
             if (_staticDirty || _tileWork || _liveDirty || _rigidDirty)
             {
                 _renderWatch.Restart();

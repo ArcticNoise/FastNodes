@@ -446,6 +446,54 @@ namespace FastNodes.Wpf.Tests
             Assert.True(Diff(after, Shot(f.Editor, screen)) < 0.002, "the merged tiles differ from a full redraw");
         }, nodes: 6);
 
+        private static bool Flag(NodeEditor e, string field)
+            => (bool)typeof(NodeEditor).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(e)!;
+
+        private static bool Riding(NodeEditor e) => Flag(e, "_staticRides");
+
+        [Fact]
+        public void A_node_dropped_inside_a_ride_frame_ends_the_ride_before_the_tile_pass() => Sta(f =>
+        {
+            // Task G (V), the frame order from the PC trace (run g0-offdrag-1): the ride check passes, then ApplyRealization
+            // drops a control whose node left the view, which sets _staticDirty, and the same frame's tile pass drew under the
+            // ride with every wire dragged: empty tiles, no wires on screen until the drop. Past RealizeSelectedLimit the
+            // selection stays drawn, so a hover gives the node its control here.
+            for (int i = 0; i + 1 < f.Nodes.Count; i++) f.Links.Add(new TLink(f.Nodes[i].Outputs[0], f.Nodes[i + 1].Inputs[0]));
+            f.Settle();
+            f.Editor.SelectAll(); f.Settle(); Wait(100); f.Settle();
+            var d = f.Editor.Diagnostics;
+            const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic;
+            var recs = (System.Collections.IDictionary)typeof(NodeEditor).GetField("_recByItem", Any)!.GetValue(f.Editor)!;
+            var rec = recs[f.Nodes[2]]!;
+            var id = (NodeId)rec.GetType().GetField("Id")!.GetValue(rec)!;
+            var tracker = (RealizationTracker)typeof(NodeEditor).GetField("_tracker", Any)!.GetValue(f.Editor)!;
+            var markRealize = typeof(NodeEditor).GetMethod("MarkRealize", Any)!;
+            static double Now() => System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            tracker.Set(id, RealizeReason.Hovered, true, Now());
+            markRealize.Invoke(f.Editor, null);
+            f.Settle(); Wait(100); f.Settle();
+            Assert.True(f.Editor.RealizedNodeCount >= 1, "the hovered node has no control");
+
+            var ctl = Ctl(f.Editor);
+            Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
+            for (int i = 1; i <= 2; i++) { ctl.PointerMove(new Vec(60 + 10 * i, 60 + 5 * i)); f.Settle(2); }
+            Assert.True(Riding(f.Editor), "the drag does not ride the static tiles");
+
+            long dropped = d.NodesDerealized;
+            tracker.Set(id, RealizeReason.Hovered, false, Now() - 10000); // past the linger
+            for (int frame = 0; frame < 8 && d.NodesDerealized == dropped; frame++)
+            {
+                long tiles = d.StaticTiles;
+                markRealize.Invoke(f.Editor, null);
+                f.Settle(1);
+                Assert.False(Riding(f.Editor) && (d.StaticTiles != tiles || Flag(f.Editor, "_staticDirty") || Flag(f.Editor, "_tileWork")),
+                    "a realization frame left static work under the ride");
+            }
+            Assert.True(d.NodesDerealized > dropped, "the node's control was not dropped");
+            ctl.PointerUp(new Vec(80, 70), PointerButton.Left);
+            AfterGesture(f.Editor);
+        }, nodes: 20);
+
         [Fact]
         public void Select_all_drops_rebase_the_tiles_and_settle_to_exactly_what_a_full_redraw_draws() => Sta(f =>
         {
