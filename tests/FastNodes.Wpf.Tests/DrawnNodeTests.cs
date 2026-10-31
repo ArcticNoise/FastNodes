@@ -337,6 +337,69 @@ namespace FastNodes.Wpf.Tests
             Assert.True(Diff(px, pxOld) > 0.1, "no wire where the dropped nodes put it");
         }, nodes: 3);
 
+        private static void AfterGesture(NodeEditor e)
+            => typeof(NodeEditor).GetMethod("AfterGesture", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(e, null);
+
+        private static readonly Int32Rect WireRect = new Int32Rect(178, 50, 24, 44);
+
+        private static Int32Rect WireShifted(int dx, int dy) => new Int32Rect(WireRect.X + dx, WireRect.Y + dy, WireRect.Width, WireRect.Height);
+
+        [Fact]
+        public void Select_all_drag_moves_the_drawn_wires_without_redrawing_them_and_merges_without_a_pop() => Sta(f =>
+        {
+            // Perf guard: with every node selected, splitting the wires into the rigid layer re-rasterized all of them on the
+            // render thread (a first drag frame of about 180 ms at 500/5000). The static tiles ride the drag instead.
+            for (int i = 0; i + 1 < f.Nodes.Count; i++) f.Links.Add(new TLink(f.Nodes[i].Outputs[0], f.Nodes[i + 1].Inputs[0]));
+            f.Settle();
+            f.Editor.SelectAll();
+            f.Settle();
+            var d = f.Editor.Diagnostics;
+            var start = Shot(f.Editor, WireRect);
+            Assert.True(Diff(start, Shot(f.Editor, WireShifted(0, 30))) > 0.02, "no wire in the probe rect");
+            long rigid0 = d.RigidRenders, tiles0 = d.StaticTiles;
+            var ctl = Ctl(f.Editor);
+            Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
+            for (int i = 1; i <= 4; i++)
+            {
+                ctl.PointerMove(new Vec(60 + 10 * i, 60 + 5 * i));
+                f.Settle(2);
+                Assert.True(Diff(start, Shot(f.Editor, WireShifted(10 * i, 5 * i))) < 0.01, "step " + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + ": the wire is not at the drag offset");
+            }
+            Assert.Equal(1, d.StaticRides);
+            Assert.Equal(rigid0, d.RigidRenders);
+            Assert.Equal(tiles0, d.StaticTiles);
+            ctl.PointerUp(new Vec(100, 80), PointerButton.Left);
+            AfterGesture(f.Editor); // what the editor's mouse-up handler runs: holds the drag for the idle merge
+            f.Settle(1);
+            var dropped = Shot(f.Editor, WireShifted(40, 20));
+            Assert.True(Diff(start, dropped) < 0.01, "drop: the wire is not where the nodes landed");
+            Wait(500); // past DragMergeDelay: the tiles redraw at the new positions and the shift goes in the same frame
+            f.Settle();
+            Assert.True(d.StaticTiles > tiles0, "the drag never merged back into the static tiles");
+            Assert.True(Diff(dropped, Shot(f.Editor, WireShifted(40, 20))) < 0.01, "the wire pops at the merge");
+            var a = f.Editor.GetSocketPosition(f.Nodes[0].Outputs[0])!.Value;
+            Assert.Equal(40 + 40 + TNodeDrawer.OutCenter.X, a.X, 3);
+        }, nodes: 3);
+
+        [Fact]
+        public void A_drag_that_leaves_some_wires_behind_splits_them_as_before() => Sta(f =>
+        {
+            for (int i = 0; i + 1 < f.Nodes.Count; i++) f.Links.Add(new TLink(f.Nodes[i].Outputs[0], f.Nodes[i + 1].Inputs[0]));
+            f.Settle();
+            f.Nodes[0].IsSelected = true;
+            f.Nodes[1].IsSelected = true;
+            f.Settle();
+            var ctl = Ctl(f.Editor);
+            Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
+            var start = Shot(f.Editor, WireRect);
+            ctl.PointerMove(new Vec(70, 65));
+            f.Settle(2);
+            Assert.Equal(0, f.Editor.Diagnostics.StaticRides);
+            Assert.True(Diff(start, Shot(f.Editor, WireShifted(10, 5))) < 0.01, "the rigid wire is not at the drag offset");
+            ctl.PointerUp(new Vec(70, 65), PointerButton.Left);
+            f.Settle();
+        }, nodes: 3);
+
         private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
         {
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)

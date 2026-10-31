@@ -106,6 +106,7 @@ namespace FastNodes
             if (!content && !staleInView && _lastNodeCacheFrame == _frame && (_tilePrev != null ? Covers(_tilePrev, view) || Covers(cur, view) : Covers(cur, view)))
             { _tileWork = true; Schedule(); return false; }
             if (ZoomSettling) _gestureHoles = true;
+            if (_staticShiftReset) { _staticShiftReset = false; _staticShift.X = _staticShift.Y = 0; } // lands with the redrawn tiles
             int budget = Math.Max(1, StaticTileFrameBudget);
             int cost = 0, drawnTiles = 0;
             bool more = false;
@@ -147,6 +148,8 @@ namespace FastNodes
         private bool CanRefreshTilesLocally()
             => UseTiles && _tilesShown && _tileCur != null && _tilePrev == null && !_staticDirty && _graph.ConnectionVersion == _drawnConnVersion;
 
+        private readonly HashSet<TileKey> _tileStaleOld = new();
+
         /// <summary>Marks the current level's drawn tiles under these connections stale; each redraws in place, old bitmap up until then.</summary>
         private void StaleTilesUnder(IEnumerable<ConnectionId> connections)
         {
@@ -160,7 +163,9 @@ namespace FastNodes
             }
         }
 
-        private void StaleTilesUnder(IReadOnlyList<int> connections)
+        private void StaleTilesUnder(IReadOnlyList<int> connections) => StaleTilesUnder(connections, _tileStale);
+
+        private void StaleTilesUnder(IReadOnlyList<int> connections, HashSet<TileKey> into)
         {
             var cur = _tileCur!;
             for (int i = 0; i < connections.Count; i++)
@@ -168,7 +173,7 @@ namespace FastNodes
                 Box b = _graph.GetCurve(new ConnectionId(connections[i])).Bounds.Inflate(TileStrokeReach);
                 _tileDrop.Clear();
                 TilePlan.Enumerate(b, cur.World, _tileDrop);
-                foreach (var k in _tileDrop) if (cur.Tiles.ContainsKey(k)) _tileStale.Add(k);
+                foreach (var k in _tileDrop) if (cur.Tiles.ContainsKey(k)) into.Add(k);
             }
         }
 

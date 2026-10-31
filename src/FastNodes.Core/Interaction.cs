@@ -85,6 +85,9 @@ namespace FastNodes.Core
         private readonly HashSet<NodeId> _nextSelection = new HashSet<NodeId>();
 
         private InteractionMode _mode;
+
+        /// <summary>Where each dragged node was when the drag began, in drag order; empty when no drag ran yet.</summary>
+        public IReadOnlyList<Vec> DragStartPositions => _dragStart;
         private PointerButton _activeButton;
         private Vec _pressScreen;
         private Vec _pressWorld;

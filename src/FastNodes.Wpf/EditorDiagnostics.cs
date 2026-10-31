@@ -98,6 +98,9 @@ namespace FastNodes
         /// <summary>Drag steps that moved the rigid layer by a transform instead of redrawing it.</summary>
         public long RigidMoves { get; internal set; }
 
+        /// <summary>Drags whose static tiles were moved as they were instead of split (every connection rigid).</summary>
+        public long StaticRides { get; internal set; }
+
         /// <summary>Connections drawn by the last static render.</summary>
         public int LastStaticDrawn { get; internal set; }
 
@@ -122,7 +125,7 @@ namespace FastNodes
         {
             CanvasMeasures = CanvasArranges = DirectArranges = ContainerArranges = SocketAnchorUpdates = 0;
             SocketRegistrations = ContainersPrepared = NodesDerealized = NodeDraws = NodeSnapshots = EditorFrames = VisibilityChanges = CacheModeChanges = VisibleCacheModeChanges = NodesRealizedLate = 0;
-            CacheScaleRefreshes = GestureCacheRescales = NodeSharpEvents = ZIndexChanges = StaticRenders = StaticTiles = StaticTileConnections = LiveRenders = RigidRenders = GridRenders = RigidMoves = 0;
+            CacheScaleRefreshes = GestureCacheRescales = NodeSharpEvents = ZIndexChanges = StaticRenders = StaticTiles = StaticTileConnections = LiveRenders = RigidRenders = GridRenders = RigidMoves = StaticRides = 0;
             CanvasMeasureMs = CanvasArrangeMs = SocketRegistrationMs = ContainerPrepareMs = NodeDrawMs = 0;
             EditorFrameMs = CullMs = LastNodeSharpMs = NodeSharpMaxMs = StaticRenderMs = LiveRenderMs = RigidRenderMs = 0;
             LastStaticDrawn = LastStaticCacheWidth = LastStaticCacheHeight = LastStaticGeometries = 0;

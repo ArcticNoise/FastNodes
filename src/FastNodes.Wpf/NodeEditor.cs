@@ -802,12 +802,16 @@ namespace FastNodes
             // One socket moved: only the tiles its connections cross, before and after, redraw. A full static redraw here
             // re-rasterized every tile in one frame; a press at overview nudges anchors, and the drag then started 200+ ms late.
             bool local = !(_drag.Active && !_dragHeld) && CanRefreshTilesLocally();
-            if (local) StaleTilesUnder(_graph.ConnectionsOfSocketRaw(id));
+            // The old place is collected first and marked stale only if the anchor really moved: a no-op left stale tiles with
+            // no tile pass queued, and they blocked the select-all drag ride.
+            _tileStaleOld.Clear();
+            if (local) StaleTilesUnder(_graph.ConnectionsOfSocketRaw(id), _tileStaleOld);
             int before = _graph.ConnectionVersion;
             _graph.SetSocketAnchor(id, center.ToVec(), Math.Max(s.ActualWidth, s.ActualHeight) / 2);
             if (_graph.ConnectionVersion == before) return;
             if (local)
             {
+                _tileStale.UnionWith(_tileStaleOld);
                 StaleTilesUnder(_graph.ConnectionsOfSocketRaw(id));
                 _drawnConnVersion = _graph.ConnectionVersion; // the stale tiles cover the whole change
                 _tileWork = true;
@@ -1000,8 +1004,12 @@ namespace FastNodes
                     // with both ends moving, and the live layer redraws the rest each step.
                     _drag.Begin(_graph, nodes, Has(ConnectionRenderFeatures.RigidDrag));
                     for (int i = 0; i < nodes.Count; i++) { var c = ContainerOf(nodes[i]); if (c != null) c.IsDragging = true; }
-                    StaticSplitChanged(_drag.All);
-                    _rigidDirty = true;
+                    if (CanRideStatic() && _drag.Rebase(_ctl.DragStartPositions)) BeginRide(); // tiles show the pre-drag places
+                    else
+                    {
+                        StaticSplitChanged(_drag.All);
+                        _rigidDirty = true;
+                    }
                 }
                 _liveDirty = true;
             }
@@ -1235,6 +1243,13 @@ namespace FastNodes
             _dragHeld = false;
             _mergeTimer?.Stop();
             if (!_drag.Active) return;
+            if (_staticRides)
+            {
+                EndRide();
+                _drag.Clear();
+                _liveDirty = _rigidDirty = true;
+                return;
+            }
             var split = new List<ConnectionId>(_drag.All);
             _drag.Clear();
             StaticSplitChanged(split);
@@ -1249,6 +1264,62 @@ namespace FastNodes
         /// visible tile in the mouse-down frame stalled a drag start at overview, where each tile holds hundreds of wires;
         /// falls back to that refresh only when a level is still building.
         /// </summary>
+        /// <summary>
+        /// A drag that moves every connection rigidly (every node selected) leaves the static tiles as they are and moves them
+        /// by the drag offset instead. Splitting re-rasterized every wire into the rigid layer on the render thread: a first
+        /// frame of about 180 ms at 500/5000. Anything that would draw tiles or the rigid layer ends the ride first
+        /// (<see cref="EndRideIfNeeded"/>).
+        /// </summary>
+        private bool _staticRides;
+
+        /// <summary>The ride ended; the next tile pass drops the shift in the same frame that redraws the tiles.</summary>
+        private bool _staticShiftReset;
+
+        private readonly TranslateTransform _staticShift = new TranslateTransform();
+
+        private bool CanRideStatic()
+            => _drag.Boundary.Count == 0 && _drag.Rigid.Count > 0 && _drag.Rigid.Count == _graph.ConnectionCount
+               && UseTiles && _tilesShown && _tileCur != null && _tilePrev == null && !StaleIn(ViewWorld())
+               && !_staticDirty && !_tileWork && !_tileRefresh && !_rigidDirty && !_staticShiftReset;
+
+        /// <summary>Stale tiles off screen wait to redraw until they come into view; a ride may start or go on until one would.</summary>
+        private bool StaleIn(Box view)
+        {
+            foreach (var k in _tileStale) if (TilePlan.TileBox(k, _tileCur!.World).Intersects(view)) return true;
+            return false;
+        }
+
+        private Box ShiftedView(double dx, double dy) { Box v = ViewWorld(); return new Box(v.X + dx, v.Y + dy, v.Width, v.Height); }
+
+        private void BeginRide()
+        {
+            _staticRides = true;
+            _staticShift.X = _staticShift.Y = 0;
+            var host = _connLayer!.Host(1);
+            if (!ReferenceEquals(host.Transform, _staticShift)) host.Transform = _staticShift;
+            Diagnostics.StaticRides++;
+        }
+
+        /// <summary>Every tile shows wires at their pre-drag place: all of them redraw, and the shift goes with that pass.</summary>
+        private void EndRide()
+        {
+            _staticRides = false;
+            _staticShiftReset = true;
+            _tileRefresh = true;
+            _tileWork = true;
+            Schedule();
+        }
+
+        /// <summary>Before any tile or rigid render: a ride cannot take either, so it turns back into a plain split.</summary>
+        private void EndRideIfNeeded()
+        {
+            if (!_staticRides) return;
+            if (!(_staticDirty || _tileWork || _tileRefresh || _rigidDirty || _tilePrev != null || !UseTiles)) return;
+            if (_dragHeld) { ReleaseDrag(); return; }
+            EndRide();
+            _rigidDirty = _liveDirty = true;
+        }
+
         private void StaticSplitChanged(IEnumerable<ConnectionId> connections)
         {
             if (UseTiles && _tilesShown && _tileCur != null && _tilePrev == null) { StaleTilesUnder(connections); _tileWork = true; }
@@ -1324,8 +1395,10 @@ namespace FastNodes
             long t0 = EditorDiagnostics.Now();
             var d = Diagnostics;
             if (_graph.ConnectionVersion != _drawnConnVersion && (!_drag.Active || _dragHeld)) _staticDirty = true;
+            EndRideIfNeeded();
             if (_staticDirty && _dragHeld) ReleaseDrag(); // any static render merges a held drag: it costs the same
             if (_drag.Active && !_rigidDirty) TrackRigid();
+            EndRideIfNeeded();
             if (_unrealized.Count > 0) RealizePending();
             if (_realizeDirty || _cullDirty) ApplyRealization();
             if (_cullDirty)
@@ -1670,6 +1743,17 @@ namespace FastNodes
         private void TrackRigid()
         {
             if (_drag.Rigid.Count == 0) return;
+            if (_staticRides)
+            {
+                if (_drag.TryCommonOffset(_graph, out var shift) && Covers(_tileCur!, ShiftedView(-shift.X, -shift.Y)) && !StaleIn(ShiftedView(-shift.X, -shift.Y)))
+                {
+                    if (_staticShift.X != shift.X || _staticShift.Y != shift.Y) { _staticShift.X = shift.X; _staticShift.Y = shift.Y; Diagnostics.RigidMoves++; }
+                    return;
+                }
+                EndRide(); // the tiles do not cover the shifted view, or the nodes stopped moving together: split
+                _rigidDirty = _liveDirty = true;
+                if (_dragHeld) { ReleaseDrag(); return; }
+            }
             if (!_drag.TryCommonOffset(_graph, out var offset))
             {
                 _drag.Demote();

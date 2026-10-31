@@ -48,6 +48,15 @@ namespace FastNodes.Core
             for (int i = 0; i < _movingList.Count; i++) _origins.Add(graph.GetNodeBounds(_movingList[i]).Location);
         }
 
+        /// <summary>Measures from these positions, one per moving node in drag order. False, and no change, on a count mismatch.</summary>
+        public bool Rebase(IReadOnlyList<Vec> origins)
+        {
+            if (origins.Count != _movingList.Count) return false;
+            _origins.Clear();
+            for (int i = 0; i < origins.Count; i++) _origins.Add(origins[i]);
+            return true;
+        }
+
         /// <summary>
         /// The one offset every moving node has from its rebase position, or false if they moved differently
         /// (for example snapping each node on its own), in which case the rigid drawing would be wrong.
