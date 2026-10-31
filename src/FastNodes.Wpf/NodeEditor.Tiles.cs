@@ -24,6 +24,27 @@ namespace FastNodes
             public bool Revealed;
             public readonly ContainerVisual Root = new ContainerVisual();
             public readonly Dictionary<TileKey, DrawingVisual> Tiles = new Dictionary<TileKey, DrawingVisual>();
+
+            /// <summary>
+            /// Where the tile grid sits in world space. A select-all drag that rode the tiles moves every wire with them, so
+            /// the drop moves the grid instead of redrawing it (<see cref="TryRebaseRide"/>). Tiles are keyed and drawn in
+            /// grid space, world minus this; <see cref="Root"/> carries the offset.
+            /// </summary>
+            public Vec Origin { get; private set; }
+            private readonly TranslateTransform _origin = new TranslateTransform();
+
+            public void MoveOrigin(Vec by)
+            {
+                Origin += by;
+                _origin.X = Origin.X; _origin.Y = Origin.Y;
+                if (!ReferenceEquals(Root.Transform, _origin)) Root.Transform = _origin;
+            }
+
+            /// <summary>A world box in this level's grid space.</summary>
+            public Box Local(Box world) => new Box(world.X - Origin.X, world.Y - Origin.Y, world.Width, world.Height);
+
+            /// <summary>Tile <paramref name="k"/> in world space.</summary>
+            public Box WorldBox(TileKey k) { Box b = TilePlan.TileBox(k, World); return new Box(b.X + Origin.X, b.Y + Origin.Y, b.Width, b.Height); }
         }
 
         // _tileCur is the scale being drawn; _tilePrev the last level that covered the view, kept underneath until _tileCur does.
@@ -95,14 +116,14 @@ namespace FastNodes
 
             double edge = Math.Max(view.Width, view.Height);
             _tileKeys.Clear();
-            TilePlan.Enumerate(view.Inflate(edge * TilePlan.Margin), cur.World, _tileKeys);
+            TilePlan.Enumerate(cur.Local(view.Inflate(edge * TilePlan.Margin)), cur.World, _tileKeys);
             _tileKeys.RemoveAll(k => cur.Tiles.ContainsKey(k) && !_tileStale.Contains(k));
-            TilePlan.Prioritize(_tileKeys, view, cur.World);
+            TilePlan.Prioritize(_tileKeys, cur.Local(view), cur.World);
 
             // A content change shows no stale tiles: the visible ones all draw this frame, the margin over the next ones.
             // Margin work waits a frame when node caches changed this frame; both land on the render thread next frame.
             bool staleInView = false;
-            foreach (var k in _tileStale) if (TilePlan.TileBox(k, cur.World).Intersects(view)) { staleInView = true; break; }
+            foreach (var k in _tileStale) if (cur.WorldBox(k).Intersects(view)) { staleInView = true; break; }
             if (!content && !staleInView && _lastNodeCacheFrame == _frame && (_tilePrev != null ? Covers(_tilePrev, view) || Covers(cur, view) : Covers(cur, view)))
             { _tileWork = true; Schedule(); return false; }
             if (ZoomSettling) _gestureHoles = true;
@@ -113,7 +134,7 @@ namespace FastNodes
             for (int i = 0; i < _tileKeys.Count; i++)
             {
                 var k = _tileKeys[i];
-                Box tileBox = TilePlan.TileBox(k, cur.World);
+                Box tileBox = cur.WorldBox(k);
                 bool visible = tileBox.Intersects(view);
                 bool uncovered = visible && !cur.Tiles.ContainsKey(k) && (_tilePrev == null || !CoversBox(_tilePrev, tileBox));
                 if (!TilePlan.MustDrawNow(visible, content, _tileStale.Contains(k), TilePlan.HoleDrawsNow(uncovered, ZoomSettling, _gestureHoles, cost, budget)) && drawnTiles > 0 && cost >= budget) { more = true; continue; }
@@ -125,7 +146,7 @@ namespace FastNodes
             Box keep = view.Inflate(edge * TilePlan.KeepMargin);
             _tileDrop.Clear();
             foreach (var kv in cur.Tiles)
-                if (!TilePlan.TileBox(kv.Key, cur.World).Intersects(keep)) _tileDrop.Add(kv.Key);
+                if (!cur.WorldBox(kv.Key).Intersects(keep)) _tileDrop.Add(kv.Key);
             foreach (var k in _tileDrop) { cur.Root.Children.Remove(cur.Tiles[k]); cur.Tiles.Remove(k); _tileStale.Remove(k); }
 
             if (_tilePrev != null && Covers(cur, view)) DropLevel(ref _tilePrev);
@@ -158,7 +179,7 @@ namespace FastNodes
             {
                 Box b = _graph.GetCurve(c).Bounds.Inflate(TileStrokeReach);
                 _tileDrop.Clear();
-                TilePlan.Enumerate(b, cur.World, _tileDrop);
+                TilePlan.Enumerate(cur.Local(b), cur.World, _tileDrop);
                 foreach (var k in _tileDrop) if (cur.Tiles.ContainsKey(k)) _tileStale.Add(k);
             }
         }
@@ -172,7 +193,7 @@ namespace FastNodes
             {
                 Box b = _graph.GetCurve(new ConnectionId(connections[i])).Bounds.Inflate(TileStrokeReach);
                 _tileDrop.Clear();
-                TilePlan.Enumerate(b, cur.World, _tileDrop);
+                TilePlan.Enumerate(cur.Local(b), cur.World, _tileDrop);
                 foreach (var k in _tileDrop) if (cur.Tiles.ContainsKey(k)) into.Add(k);
             }
         }
@@ -183,7 +204,7 @@ namespace FastNodes
         private bool Covers(TileLevel level, Box view)
         {
             _tileDrop.Clear();
-            TilePlan.Enumerate(view, level.World, _tileDrop);
+            TilePlan.Enumerate(level.Local(view), level.World, _tileDrop);
             foreach (var k in _tileDrop) if (!level.Tiles.ContainsKey(k)) return false;
             return true;
         }
@@ -191,7 +212,7 @@ namespace FastNodes
         private bool CoversBox(TileLevel level, Box box)
         {
             _tileProbe.Clear();
-            TilePlan.Enumerate(box.Inflate(-0.25 / level.Scale), level.World, _tileProbe);
+            TilePlan.Enumerate(level.Local(box.Inflate(-0.25 / level.Scale)), level.World, _tileProbe);
             foreach (var k in _tileProbe) if (!level.Tiles.ContainsKey(k)) return false;
             return true;
         }
@@ -215,11 +236,11 @@ namespace FastNodes
         /// <summary>Draws one tile and returns the connections drawn, at least 1.</summary>
         private int DrawTile(TileLevel level, TileKey k)
         {
-            Box box = TilePlan.TileBox(k, level.World);
+            Box local = TilePlan.TileBox(k, level.World), box = level.WorldBox(k);
             // Half a device pixel of overlap, so anti-aliased strokes do not show a seam where tiles meet.
-            Box clip = box.Inflate(0.5 / level.Scale);
+            Box clip = local.Inflate(0.5 / level.Scale);
             _query.Clear();
-            _graph.QueryConnections(clip, _query);
+            _graph.QueryConnections(box.Inflate(0.5 / level.Scale), _query);
             BeginBatches(true);
             int drawn = 0;
             for (int i = 0; i < _query.Count; i++)
@@ -230,7 +251,7 @@ namespace FastNodes
                 drawn++;
             }
             var visual = new DrawingVisual();
-            Present(visual, drawn > 0 ? new LayerCachePlan(clip, level.Scale, true) : (LayerCachePlan?)null, grid: false);
+            Present(visual, drawn > 0 ? new LayerCachePlan(clip, level.Scale, true) : (LayerCachePlan?)null, grid: false, shift: level.Origin);
             // A refreshed tile replaces its old visual in the same frame, so the old bitmap shows until the new one does.
             // Behind an older level, only tiles it leaves uncovered show: zoom-out edges fill, nothing draws twice.
             if (!level.Revealed && _tilePrev != null && CoversBox(_tilePrev, box)) visual.Opacity = 0;

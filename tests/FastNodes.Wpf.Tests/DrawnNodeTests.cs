@@ -373,12 +373,56 @@ namespace FastNodes.Wpf.Tests
             f.Settle(1);
             var dropped = Shot(f.Editor, WireShifted(40, 20));
             Assert.True(Diff(start, dropped) < 0.01, "drop: the wire is not where the nodes landed");
-            Wait(500); // past DragMergeDelay: the tiles redraw at the new positions and the shift goes in the same frame
+            Wait(500); // past DragMergeDelay
             f.Settle();
-            Assert.True(d.StaticTiles > tiles0, "the drag never merged back into the static tiles");
+            // Perf guard: the merge redrew every tile, and the render thread rasterized them all in one frame (about 295 ms
+            // after a select-all drop at 500/5000). The tiles stay; their grid moves by the drop offset instead.
+            Assert.Equal(1, d.StaticRebases);
+            Assert.Equal(tiles0, d.StaticTiles);
             Assert.True(Diff(dropped, Shot(f.Editor, WireShifted(40, 20))) < 0.01, "the wire pops at the merge");
             var a = f.Editor.GetSocketPosition(f.Nodes[0].Outputs[0])!.Value;
             Assert.Equal(40 + 40 + TNodeDrawer.OutCenter.X, a.X, 3);
+
+            // Tiles drawn after the rebase draw in the moved grid: a full refresh puts every wire where it already shows.
+            typeof(NodeEditor).GetField("_tileRefresh", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(f.Editor, true);
+            typeof(NodeEditor).GetField("_tileWork", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(f.Editor, true);
+            typeof(NodeEditor).GetMethod("Schedule", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(f.Editor, null);
+            f.Settle();
+            Assert.True(d.StaticTiles > tiles0, "the refresh drew no tiles");
+            Assert.True(Diff(dropped, Shot(f.Editor, WireShifted(40, 20))) < 0.01, "a tile drawn after the rebase is offset");
+
+            // A later drag of one node redraws the tiles under its wires in the moved grid too.
+            f.Editor.SelectAll(); f.Nodes[1].IsSelected = false; f.Nodes[2].IsSelected = false; f.Settle();
+            var b0 = f.Editor.GetSocketPosition(f.Nodes[1].Inputs[0])!.Value;
+            Assert.True(ctl.PointerDown(new Vec(100, 80), PointerButton.Left, InputModifiers.None));
+            ctl.PointerMove(new Vec(100, 110)); f.Settle(2);
+            ctl.PointerUp(new Vec(100, 110), PointerButton.Left);
+            AfterGesture(f.Editor);
+            Wait(500); f.Settle();
+            var b1 = f.Editor.GetSocketPosition(f.Nodes[1].Inputs[0])!.Value;
+            Assert.Equal(b0.X, b1.X, 3);
+            // The untouched wire (node 1 to node 2) still shows at its place, right of node 1.
+            var keep = new Int32Rect((int)b1.X + 120, (int)b1.Y - 3, 4, 7);
+            Assert.True(Diff(Shot(f.Editor, keep), Shot(f.Editor, new Int32Rect(keep.X, keep.Y - 15, 4, 7))) > 0.1, "the wire that did not move is gone");
+        }, nodes: 3);
+
+        [Fact]
+        public void Zoomed_out_drawn_nodes_draw_as_one_image_that_matches_the_vector_drawing() => Sta(f =>
+        {
+            // Perf guard (03bd1c5): at each new zoom the render thread re-realized node text and pens, about 160 ms a zoom-out
+            // frame at 500 nodes, even with BitmapCache. A drawn node at a cached scale is one frozen image instead.
+            f.Editor.NodeCacheMinVisible = 1;
+            f.Editor.Zoom = 0.5;
+            f.Settle();
+            Wait(600); // past the zoom settle: the budgeted conversion runs
+            var d = f.Editor.Diagnostics;
+            Assert.True(d.NodeImageDraws > 0, "no drawn node became an image");
+            var node = new Int32Rect(15, 15, 60, 40);
+            var image = Shot(f.Editor, node);
+            f.Editor.CacheNodes = false; // vectors at the same zoom
+            f.Settle();
+            Wait(300);
+            Assert.True(Diff(image, Shot(f.Editor, node), tol: 48) < 0.03, "the node image does not match its vector drawing");
         }, nodes: 3);
 
         [Fact]

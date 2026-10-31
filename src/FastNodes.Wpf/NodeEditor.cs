@@ -1201,6 +1201,7 @@ namespace FastNodes
                 // into the static layer re-rasterizes all of it on the render thread (run 5: a frame of about 200 ms after
                 // each drag), so that waits for the editor to go idle.
                 _dragHeld = true;
+                if (_staticRides && TryRebaseRide()) return; // cheap: no wait for idle
                 StartMergeTimer();
                 return;
             }
@@ -1228,6 +1229,7 @@ namespace FastNodes
                     _mergeTimer.Stop();
                     if (!_dragHeld) return;
                     if (_ctl.Mode != InteractionMode.Idle || ZoomSettling) { _mergeTimer.Start(); return; }
+                    if (_staticRides && TryRebaseRide()) return;
                     _staticDirty = true; // the static render merges the held drag first
                     Schedule();
                 };
@@ -1285,7 +1287,7 @@ namespace FastNodes
         /// <summary>Stale tiles off screen wait to redraw until they come into view; a ride may start or go on until one would.</summary>
         private bool StaleIn(Box view)
         {
-            foreach (var k in _tileStale) if (TilePlan.TileBox(k, _tileCur!.World).Intersects(view)) return true;
+            foreach (var k in _tileStale) if (_tileCur!.WorldBox(k).Intersects(view)) return true;
             return false;
         }
 
@@ -1308,6 +1310,32 @@ namespace FastNodes
             _tileRefresh = true;
             _tileWork = true;
             Schedule();
+        }
+
+        /// <summary>
+        /// A held drop of a ride: every wire moved by the shift the tiles show, so the tiles stay and the level's grid moves
+        /// by it in the same frame the shift goes. The old merge redrew every tile, and the render thread rasterized all of
+        /// them in one frame: about 295 ms after a select-all drop at 500/5000 (run C A/B). False, and nothing changes, when
+        /// the nodes no longer move together or a connection was added or removed; the merge then redraws as before.
+        /// </summary>
+        private bool TryRebaseRide()
+        {
+            var cur = _tileCur;
+            if (cur == null || _tilePrev != null || _staticDirty || _tileRefresh || _drag.Rigid.Count != _graph.ConnectionCount || _drag.Boundary.Count != 0) return false;
+            // The tiles show the wires where the ride began, so any offset the nodes still share is right, not only the shift
+            // last shown: a pointer-up away from the last move lands the nodes there in the same call.
+            if (!_drag.TryCommonOffset(_graph, out var shift)) return false;
+            cur.MoveOrigin(shift);
+            _staticShift.X = _staticShift.Y = 0;
+            _staticRides = false;
+            _dragHeld = false;
+            _mergeTimer?.Stop();
+            _drag.Clear();
+            _drawnConnVersion = _graph.ConnectionVersion;
+            _liveDirty = _rigidDirty = true;
+            Diagnostics.StaticRebases++;
+            Schedule();
+            return true;
         }
 
         /// <summary>Before any tile or rigid render: a ride cannot take either, so it turns back into a plain split.</summary>
@@ -1394,6 +1422,7 @@ namespace FastNodes
             OnSettleFrame();
             long t0 = EditorDiagnostics.Now();
             var d = Diagnostics;
+            if (_dragHeld && _staticRides) TryRebaseRide();
             if (_graph.ConnectionVersion != _drawnConnVersion && (!_drag.Active || _dragHeld)) _staticDirty = true;
             EndRideIfNeeded();
             if (_staticDirty && _dragHeld) ReleaseDrag(); // any static render merges a held drag: it costs the same
@@ -1786,7 +1815,7 @@ namespace FastNodes
         /// Writes the pending geometry groups into <paramref name="visual"/>. A cached plan clips the content to its region, so
         /// the bitmap has a known size, and puts a bitmap cache at the plan's scale on the visual.
         /// </summary>
-        private void Present(DrawingVisual visual, LayerCachePlan? plan, bool grid, bool batches = true)
+        private void Present(DrawingVisual visual, LayerCachePlan? plan, bool grid, bool batches = true, Vec shift = default)
         {
             bool cached = plan.HasValue && plan.Value.Cached;
             using (var dc = visual.RenderOpen())
@@ -1798,11 +1827,15 @@ namespace FastNodes
                     dc.PushClip(clip);
                 }
                 if (grid && plan.HasValue) DrawGrid(dc, plan.Value.Region);
+                // Geometry is in world space; a tile level's grid sits at shift, so its tiles draw at world minus shift.
+                bool moved = shift.X != 0 || shift.Y != 0;
+                if (moved) dc.PushTransform(new TranslateTransform(-shift.X, -shift.Y));
                 if (batches)
                 {
                     _lastGeometries = _groups.Count;
                     FlushBatches(dc);
                 }
+                if (moved) dc.Pop();
                 if (cached) dc.Pop();
             }
             if (cached)
