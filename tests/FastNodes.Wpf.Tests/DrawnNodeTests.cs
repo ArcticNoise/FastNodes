@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.IO;
 using System.Collections.ObjectModel;
@@ -217,6 +218,134 @@ namespace FastNodes.Wpf.Tests
                 Assert.Equal(before[i].Y + 25, f.Nodes[i].Position.Y, 3);
             }
         }, nodes: 20);
+
+        private static InteractionController Ctl(NodeEditor e)
+            => (InteractionController)typeof(NodeEditor).GetField("_ctl", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(e)!;
+
+        private static Int32Rect Shifted(int dx, int dy) => new Int32Rect(NodeRect.X + dx, NodeRect.Y + dy, NodeRect.Width, NodeRect.Height);
+
+        [Fact]
+        public void Select_all_drag_draws_nodes_at_each_step_and_at_the_drop_without_a_pop() => Sta(f =>
+        {
+            f.Editor.SelectAll();
+            f.Settle();
+            var start = Shot(f.Editor, NodeRect);
+            var ctl = Ctl(f.Editor);
+            Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
+            for (int i = 1; i <= 5; i++)
+            {
+                ctl.PointerMove(new Vec(60 + 10 * i, 60 + 5 * i));
+                f.Settle(2);
+                var step = Shot(f.Editor, Shifted(10 * i, 5 * i));
+                Assert.True(Diff(start, step) < 0.01, "step " + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + ": the node is not at the pointer offset");
+            }
+            ctl.PointerUp(new Vec(110, 85), PointerButton.Left);
+            f.Settle(1);
+            var dropped = Shot(f.Editor, Shifted(50, 25));
+            f.Settle();
+            Wait(200);
+            var settled = Shot(f.Editor, Shifted(50, 25));
+            Assert.True(Diff(start, dropped) < 0.01, "drop: the node is not at the drop position");
+            Assert.True(Diff(dropped, settled) < 0.01, "the node pops after the drop");
+            for (int i = 0; i < f.Nodes.Count; i++)
+            {
+                Assert.Equal(40 + i * 200 + 50, f.Nodes[i].Position.X, 3);
+                Assert.Equal(65, f.Nodes[i].Position.Y, 3);
+                var p = f.Editor.GetSocketPosition(f.Nodes[i].Outputs[0])!.Value;
+                Assert.Equal(f.Nodes[i].Position.X + TNodeDrawer.OutCenter.X, p.X, 3);
+                Assert.Equal(f.Nodes[i].Position.Y + TNodeDrawer.OutCenter.Y, p.Y, 3);
+            }
+            // The dropped node is hit where it landed, not where it started.
+            foreach (var n in f.Nodes) n.IsSelected = false;
+            f.Settle();
+            Assert.True(ctl.PointerDown(new Vec(150, 90), PointerButton.Left, InputModifiers.None));
+            ctl.PointerUp(new Vec(150, 90), PointerButton.Left);
+            f.Settle();
+            Assert.True(f.Nodes[0].IsSelected);
+        }, nodes: 20);
+
+        [Fact]
+        public void Moving_a_drawn_node_moves_its_host_and_leaves_the_drawing_in_place() => Sta(f =>
+        {
+            // Perf guard: a DrawingVisual moved by its own Offset has its drawing walked for bounds on every frame
+            // (28.8% of the UI thread in a 500-node select-all drag). The drawing must stay at offset 0 under a moving parent.
+            f.Editor.SelectAll();
+            f.Settle();
+            var ctl = Ctl(f.Editor);
+            Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
+            ctl.PointerMove(new Vec(90, 75));
+            f.Settle(2);
+            var layer = Descendants<NodeDrawingLayer>(f.Editor).Single();
+            int drawn = 0;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(layer); i++)
+            {
+                var host = (Visual)VisualTreeHelper.GetChild(layer, i);
+                var drawing = Assert.IsType<DrawingVisual>(Assert.Single(Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(host)).Select(k => VisualTreeHelper.GetChild(host, k))));
+                Assert.Equal(new Vector(0, 0), VisualTreeHelper.GetOffset(drawing));
+                var o = VisualTreeHelper.GetOffset(host);
+                Assert.Contains(f.Nodes, n => Math.Abs(n.Position.X - o.X) < 1e-6 && Math.Abs(n.Position.Y - o.Y) < 1e-6);
+                drawn++;
+            }
+            Assert.True(drawn > 0);
+            ctl.PointerUp(new Vec(90, 75), PointerButton.Left);
+            f.Settle();
+        }, nodes: 20);
+
+        [Fact]
+        public void Select_all_drag_shifts_the_wire_layer_through_its_host_and_wires_land_with_the_nodes() => Sta(f =>
+        {
+            // Perf guard: a transform on the wire DrawingVisual itself makes WPF walk every wire geometry for bounds on
+            // each drag frame (PathGeometry.GetPathBoundsAsRB, 28.8% of the UI thread with 5000 wires). Only hosts move.
+            for (int i = 0; i + 1 < f.Nodes.Count; i++) f.Links.Add(new TLink(f.Nodes[i].Outputs[0], f.Nodes[i + 1].Inputs[0]));
+            f.Settle();
+            f.Editor.SelectAll();
+            f.Settle();
+            var ctl = Ctl(f.Editor);
+            Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
+            for (int i = 1; i <= 3; i++) { ctl.PointerMove(new Vec(60 + 10 * i, 60 + 5 * i)); f.Settle(2); }
+            var layers = Descendants<DrawingLayer>(f.Editor).ToList();
+            Assert.NotEmpty(layers);
+            bool shifted = false;
+            foreach (var layer in layers)
+                for (int i = 0; i < VisualTreeHelper.GetChildrenCount(layer); i++)
+                {
+                    var host = Assert.IsType<ContainerVisual>(VisualTreeHelper.GetChild(layer, i));
+                    var drawing = Assert.IsType<DrawingVisual>(Assert.Single(Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(host)).Select(k => VisualTreeHelper.GetChild(host, k))));
+                    var t = VisualTreeHelper.GetTransform(drawing);
+                    Assert.True(t == null || t.Value.IsIdentity, "a wire DrawingVisual carries a transform");
+                    Assert.Equal(new Vector(0, 0), VisualTreeHelper.GetOffset(drawing));
+                    var ht = VisualTreeHelper.GetTransform(host);
+                    if (ht != null && ht.Value.OffsetX != 0) shifted = true;
+                }
+            Assert.True(shifted, "the rigid wires follow the drag by a shifted host");
+            ctl.PointerUp(new Vec(90, 75), PointerButton.Left);
+            f.Settle();
+            Wait(200);
+            var a = f.Editor.GetSocketPosition(f.Nodes[0].Outputs[0])!.Value;
+            var b = f.Editor.GetSocketPosition(f.Nodes[1].Inputs[0])!.Value;
+            Assert.Equal(40 + 30 + TNodeDrawer.OutCenter.X, a.X, 3);
+            Assert.Equal(240 + 30 + TNodeDrawer.InCenter.X, b.X, 3);
+            // A wire pixel at the dropped positions: midway between the two sockets, not at the pre-drag height.
+            var mid = new Int32Rect((int)((a.X + b.X) / 2) - 2, (int)a.Y - 3, 4, 7);
+            var rtb = new RenderTargetBitmap((int)f.Editor.ActualWidth, (int)f.Editor.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            rtb.Render(f.Editor);
+            var px = new byte[mid.Width * mid.Height * 4];
+            rtb.CopyPixels(mid, px, mid.Width * 4, 0);
+            var old = new Int32Rect(mid.X, mid.Y - 15, 4, 7);
+            var pxOld = new byte[old.Width * old.Height * 4];
+            rtb.CopyPixels(old, pxOld, old.Width * 4, 0);
+            Assert.True(Diff(px, pxOld) > 0.1, "no wire where the dropped nodes put it");
+        }, nodes: 3);
+
+        private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var c = VisualTreeHelper.GetChild(root, i);
+                if (c is T t) yield return t;
+                foreach (var d in Descendants<T>(c)) yield return d;
+            }
+        }
 
         [Fact]
         public void Selecting_a_node_realizes_it_with_sockets_at_the_described_anchors() => Sta(f =>

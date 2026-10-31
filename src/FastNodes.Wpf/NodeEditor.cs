@@ -1644,8 +1644,9 @@ namespace FastNodes
         {
             if (_connLayer == null) return;
             var visual = _connLayer[2];
+            var host = _connLayer.Host(2);
             _rigidShift.X = _rigidShift.Y = 0;
-            if (!ReferenceEquals(visual.Transform, _rigidShift)) visual.Transform = _rigidShift;
+            if (!ReferenceEquals(host.Transform, _rigidShift)) host.Transform = _rigidShift;
             if (_drag.Active && _drag.Rigid.Count > 0)
             {
                 _rigidPlan = PlanLayer(ViewWorld());

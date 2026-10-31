@@ -4,7 +4,7 @@ using System.Windows.Media;
 namespace FastNodes
 {
     /// <summary>
-    /// Hosts one <see cref="DrawingVisual"/> per drawn node (see <see cref="INodeDrawer"/>), under the realized node
+    /// Hosts one visual per drawn node (a positioned container around its <see cref="DrawingVisual"/>) (see <see cref="INodeDrawer"/>), under the realized node
     /// containers. Like <see cref="DrawingLayer"/>, it takes no part in hit testing.
     /// </summary>
     public sealed class NodeDrawingLayer : FrameworkElement
@@ -18,8 +18,8 @@ namespace FastNodes
             SnapsToDevicePixels = false;
         }
 
-        internal void Add(DrawingVisual v) => _children.Add(v);
-        internal void Remove(DrawingVisual v) => _children.Remove(v);
+        internal void Add(Visual v) => _children.Add(v);
+        internal void Remove(Visual v) => _children.Remove(v);
         internal void Clear() => _children.Clear();
         internal int Count => _children.Count;
 

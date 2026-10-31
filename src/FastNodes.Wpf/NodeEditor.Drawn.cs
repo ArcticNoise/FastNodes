@@ -28,7 +28,14 @@ namespace FastNodes
             public bool FromSnapshot;
             /// <summary>Where the capture sits relative to the node's top-left; wider than the node when sockets overhang it.</summary>
             public Rect SnapshotRect;
+            /// <summary>The node's drawing. It never moves; <see cref="Host"/> carries the node's position.</summary>
             public DrawingVisual? V;
+            /// <summary>
+            /// Parent of <see cref="V"/> in the node layer, offset to the node's position. Moving a DrawingVisual by its own
+            /// Offset makes WPF walk its drawing again to recompute its bounds every frame (PathGeometry bounds included);
+            /// moving a parent with no content of its own reuses the child's cached bounds.
+            /// </summary>
+            public ContainerVisual? Host;
             public bool Shown, Stale = true, DrawnSelected, Subscribed;
             public long DropFrame = -1;
             /// <summary>Frame the drawing was last rendered; its bitmap cache waits a frame so it does not rasterize twice.</summary>
@@ -191,7 +198,7 @@ namespace FastNodes
             foreach (var r in _recByItem.Values) if (r.C == null) _recScratch.Add(r);
             foreach (var r in _recScratch) RemoveRec(r, r.Id);
             _recScratch.Clear();
-            foreach (var r in _recByItem.Values) { r.V = null; r.Shown = false; }
+            foreach (var r in _recByItem.Values) { r.V = null; r.Host = null; r.Shown = false; }
             _shownCount = 0;
             _nodeLayer?.Clear();
             _tracker.ClearReason((RealizeReason)0x7FFFFFFF, 0);
@@ -302,8 +309,9 @@ namespace FastNodes
                 }
                 Unsubscribe(r);
                 HideDrawn(r);
-                if (r.V != null) _nodeLayer?.Remove(r.V);
+                if (r.Host != null) _nodeLayer?.Remove(r.Host);
                 r.V = null;
+                r.Host = null;
                 _realized.Remove(r);
                 _recByItem.Remove(r.Item);
                 _recs[id.Value] = null;
@@ -360,7 +368,7 @@ namespace FastNodes
                 if (p.X != b.X || p.Y != b.Y)
                 {
                     _graph.MoveNode(r.Id, p.ToVec());
-                    if (r.V != null) r.V.Offset = new Vector(p.X, p.Y);
+                    if (r.Host != null) r.Host.Offset = new Vector(p.X, p.Y);
                     MarkAllConnectionsDirty();
                     _cullDirty = true;
                     Schedule();
@@ -387,7 +395,7 @@ namespace FastNodes
             var r = RecOf(id);
             if (r == null) return;
             var b = _graph.GetNodeBounds(id);
-            if (r.V != null) r.V.Offset = new Vector(b.X, b.Y);
+            if (r.Host != null) r.Host.Offset = new Vector(b.X, b.Y);
             _locPath?.SetValue(r.Item, new Point(b.X, b.Y));
         }
 
@@ -643,10 +651,12 @@ namespace FastNodes
             if (r.V == null)
             {
                 r.V = new DrawingVisual();
-                _nodeLayer.Add(r.V);
+                r.Host = new ContainerVisual();
+                r.Host.Children.Add(r.V);
+                _nodeLayer.Add(r.Host);
             }
             var b = _graph.GetNodeBounds(r.Id);
-            r.V.Offset = new Vector(b.X, b.Y);
+            r.Host!.Offset = new Vector(b.X, b.Y);
             var ctx = _drawCtx ??= new NodeDrawContext(this);
             ctx.IsSelected = _ctl.IsSelected(r.Id);
             ctx.PixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
