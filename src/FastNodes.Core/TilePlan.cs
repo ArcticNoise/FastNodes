@@ -106,6 +106,13 @@ namespace FastNodes.Core
         private static double Distance2(TileKey k, Vec c, double s) => (TileBox(k, s).Center - c).LengthSquared;
 
         /// <summary>
+        /// On a scale change while an older level is still shown: keep the building level when it shows at least as much of the
+        /// view as the older one. Always dropping it blanked what it showed (Task F: after zooming in right, out, in left and
+        /// out to 0.322, only the old zoom-in level's patch kept wires).
+        /// </summary>
+        public static bool KeepsBuildingLevel(double buildingCovered, double olderCovered) => buildingCovered >= olderCovered;
+
+        /// <summary>
         /// The scale to rasterize tiles at. Settled, the current scale unless it is within <see cref="LayerCache.ScaleTolerance"/>.
         /// Mid-gesture the tiles stretch, so the drawn scale stays until the stretch reaches <see cref="LayerCache.SharpenStretch"/>
         /// either way. A level still <paramref name="building"/> under an older one keeps its scale mid-gesture: switching would

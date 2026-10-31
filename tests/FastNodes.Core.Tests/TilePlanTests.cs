@@ -90,6 +90,13 @@ public class TilePlanTests
     public void ChooseScale_keeps_a_building_level_mid_gesture(double drawn, double wanted, bool settled, double expected)
         => Assert.Equal(expected, TilePlan.ChooseScale(drawn, wanted, settled, building: true));
 
+    [Theory]
+    [InlineData(0.8, 0.1, true)]  // V's repro: the half-built zoom-out level shows most of the view, the zoom-in patch little
+    [InlineData(0.5, 0.5, true)]
+    [InlineData(0.2, 1.0, false)] // the older level still covers the view: the half-built one goes
+    public void A_scale_change_keeps_the_level_showing_more_of_the_view(double building, double older, bool keep)
+        => Assert.Equal(keep, TilePlan.KeepsBuildingLevel(building, older));
+
     [Fact]
     public void A_tile_is_TilePixels_wide_in_device_pixels()
         => Assert.Equal(TilePlan.TilePixels, TilePlan.WorldSize(1.5) * 1.5, 9);

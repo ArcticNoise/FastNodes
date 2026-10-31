@@ -106,8 +106,10 @@ namespace FastNodes
             {
                 if (_tileCur != null)
                 {
-                    // Keep the level that covers the view; a half-drawn level is dropped.
-                    if (_tilePrev == null || Covers(_tileCur, view)) { DropLevel(ref _tilePrev); Reveal(_tileCur); _tilePrev = _tileCur; }
+                    // Keep whichever level shows more of the view. Always dropping a half-drawn level blanked what it already
+                    // showed: after a zoom-out from 4.0 the settle dropped it and only the old zoom-in level's patch had wires
+                    // (Task F, V's misplaced wires) until the new level filled at the hole budget.
+                    if (_tilePrev == null || TilePlan.KeepsBuildingLevel(CoveredFraction(_tileCur, view), CoveredFraction(_tilePrev, view))) { DropLevel(ref _tilePrev); Reveal(_tileCur); _tilePrev = _tileCur; }
                     else DropLevel(ref _tileCur);
                 }
                 _tileStale.Clear(); // the new level draws every tile fresh
@@ -210,6 +212,17 @@ namespace FastNodes
             TilePlan.Enumerate(level.Local(view), level.World, _tileDrop);
             foreach (var k in _tileDrop) if (!level.Tiles.ContainsKey(k)) return false;
             return true;
+        }
+
+        /// <summary>Share of the view's tiles the level has drawn.</summary>
+        private double CoveredFraction(TileLevel level, Box view)
+        {
+            _tileDrop.Clear();
+            TilePlan.Enumerate(level.Local(view), level.World, _tileDrop);
+            if (_tileDrop.Count == 0) return 1;
+            int have = 0;
+            foreach (var k in _tileDrop) if (level.Tiles.ContainsKey(k)) have++;
+            return (double)have / _tileDrop.Count;
         }
 
         private bool CoversBox(TileLevel level, Box box)
