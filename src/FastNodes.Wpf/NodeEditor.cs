@@ -1310,7 +1310,8 @@ namespace FastNodes
                 // rollout) stays pending. Clearing it here dropped the settle redraw: after a zoom-in the wires stayed stretched
                 // until the next pan. Only the single-bitmap path has no use for the flag.
                 if (!(UseTiles || _tilesShown)) _tileWork = false;
-                if (_staticDirty && !holdStatic)
+                if (_staticDirty && _tilesShown) Schedule(); // changed during the tile pass: the next tile pass takes it
+                if (TilePlan.SingleBitmapMayDraw(_staticDirty, holdStatic, _tilesShown))
                 {
                     _staticDirty = false;
                     _lastStaticMs = NowMs();

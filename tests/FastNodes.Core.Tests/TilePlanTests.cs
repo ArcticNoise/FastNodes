@@ -4,6 +4,14 @@ using Xunit;
 
 public class TilePlanTests
 {
+    [Theory]
+    [InlineData(true, false, false, true)]
+    [InlineData(true, false, true, false)] // tiles shown: drawing would leave a stale bitmap under them
+    [InlineData(true, true, false, false)]
+    [InlineData(false, false, false, false)]
+    public void Single_bitmap_never_draws_under_shown_tiles(bool dirty, bool hold, bool tilesShown, bool expected)
+        => Assert.Equal(expected, TilePlan.SingleBitmapMayDraw(dirty, hold, tilesShown));
+
     [Fact]
     public void Enumerate_covers_the_area_with_origin_anchored_tiles()
     {

@@ -40,6 +40,14 @@ namespace FastNodes.Core
         /// </summary>
         public const int DefaultFrameBudget = 150;
 
+        /// <summary>
+        /// Whether the single-bitmap static path may draw this frame. Never while tiles are shown: it draws into the tile
+        /// layer's own drawing, under the tiles, and no tile render clears that. A static change that arrives during a tile
+        /// pass waits for the next tile pass instead. Playground 500/5000: one such bitmap drawn at window show (420 nodes
+        /// still loading) kept the first rows' load-time wires under the tiles; dragging a node there showed them.
+        /// </summary>
+        public static bool SingleBitmapMayDraw(bool staticDirty, bool hold, bool tilesShown) => staticDirty && !hold && !tilesShown;
+
         /// <summary>World edge of a tile at <paramref name="scale"/> device pixels per world unit.</summary>
         public static double WorldSize(double scale) => TilePixels / scale;
 

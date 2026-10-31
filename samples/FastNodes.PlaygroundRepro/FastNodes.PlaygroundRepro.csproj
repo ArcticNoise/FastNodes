@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Playground, file for file (same window, view models, editor settings), plus a scripted ghost repro that starts
+       from Playground's own load. Usage: FastNodes.PlaygroundRepro.exe <outDir> [zoom offX offY] [delayFrames] -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>FastNodes.Playground</RootNamespace>
+    <AssemblyName>FastNodes.PlaygroundRepro</AssemblyName>
+    <ApplicationManifest>..\FastNodes.Demo\app.manifest</ApplicationManifest>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\FastNodes.Demo\ViewModels.cs" Link="ViewModels.cs" />
+    <ApplicationDefinition Include="..\FastNodes.Playground\App.xaml" Link="App.xaml" />
+    <Compile Include="..\FastNodes.Playground\App.xaml.cs" Link="App.xaml.cs" />
+    <Page Include="..\FastNodes.Playground\MainWindow.xaml" Link="MainWindow.xaml" />
+    <Compile Include="..\FastNodes.Playground\MainWindow.xaml.cs" Link="MainWindow.xaml.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FastNodes.Wpf\FastNodes.Wpf.csproj" />
+  </ItemGroup>
+</Project>
