@@ -80,7 +80,15 @@ namespace FastNodes.Demo
 
             LogMonitors("start");
             // Quick loops go straight to 500/5000 with culling on.
-            bool quick = Environment.GetEnvironmentVariable("FASTNODES_ZOOMFX_ONLY") == "1" || Environment.GetEnvironmentVariable("FASTNODES_DRAGSTART_ONLY") == "1";
+            bool quick = Environment.GetEnvironmentVariable("FASTNODES_ZOOMFX_ONLY") == "1" || Environment.GetEnvironmentVariable("FASTNODES_DRAGSTART_ONLY") == "1" || Environment.GetEnvironmentVariable("FASTNODES_GHOST_ONLY") == "1";
+            if (Environment.GetEnvironmentVariable("FASTNODES_GHOST_ONLY") == "1")
+            {
+                _vm.LoadShowcase();
+                await Frames(20);
+                _ed.FitToContent(120);
+                await Frames(30);
+                await GhostCheck("showcase");
+            }
             if (quick) { await StressRun(500, 5000, true); return 0; }
             await InteractionChecks();
 
@@ -222,6 +230,13 @@ namespace FastNodes.Demo
             {
                 await SettleZoom();
                 await ZoomFx();
+                Environment.Exit(0);
+            }
+            // Quick loop for ghost wires after drags: FASTNODES_GHOST_ONLY=1.
+            if (Environment.GetEnvironmentVariable("FASTNODES_GHOST_ONLY") == "1" && nodes >= 500)
+            {
+                await SettleZoom();
+                await GhostCheck(preset);
                 Environment.Exit(0);
             }
             // Quick loop for the drag-start latency alone: FASTNODES_DRAGSTART_ONLY=1.
@@ -724,6 +739,90 @@ namespace FastNodes.Demo
         {
             if (!ok) _failures++;
             Log($"{(ok ? "PASS" : "FAIL")} {ScenarioReport.Line(what)}");
+        }
+
+        /// <summary>
+        /// Drags nodes three ways (two back to back inside the merge delay, one right after a wheel zoom, one slow), grabs the
+        /// screen at moments after the release, and compares each grab with a from-scratch redraw of the same graph. A wire
+        /// left at an old position shows as differing pixels.
+        /// </summary>
+        private async Task GhostCheck(string preset)
+        {
+            foreach (var variant in new[] { "double", "zoom", "slow" })
+            {
+                var first = NodeNearCenter();
+                if (first == null) return;
+                if (variant == "zoom")
+                {
+                    var c = WorldToDevice(new Point(first.Position.X + 40, first.Position.Y + 12));
+                    Native.SetCursorPos((int)c.X, (int)c.Y);
+                    for (int n = 0; n < 2; n++) { Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero); await Frames(2); }
+                }
+                var targets = variant == "double"
+                    ? new[] { first, _vm.Nodes.Where(n => n != first).OrderBy(n => (n.Position - first.Position).Length).First() }
+                    : new[] { first };
+                int steps = variant == "slow" ? 60 : 12;
+                foreach (var target in targets)
+                {
+                    var h = WorldToDevice(new Point(target.Position.X + 40, target.Position.Y + 12));
+                    Native.SetCursorPos((int)h.X, (int)h.Y);
+                    await Frames(2);
+                    Native.mouse_event(Native.LeftDown, 0, 0, 0, UIntPtr.Zero);
+                    await Frames(2);
+                    var p0 = target.Position;
+                    for (int i = 1; i <= steps; i++) { Native.SetCursorPos((int)h.X + i * 96 / steps, (int)h.Y + i * 60 / steps); await Frames(1); }
+                    Native.mouse_event(Native.LeftUp, 0, 0, 0, UIntPtr.Zero);
+                    Log($"{ScenarioReport.Line($"GHOST-DRAG {preset} {variant} moved={target.Position - p0}")}");
+                }
+                var grabs = new List<(string, byte[])>();
+                grabs.Add(("release", await ScreenShot(ScenarioReport.Line($"ghost-{preset}-{variant}-release"))));
+                await Task.Delay(250);
+                grabs.Add(("250ms", await ScreenShot(ScenarioReport.Line($"ghost-{preset}-{variant}-250ms"))));
+                await Task.Delay(NodeEditor.DragMergeDelay + TimeSpan.FromMilliseconds(1200));
+                await Frames(60);
+                grabs.Add(("settled", await ScreenShot(ScenarioReport.Line($"ghost-{preset}-{variant}-settled"))));
+                var f = _ed.ConnectionRendering;
+                _ed.ConnectionRendering = f & ~ConnectionRenderFeatures.Tiles;
+                await Frames(10);
+                _ed.ConnectionRendering = f;
+                await Frames(90);
+                var fresh = await ScreenShot(ScenarioReport.Line($"ghost-{preset}-{variant}-fresh"));
+                foreach (var (when, px) in grabs)
+                {
+                    int diff = 0;
+                    for (int i = 0; i < px.Length; i += 4)
+                        if (Math.Abs(px[i] - fresh[i]) + Math.Abs(px[i + 1] - fresh[i + 1]) + Math.Abs(px[i + 2] - fresh[i + 2]) > 48) diff++;
+                    Log($"{ScenarioReport.Line($"GHOST {preset} {variant} {when} differing-pixels={diff} of {px.Length / 4}")}");
+                }
+            }
+        }
+
+        /// <summary>The editor as it is on screen, so a stale compositor bitmap shows; saved as a PNG too.</summary>
+        private async Task<byte[]> ScreenShot(string name)
+        {
+            await Frames(2);
+            var origin = _ed.PointToScreen(new Point(0, 0));
+            double dpi = Dpi();
+            int w = (int)Math.Round(_ed.ActualWidth * dpi), h = (int)Math.Round(_ed.ActualHeight * dpi);
+            BitmapSource src;
+            IntPtr screen = Gdi.GetDC(IntPtr.Zero), mem = Gdi.CreateCompatibleDC(screen), bmp = Gdi.CreateCompatibleBitmap(screen, w, h);
+            try
+            {
+                IntPtr old = Gdi.SelectObject(mem, bmp);
+                Gdi.BitBlt(mem, 0, 0, w, h, screen, (int)Math.Round(origin.X), (int)Math.Round(origin.Y), Gdi.SrcCopy | Gdi.CaptureBlt);
+                Gdi.SelectObject(mem, old);
+                src = Imaging.CreateBitmapSourceFromHBitmap(bmp, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            }
+            finally { Gdi.DeleteObject(bmp); Gdi.DeleteDC(mem); Gdi.ReleaseDC(IntPtr.Zero, screen); }
+            var bgra = new FormatConvertedBitmap(src, PixelFormats.Bgra32, null, 0);
+            var px = new byte[w * h * 4];
+            bgra.CopyPixels(px, w * 4, 0);
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(bgra));
+            string file = ArtifactPath.For(_dir, ++_shot, name, ".png");
+            using (var fs = File.Create(file)) enc.Save(fs);
+            Log($"SCREEN {file}");
+            return px;
         }
 
         private async Task Shot(string name)
