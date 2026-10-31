@@ -28,6 +28,22 @@ public class TilePlanTests
     public void Visible_uncovered_tiles_draw_now(bool visible, bool uncovered, bool expected)
         => Assert.Equal(expected, TilePlan.MustDrawNow(visible, false, false, uncovered));
 
+    [Theory]
+    [InlineData(false, false, true)] // a hole while zooming waits for the budget
+    [InlineData(true, false, true)]  // stale tiles still never wait
+    [InlineData(false, true, true)]  // a content change still draws every visible tile
+    public void Zoom_gesture_budgets_holes(bool stale, bool content, bool expectedWhenStaleOrContent)
+        => Assert.Equal(stale || content ? expectedWhenStaleOrContent : false, TilePlan.MustDrawNow(true, content, stale, uncovered: true, zooming: true));
+
+    [Theory]
+    [InlineData(true, false, 0, true)]
+    [InlineData(true, false, 599, true)]
+    [InlineData(true, false, 600, false)] // past HoleBudgetFactor budgets the rest waits a frame
+    [InlineData(true, true, 0, false)]    // zoom gesture
+    [InlineData(false, false, 0, false)]
+    public void Holes_draw_past_the_budget_up_to_a_cap(bool uncovered, bool zooming, int cost, bool expected)
+        => Assert.Equal(expected, TilePlan.HoleDrawsNow(uncovered, zooming, cost, 150));
+
     [Fact]
     public void Enumerate_covers_the_area_with_origin_anchored_tiles()
     {

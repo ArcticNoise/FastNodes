@@ -114,7 +114,7 @@ namespace FastNodes
                 Box tileBox = TilePlan.TileBox(k, cur.World);
                 bool visible = tileBox.Intersects(view);
                 bool uncovered = visible && !cur.Tiles.ContainsKey(k) && (_tilePrev == null || !CoversBox(_tilePrev, tileBox));
-                if (!TilePlan.MustDrawNow(visible, content, _tileStale.Contains(k), uncovered) && drawnTiles > 0 && cost >= budget) { more = true; continue; }
+                if (!TilePlan.MustDrawNow(visible, content, _tileStale.Contains(k), TilePlan.HoleDrawsNow(uncovered, ZoomSettling, cost, budget)) && drawnTiles > 0 && cost >= budget) { more = true; continue; }
                 cost += DrawTile(cur, k);
                 drawnTiles++;
             }

@@ -56,9 +56,21 @@ namespace FastNodes.Core
         /// A visible tile that nothing covers (no bitmap at this level and no older level under it) shows a hole with no
         /// wires, so it never waits either. Home run, 500/5000: after FitToContent changed the zoom, the new level drew 300-500
         /// connections a frame over about 24 frames and the view showed empty regions meanwhile.
+        /// During a zoom gesture holes stay budgeted: every step grows the view past the old level, and drawing all of it at
+        /// once cost 37 tiles (5306 connections) in one frame and 200 ms frames on zoom-out (home run, 500/5000).
         /// </summary>
-        public static bool MustDrawNow(bool visible, bool content, bool stale, bool uncovered = false)
-            => visible && (content || stale || uncovered);
+        /// <summary>
+        /// Holes draw past the budget only up to this many budgets a frame. Unbounded, the settle after a zoom-out drew 44
+        /// tiles (8447 connections) in one frame and the render thread then stalled 278 ms (home run, 500/5000).
+        /// </summary>
+        public const int HoleBudgetFactor = 4;
+
+        /// <summary>Whether a hole (a visible tile nothing covers) draws this frame past the budget.</summary>
+        public static bool HoleDrawsNow(bool uncovered, bool zooming, int cost, int budget)
+            => uncovered && !zooming && cost < budget * HoleBudgetFactor;
+
+        public static bool MustDrawNow(bool visible, bool content, bool stale, bool uncovered = false, bool zooming = false)
+            => visible && (content || stale || (uncovered && !zooming));
 
         /// <summary>World edge of a tile at <paramref name="scale"/> device pixels per world unit.</summary>
         public static double WorldSize(double scale) => TilePixels / scale;
