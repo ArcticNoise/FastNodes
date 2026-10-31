@@ -112,6 +112,9 @@ namespace FastNodes.Core
         /// </summary>
         public static bool KeepsBuildingLevel(double buildingCovered, double olderCovered) => buildingCovered >= olderCovered;
 
+        /// <summary>Stretch at which a building level's pinned scale gives way mid-gesture.</summary>
+        public const double BuildingStretch = LayerCache.SharpenStretch * LayerCache.SharpenStretch;
+
         /// <summary>
         /// The scale to rasterize tiles at. Settled, the current scale unless it is within <see cref="LayerCache.ScaleTolerance"/>.
         /// Mid-gesture the tiles stretch, so the drawn scale stays until the stretch reaches <see cref="LayerCache.SharpenStretch"/>
@@ -121,9 +124,12 @@ namespace FastNodes.Core
         public static double ChooseScale(double drawn, double wanted, bool settled, bool building = false)
         {
             if (!(drawn > 0)) return wanted;
-            if (building && !settled) return drawn;
-            if (settled) return LayerCache.ScaleDiffers(drawn, wanted) ? wanted : drawn;
             double r = wanted / drawn;
+            // Pinned only while the stretch stays within SharpenStretch squared: a level pinned at its zoom-in scale through a
+            // long zoom-out needs ever more tiles to cover the view and never does (Task F: 2.922 at zoom 0.322, wires only in
+            // the patch it had drawn).
+            if (building && !settled) return r >= BuildingStretch || r <= 1 / BuildingStretch ? wanted : drawn;
+            if (settled) return LayerCache.ScaleDiffers(drawn, wanted) ? wanted : drawn;
             return r >= LayerCache.SharpenStretch || r <= 1 / LayerCache.SharpenStretch ? wanted : drawn;
         }
     }
