@@ -36,4 +36,23 @@ public class RealizationPacerTests
         p.Reset();
         Assert.Equal(start, p.Batch);
     }
+
+    [Fact]
+    public void A_paced_load_draws_wires_once_for_the_view_and_once_at_the_end()
+    {
+        // Frames of a 500-node load: (pending, waiting in view). Wires must draw exactly at the marked frames.
+        var frames = new (int pending, int inView)[] { (436, 40), (420, 24), (404, 8), (390, 0), (300, 0), (150, 0), (0, 0) };
+        bool drawn = false;
+        var drawsAt = new System.Collections.Generic.List<int>();
+        for (int f = 0; f < frames.Length; f++)
+        {
+            if (RealizationPacer.HoldWires(frames[f].pending, frames[f].inView, drawn)) continue;
+            drawsAt.Add(f);
+            if (frames[f].pending > 0) drawn = true;
+        }
+        Assert.Equal(new[] { 3, 6 }, drawsAt);
+    }
+
+    [Fact]
+    public void Wires_never_wait_without_a_load() => Assert.False(RealizationPacer.HoldWires(0, 0, true));
 }

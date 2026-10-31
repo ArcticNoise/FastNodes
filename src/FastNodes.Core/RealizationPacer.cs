@@ -26,5 +26,14 @@ namespace FastNodes.Core
         }
 
         public void Reset() => Batch = MinBatch * 2;
+
+        /// <summary>
+        /// Whether a paced load holds the wire layer this frame. Wires draw twice per load: once when every node in view is
+        /// shown and loaded (<paramref name="waitingInView"/> reaches 0), then once when every node is (<paramref name="pending"/>
+        /// reaches 0). Playground 500/5000 drew them every 250 ms instead, 22 content renders, which showed nodes, then
+        /// wires, then nodes, then wires.
+        /// </summary>
+        public static bool HoldWires(int pending, int waitingInView, bool inViewWiresDrawn) =>
+            pending > 0 && (waitingInView > 0 || inViewWiresDrawn);
     }
 }

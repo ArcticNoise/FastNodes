@@ -1292,14 +1292,15 @@ namespace FastNodes
             if (_staticDirty || _tileWork || _liveDirty || _rigidDirty)
             {
                 _renderWatch.Restart();
-                // While a load realizes nodes, each batch resolves connections; the static layer catches up 4 times a second.
-                bool holdStatic = _unrealized.Count > 0 && NowMs() - _lastStaticMs < PendingStaticIntervalMs;
+                // While a load realizes nodes, each batch resolves connections; wires draw once the view's nodes are in, then
+                // once at the end.
+                bool holdStatic = RealizationPacer.HoldWires(_unrealized.Count, WaitingInView(), _inViewWiresDrawn);
                 if (holdStatic && (_staticDirty || _tileWork)) Schedule();
                 if (!holdStatic && (UseTiles || _tilesShown) && (_staticDirty || _tileWork))
                 {
                     bool content = _staticDirty;
                     _staticDirty = _tileWork = false;
-                    if (content) _lastStaticMs = NowMs();
+                    if (content && _unrealized.Count > 0) _inViewWiresDrawn = true;
                     long ts = EditorDiagnostics.Now();
                     if (RenderTiles(content))
                     {
@@ -1317,7 +1318,7 @@ namespace FastNodes
                 if (TilePlan.SingleBitmapMayDraw(_staticDirty, holdStatic, _tilesShown))
                 {
                     _staticDirty = false;
-                    _lastStaticMs = NowMs();
+                    if (_unrealized.Count > 0) _inViewWiresDrawn = true;
                     long ts = EditorDiagnostics.Now();
                     RenderStatic();
                     d.StaticRenders++;
@@ -1357,8 +1358,17 @@ namespace FastNodes
         private readonly RealizationPacer _pacer = new RealizationPacer();
         private long _prepareFrame = -1;
         private int _preparedThisFrame;
-        private double _lastRealizeMs, _lastStaticMs = double.NegativeInfinity;
-        private const double PendingStaticIntervalMs = 250;
+        private double _lastRealizeMs;
+        private int _pendingInView;
+        private bool _inViewWiresDrawn;
+        // Nodes in view a load has shown whose sockets have not registered yet (they register on Loaded).
+        private readonly List<NodeContainer> _inViewLoading = new List<NodeContainer>();
+
+        private int WaitingInView()
+        {
+            _inViewLoading.RemoveAll(c => c.IsLoaded);
+            return _pendingInView + _inViewLoading.Count;
+        }
 
         /// <summary>
         /// Whether a load shows its first <see cref="RealizationPacer.FirstBatch"/> nodes at once and realizes the rest over the
@@ -1378,7 +1388,7 @@ namespace FastNodes
             // and its connections resolve with them.
             c.Pending = true;
             c.Visibility = Visibility.Collapsed;
-            if (_unrealized.Count == 0) { _pacer.Reset(); _lastRealizeMs = 0; }
+            if (_unrealized.Count == 0) { _pacer.Reset(); _lastRealizeMs = 0; _inViewWiresDrawn = false; _pendingInView = 1; }
             _unrealized.Add(c);
         }
 
@@ -1399,11 +1409,14 @@ namespace FastNodes
                     c.Pending = false;
                     c.Visibility = Visibility.Visible;
                     _unrealized.RemoveAt(i--);
+                    if (pass == 0) _inViewLoading.Add(c);
                     n--;
                     Diagnostics.NodesRealizedLate++;
                 }
             }
-            if (_unrealized.Count == 0) _staticDirty = true;
+            _pendingInView = 0;
+            foreach (var c in _unrealized) if (keep.Contains(c.Location.ToVec())) _pendingInView++;
+            if (_unrealized.Count == 0) { _staticDirty = true; _inViewLoading.Clear(); }
             _cullDirty = true;
             Schedule();
         }
