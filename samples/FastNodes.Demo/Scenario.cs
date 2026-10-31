@@ -88,6 +88,7 @@ namespace FastNodes.Demo
                 _ed.FitToContent(120);
                 await Frames(30);
                 await GhostCheck("showcase");
+                return 0; // ghost runs skip the 500/5000 load benchmark (nodes-only load, clear, reload)
             }
             if (quick) { await StressRun(500, 5000, true); return 0; }
             await InteractionChecks();
@@ -749,11 +750,27 @@ namespace FastNodes.Demo
         private async Task GhostCheck(string preset)
         {
             // "left"/"leftneg": the two leftmost nodes, dragged right / further left (user repro: Showcase, leftmost nodes).
-            foreach (var variant in new[] { "left", "leftneg", "double", "zoom", "slow" })
+            // "deep*": user repro: strong zoom-in (12 notches) on the leftmost column, settle, then drag the leftmost nodes.
+            var variants = Environment.GetEnvironmentVariable("FASTNODES_GHOST_DEEP") == "1"
+                ? new[] { "deep", "deeplong", "deepneg", "deeplongneg" }
+                : new[] { "left", "leftneg", "double", "zoom", "slow", "deep", "deeplong", "deepneg" };
+            foreach (var variant in variants)
             {
-                bool left = variant.StartsWith("left", StringComparison.Ordinal);
+                bool deep = variant.StartsWith("deep", StringComparison.Ordinal);
+                bool left = deep || variant.StartsWith("left", StringComparison.Ordinal);
                 var first = left ? _vm.Nodes.OrderBy(n => n.Position.X).FirstOrDefault() : NodeNearCenter();
                 if (first == null) return;
+                if (deep)
+                {
+                    _ed.FitToContent(120);
+                    await Frames(30);
+                    var c = WorldToDevice(new Point(first.Position.X + 40, first.Position.Y + 12));
+                    Native.SetCursorPos((int)c.X, (int)c.Y);
+                    for (int n = 0; n < 12; n++) { Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero); await Frames(2); }
+                    await Task.Delay(1500);
+                    await Frames(60);
+                    Log($"{ScenarioReport.Line($"GHOST-ZOOM {preset} {variant} zoom={_ed.Zoom}")}");
+                }
                 if (variant == "zoom")
                 {
                     var c = WorldToDevice(new Point(first.Position.X + 40, first.Position.Y + 12));
@@ -764,7 +781,8 @@ namespace FastNodes.Demo
                     : variant == "double"
                     ? new[] { first, _vm.Nodes.Where(n => n != first).OrderBy(n => (n.Position - first.Position).Length).First() }
                     : new[] { first };
-                int steps = variant == "slow" ? 60 : 12, sx = variant == "leftneg" ? -1 : 1;
+                int steps = variant == "slow" ? 60 : 12, sx = variant.EndsWith("neg", StringComparison.Ordinal) ? -1 : 1;
+                int dist = variant.Contains("long", StringComparison.Ordinal) ? 4 : 1;
                 foreach (var target in targets)
                 {
                     var h = WorldToDevice(new Point(target.Position.X + 40, target.Position.Y + 12));
@@ -773,7 +791,7 @@ namespace FastNodes.Demo
                     Native.mouse_event(Native.LeftDown, 0, 0, 0, UIntPtr.Zero);
                     await Frames(2);
                     var p0 = target.Position;
-                    for (int i = 1; i <= steps; i++) { Native.SetCursorPos((int)h.X + sx * i * 96 / steps, (int)h.Y + i * 60 / steps); await Frames(1); }
+                    for (int i = 1; i <= steps; i++) { Native.SetCursorPos((int)h.X + sx * i * 96 * dist / steps, (int)h.Y + i * 60 * dist / steps); await Frames(1); }
                     Native.mouse_event(Native.LeftUp, 0, 0, 0, UIntPtr.Zero);
                     Log($"{ScenarioReport.Line($"GHOST-DRAG {preset} {variant} moved={target.Position - p0}")}");
                 }
