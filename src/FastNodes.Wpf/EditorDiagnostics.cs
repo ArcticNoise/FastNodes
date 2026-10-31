@@ -69,6 +69,8 @@ namespace FastNodes
         /// step to the first cull pass with no visible node stretched up. The render thread draws that pass a frame later.
         /// </summary>
         public long NodeSharpEvents { get; internal set; }
+        /// <summary>Drawn nodes rendered to a bitmap at the node cache scale.</summary>
+        public long NodeImageDraws { get; internal set; }
         public double LastNodeSharpMs { get; internal set; }
 
         /// <summary>Longest such wait since <see cref="ResetNodeSharpMax"/> or <see cref="Reset"/>.</summary>
@@ -125,7 +127,7 @@ namespace FastNodes
         {
             CanvasMeasures = CanvasArranges = DirectArranges = ContainerArranges = SocketAnchorUpdates = 0;
             SocketRegistrations = ContainersPrepared = NodesDerealized = NodeDraws = NodeSnapshots = EditorFrames = VisibilityChanges = CacheModeChanges = VisibleCacheModeChanges = NodesRealizedLate = 0;
-            CacheScaleRefreshes = GestureCacheRescales = NodeSharpEvents = ZIndexChanges = StaticRenders = StaticTiles = StaticTileConnections = LiveRenders = RigidRenders = GridRenders = RigidMoves = StaticRides = 0;
+            CacheScaleRefreshes = GestureCacheRescales = NodeSharpEvents = NodeImageDraws = ZIndexChanges = StaticRenders = StaticTiles = StaticTileConnections = LiveRenders = RigidRenders = GridRenders = RigidMoves = StaticRides = 0;
             CanvasMeasureMs = CanvasArrangeMs = SocketRegistrationMs = ContainerPrepareMs = NodeDrawMs = 0;
             EditorFrameMs = CullMs = LastNodeSharpMs = NodeSharpMaxMs = StaticRenderMs = LiveRenderMs = RigidRenderMs = 0;
             LastStaticDrawn = LastStaticCacheWidth = LastStaticCacheHeight = LastStaticGeometries = 0;

@@ -1637,6 +1637,8 @@ namespace FastNodes
                 if (!ReferenceEquals(c.CacheMode, c.EditorCache)) continue; // the app's own cache is the app's choice
                 if (!NodeCachePolicy.IsSharp((c.CacheMode as BitmapCache)?.RenderAtScale, scale)) return false;
             }
+            foreach (var id in _viewNodes)
+                if (RecOf(id) is { Shown: true } r && !NodeCachePolicy.IsSharp(r.ImageScale, scale)) return false;
             return true;
         }
 

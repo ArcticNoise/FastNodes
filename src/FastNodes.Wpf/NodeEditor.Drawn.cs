@@ -40,6 +40,8 @@ namespace FastNodes
             public long DropFrame = -1;
             /// <summary>Frame the drawing was last rendered; its bitmap cache waits a frame so it does not rasterize twice.</summary>
             public long DrawnFrame = -10;
+            /// <summary>Scale of the bitmap <see cref="V"/> shows, or null while it holds the drawer's vectors.</summary>
+            public double? ImageScale;
         }
 
         private readonly Dictionary<object, NodeRec> _recByItem = new Dictionary<object, NodeRec>(RefComparer.Instance);
@@ -616,27 +618,47 @@ namespace FastNodes
         /// vectors and text re-rasterize on the render thread each pan frame (home run, 500/5000 fit: 82 ms pan frames
         /// against 16.6 with cached containers).
         /// </summary>
+        /// <summary>
+        /// The scale drawn nodes rasterize at, or null to draw them as vectors. Drawn nodes are images whenever node caching
+        /// is on and the zoom is under <see cref="NodeCacheMaxScale"/>, even below <see cref="NodeCacheMinVisible"/>: home run B
+        /// (500/5000 zoom-out) kept 130-140 ms frames while nodes revealed above the cache threshold stayed vectors.
+        /// </summary>
+        private double? DrawnImageScale()
+        {
+            double scale = TargetNodeCacheScale();
+            if (!CacheNodes || scale > NodeCacheMaxScale) return null;
+            return _nodesCached ? NodeCache(scale).RenderAtScale : scale;
+        }
+
+        /// <summary>
+        /// Moves the drawn nodes in view to <see cref="DrawnImageScale"/>, from the same per-frame budget as the containers'
+        /// caches. A drawn node shows its bitmap as an image of its own (<see cref="DrawAsImage"/>), not a BitmapCache. Going
+        /// back to vectors (nodes in view only) is cheap and unbudgeted. Outside the node cache a node is redrawn only when its image would stretch up.
+        /// </summary>
         private void CacheDrawn(CacheMode? cache, double scale, ref double budget, ref bool deferred, ref int changed)
         {
-            if (_nodeLayer == null) return;
-            if (cache == null)
+            if (_nodeLayer == null || !DrawingActive) return;
+            double? want = DrawnImageScale();
+            if (want is not double at)
             {
-                foreach (var r in _recs) if (r?.V != null && r.V.CacheMode != null) { r.V.CacheMode = null; Diagnostics.CacheModeChanges++; }
+                // Only nodes in view go back to vectors. Off-view images stay: run B first undid all 499 on a zoom-in past
+                // NodeCacheMaxScale, and the zoom-out after it paid 130-150 ms frames re-imaging them 4 a frame.
+                foreach (var id in _viewNodes)
+                    if (RecOf(id) is { ImageScale: not null, Shown: true } r && CanDraw(r)) { DrawRec(r); Diagnostics.CacheModeChanges++; }
                 return;
             }
-            if (!DrawingActive) return;
             for (int pass = 0; pass < 2; pass++)
                 foreach (var id in _viewNodes)
                 {
                     var r = RecOf(id);
-                    var v = r?.V;
-                    if (r == null || v == null || !r.Shown || ReferenceEquals(v.CacheMode, cache)) continue;
-                    if (pass == 0 && NodeCachePolicy.IsSharp((v.CacheMode as BitmapCache)?.RenderAtScale, scale)) continue;
-                    if (_frame - r.DrawnFrame < 2) { deferred = true; continue; }
+                    if (r == null || r.V == null || !r.Shown || r.FromSnapshot || r.ImageScale == at || !CanDraw(r)) continue;
+                    bool soft = r.ImageScale == null || !NodeCachePolicy.IsSharp(r.ImageScale, scale);
+                    if (pass == 0 && !soft) continue;
+                    if (pass == 1 && cache == null) continue; // a sharp image outside the cache can stay
                     if (budget <= 0) { deferred = true; continue; }
                     var b = _graph.GetNodeBounds(id);
-                    budget -= 1 + b.Width * b.Height * scale * scale / NodeCachePixelUnit;
-                    v.CacheMode = cache;
+                    budget -= 1 + b.Width * b.Height * at * at / NodeCachePixelUnit;
+                    DrawRec(r, image: true);
                     changed++;
                     Diagnostics.VisibleCacheModeChanges++;
                     Diagnostics.CacheModeChanges++;
@@ -645,7 +667,10 @@ namespace FastNodes
 
         private bool CanDraw(NodeRec r) => r.Layout != null && (r.FromSnapshot ? r.Snapshot != null : NodeDrawer != null);
 
-        private void DrawRec(NodeRec r)
+        /// <param name="image">Draw as an image even if the node shows vectors now. A first show draws vectors: imaging all
+        /// 499 nodes at load cost home run B about 480 ms of first frame (1650 vs 1170 ms); <see cref="CacheDrawn"/> images them
+        /// after, within its budget.</param>
+        private void DrawRec(NodeRec r, bool image = false)
         {
             if (_nodeLayer == null) return;
             if (r.V == null)
@@ -661,11 +686,15 @@ namespace FastNodes
             ctx.IsSelected = _ctl.IsSelected(r.Id);
             ctx.PixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             long t0 = EditorDiagnostics.Now();
+            double? imageAt = r.FromSnapshot || !(image || r.ImageScale != null) ? null : DrawnImageScale();
             using (var dc = r.V.RenderOpen())
             {
                 if (r.FromSnapshot) dc.DrawImage(r.Snapshot, r.SnapshotRect);
+                else if (imageAt is double s) DrawAsImage(dc, r, ctx, s);
                 else NodeDrawer!.Draw(dc, r.Item, ctx);
             }
+            r.ImageScale = imageAt;
+            r.V.CacheMode = null;
             Diagnostics.NodeDraws++;
             Diagnostics.NodeDrawMs += EditorDiagnostics.Since(t0);
             r.DrawnSelected = ctx.IsSelected;
@@ -674,10 +703,43 @@ namespace FastNodes
             if (!r.Shown) { r.Shown = true; _shownCount++; }
         }
 
+        private DrawingVisual? _imageScratch;
+
+        /// <summary>
+        /// Draws the node as one bitmap rendered at <paramref name="scale"/> device pixels per world unit. The render thread
+        /// re-realizes vector text and geometry at every new zoom scale, and a BitmapCache did not spare it that: home run B
+        /// (500/5000 zoom-out, f411b04) had 150-180 ms frames with all 499 nodes BitmapCached and none changing, 33 ms with the
+        /// node layer hidden, and 38 ms p95 with each node drawn as one image. An image is a textured quad at any scale.
+        /// </summary>
+        private void DrawAsImage(DrawingContext dc, NodeRec r, NodeDrawContext ctx, double scale)
+        {
+            var dv = _imageScratch ??= new DrawingVisual();
+            var drawing = new DrawingGroup();
+            using (var gdc = drawing.Open()) NodeDrawer!.Draw(gdc, r.Item, ctx);
+            Rect all = drawing.Bounds;
+            if (all.IsEmpty || all.Width <= 0 || all.Height <= 0) return;
+            // Snap the bitmap to whole pixels at its own scale so the image maps 1:1 at that zoom.
+            double x0 = Math.Floor(all.X * scale) / scale, y0 = Math.Floor(all.Y * scale) / scale;
+            int pw = Math.Max(1, (int)Math.Ceiling((all.Right - x0) * scale)), ph = Math.Max(1, (int)Math.Ceiling((all.Bottom - y0) * scale));
+            var rtb = new RenderTargetBitmap(pw, ph, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            using (var idc = dv.RenderOpen())
+            {
+                idc.PushTransform(new TranslateTransform(-x0, -y0));
+                idc.DrawDrawing(drawing);
+                idc.Pop();
+            }
+            rtb.Render(dv);
+            rtb.Freeze();
+            using (dv.RenderOpen()) { }
+            dc.DrawImage(rtb, new Rect(x0, y0, pw / scale, ph / scale));
+            Diagnostics.NodeImageDraws++;
+        }
+
         private void HideDrawn(NodeRec r)
         {
             if (!r.Shown) return;
             r.V?.RenderOpen().Close();
+            r.ImageScale = null;
             r.Shown = false;
             _shownCount--;
         }
