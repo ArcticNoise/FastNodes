@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:fn="https://github.com/fastnodes/wpf"
         xmlns:local="clr-namespace:FastNodes.Demo"
+        xmlns:pg="clr-namespace:FastNodes.Playground"
         WindowState="Maximized"
         Title="FastNodes playground" Width="1280" Height="800" Background="#FF15171B">
     <Window.Resources>
@@ -77,6 +78,7 @@
         <!-- Stress nodes: one flat Grid, no nested ItemsControls. About 30 elements per node instead of about 60.
              Sockets name their identity with Item, so they need no per-socket DataContext. -->
         <DataTemplate DataType="{x:Type local:StressNode}">
+            <!-- Header, title and labels are drawn by one StressFace; only the sockets stay elements. -->
             <Grid Width="180">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="28" />
@@ -90,31 +92,16 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Border x:Name="Header" Grid.ColumnSpan="2" Background="#FF2F6FB0" CornerRadius="5,5,0,0">
-                    <TextBlock Text="{Binding Title}" Foreground="White" FontWeight="SemiBold" Margin="10,0" VerticalAlignment="Center" />
-                </Border>
+                <pg:StressFace Grid.RowSpan="6" Grid.ColumnSpan="2" />
                 <fn:Socket Grid.Row="1" Direction="Input" Item="{Binding I0, Mode=OneTime}" BorderBrush="{Binding I0.Brush, Mode=OneTime}" HorizontalAlignment="Left" Margin="-7,0,0,0" />
-                <TextBlock Grid.Row="1" Text="{Binding I0.Name, Mode=OneTime}" Foreground="{StaticResource Muted}" Margin="12,0,0,0" VerticalAlignment="Center" />
-                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding O0.Name, Mode=OneTime}" Foreground="{StaticResource Muted}" Margin="0,0,12,0" HorizontalAlignment="Right" VerticalAlignment="Center" />
                 <fn:Socket Grid.Row="1" Grid.Column="1" Direction="Output" Item="{Binding O0, Mode=OneTime}" BorderBrush="{Binding O0.Brush, Mode=OneTime}" HorizontalAlignment="Right" Margin="0,0,-7,0" />
                 <fn:Socket Grid.Row="2" Direction="Input" Item="{Binding I1, Mode=OneTime}" BorderBrush="{Binding I1.Brush, Mode=OneTime}" HorizontalAlignment="Left" Margin="-7,0,0,0" />
-                <TextBlock Grid.Row="2" Text="{Binding I1.Name, Mode=OneTime}" Foreground="{StaticResource Muted}" Margin="12,0,0,0" VerticalAlignment="Center" />
-                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding O1.Name, Mode=OneTime}" Foreground="{StaticResource Muted}" Margin="0,0,12,0" HorizontalAlignment="Right" VerticalAlignment="Center" />
                 <fn:Socket Grid.Row="2" Grid.Column="1" Direction="Output" Item="{Binding O1, Mode=OneTime}" BorderBrush="{Binding O1.Brush, Mode=OneTime}" HorizontalAlignment="Right" Margin="0,0,-7,0" />
                 <fn:Socket Grid.Row="3" Direction="Input" Item="{Binding I2, Mode=OneTime}" BorderBrush="{Binding I2.Brush, Mode=OneTime}" HorizontalAlignment="Left" Margin="-7,0,0,0" />
-                <TextBlock Grid.Row="3" Text="{Binding I2.Name, Mode=OneTime}" Foreground="{StaticResource Muted}" Margin="12,0,0,0" VerticalAlignment="Center" />
-                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding O2.Name, Mode=OneTime}" Foreground="{StaticResource Muted}" Margin="0,0,12,0" HorizontalAlignment="Right" VerticalAlignment="Center" />
                 <fn:Socket Grid.Row="3" Grid.Column="1" Direction="Output" Item="{Binding O2, Mode=OneTime}" BorderBrush="{Binding O2.Brush, Mode=OneTime}" HorizontalAlignment="Right" Margin="0,0,-7,0" />
                 <fn:Socket Grid.Row="4" Direction="Input" Item="{Binding I3, Mode=OneTime}" BorderBrush="{Binding I3.Brush, Mode=OneTime}" HorizontalAlignment="Left" Margin="-7,0,0,0" />
-                <TextBlock Grid.Row="4" Text="{Binding I3.Name, Mode=OneTime}" Foreground="{StaticResource Muted}" Margin="12,0,0,0" VerticalAlignment="Center" />
-                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding O3.Name, Mode=OneTime}" Foreground="{StaticResource Muted}" Margin="0,0,12,0" HorizontalAlignment="Right" VerticalAlignment="Center" />
                 <fn:Socket Grid.Row="4" Grid.Column="1" Direction="Output" Item="{Binding O3, Mode=OneTime}" BorderBrush="{Binding O3.Brush, Mode=OneTime}" HorizontalAlignment="Right" Margin="0,0,-7,0" />
             </Grid>
-            <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding Kind}" Value="1"><Setter TargetName="Header" Property="Background" Value="#FFB04F8A" /></DataTrigger>
-                <DataTrigger Binding="{Binding Kind}" Value="2"><Setter TargetName="Header" Property="Background" Value="#FF3C8A4F" /></DataTrigger>
-                <DataTrigger Binding="{Binding Kind}" Value="3"><Setter TargetName="Header" Property="Background" Value="#FF6B6F78" /></DataTrigger>
-            </DataTemplate.Triggers>
         </DataTemplate>
     </Window.Resources>
 
