@@ -77,7 +77,7 @@ namespace FastNodes
             if (content || _tileCur == null) _tileStale.Clear();
             else if (_tileRefresh) _tileStale.UnionWith(_tileCur.Tiles.Keys);
             _tileRefresh = false;
-            double scale = TilePlan.ChooseScale(_tileCur?.Scale ?? 0, want, !ZoomSettling);
+            double scale = TilePlan.ChooseScale(_tileCur?.Scale ?? 0, want, !ZoomSettling, building: _tilePrev != null);
             if (_tileCur == null || scale != _tileCur.Scale)
             {
                 if (_tileCur != null)

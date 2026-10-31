@@ -39,6 +39,13 @@ public class TilePlanTests
     public void ChooseScale_stretches_mid_gesture_and_sharpens_when_settled(double drawn, double wanted, bool settled, double expected)
         => Assert.Equal(expected, TilePlan.ChooseScale(drawn, wanted, settled));
 
+    [Theory]
+    [InlineData(1.0, 0.25, false, 1.0)] // fast zoom-out mid-gesture: the half-drawn level is kept, not restarted
+    [InlineData(1.0, 4.0, false, 1.0)]
+    [InlineData(1.0, 0.25, true, 0.25)] // settled: switch to the sharp scale
+    public void ChooseScale_keeps_a_building_level_mid_gesture(double drawn, double wanted, bool settled, double expected)
+        => Assert.Equal(expected, TilePlan.ChooseScale(drawn, wanted, settled, building: true));
+
     [Fact]
     public void A_tile_is_TilePixels_wide_in_device_pixels()
         => Assert.Equal(TilePlan.TilePixels, TilePlan.WorldSize(1.5) * 1.5, 9);

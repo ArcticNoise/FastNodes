@@ -73,11 +73,13 @@ namespace FastNodes.Core
         /// <summary>
         /// The scale to rasterize tiles at. Settled, the current scale unless it is within <see cref="LayerCache.ScaleTolerance"/>.
         /// Mid-gesture the tiles stretch, so the drawn scale stays until the stretch reaches <see cref="LayerCache.SharpenStretch"/>
-        /// either way.
+        /// either way. A level still <paramref name="building"/> under an older one keeps its scale mid-gesture: switching would
+        /// drop its half-drawn tiles, so every fast notch would blank the edges it had filled and restart the rebuild.
         /// </summary>
-        public static double ChooseScale(double drawn, double wanted, bool settled)
+        public static double ChooseScale(double drawn, double wanted, bool settled, bool building = false)
         {
             if (!(drawn > 0)) return wanted;
+            if (building && !settled) return drawn;
             if (settled) return LayerCache.ScaleDiffers(drawn, wanted) ? wanted : drawn;
             double r = wanted / drawn;
             return r >= LayerCache.SharpenStretch || r <= 1 / LayerCache.SharpenStretch ? wanted : drawn;
