@@ -106,6 +106,9 @@ namespace FastNodes
         /// <summary>Select-all drops that moved the static tile grid instead of redrawing it.</summary>
         public long StaticRebases { get; internal set; }
 
+        /// <summary>Held drops merged by redrawing only the tiles under the dropped wires.</summary>
+        public long LocalMerges { get; internal set; }
+
         /// <summary>Connections drawn by the last static render.</summary>
         public int LastStaticDrawn { get; internal set; }
 
@@ -130,7 +133,7 @@ namespace FastNodes
         {
             CanvasMeasures = CanvasArranges = DirectArranges = ContainerArranges = SocketAnchorUpdates = 0;
             SocketRegistrations = ContainersPrepared = NodesDerealized = NodeDraws = NodeSnapshots = EditorFrames = VisibilityChanges = CacheModeChanges = VisibleCacheModeChanges = NodesRealizedLate = 0;
-            CacheScaleRefreshes = GestureCacheRescales = NodeSharpEvents = NodeImageDraws = ZIndexChanges = StaticRenders = StaticTiles = StaticTileConnections = LiveRenders = RigidRenders = GridRenders = RigidMoves = StaticRides = StaticRebases = 0;
+            CacheScaleRefreshes = GestureCacheRescales = NodeSharpEvents = NodeImageDraws = ZIndexChanges = StaticRenders = StaticTiles = StaticTileConnections = LiveRenders = RigidRenders = GridRenders = RigidMoves = StaticRides = StaticRebases = LocalMerges = 0;
             CanvasMeasureMs = CanvasArrangeMs = SocketRegistrationMs = ContainerPrepareMs = NodeDrawMs = 0;
             EditorFrameMs = CullMs = LastNodeSharpMs = NodeSharpMaxMs = StaticRenderMs = LiveRenderMs = RigidRenderMs = 0;
             LastStaticDrawn = LastStaticCacheWidth = LastStaticCacheHeight = LastStaticGeometries = 0;

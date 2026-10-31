@@ -356,7 +356,7 @@ namespace FastNodes.Wpf.Tests
             var d = f.Editor.Diagnostics;
             var start = Shot(f.Editor, WireRect);
             Assert.True(Diff(start, Shot(f.Editor, WireShifted(0, 30))) > 0.02, "no wire in the probe rect");
-            long rigid0 = d.RigidRenders, tiles0 = d.StaticTiles;
+            long rigid0 = d.RigidRenders, tiles0 = d.StaticTiles, content0 = d.StaticTileContentRenders;
             var ctl = Ctl(f.Editor);
             Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
             for (int i = 1; i <= 4; i++)
@@ -378,7 +378,7 @@ namespace FastNodes.Wpf.Tests
             // Perf guard: the merge redrew every tile, and the render thread rasterized them all in one frame (about 295 ms
             // after a select-all drop at 500/5000). The tiles stay; their grid moves by the drop offset instead.
             Assert.Equal(1, d.StaticRebases);
-            Assert.Equal(tiles0, d.StaticTiles);
+            Assert.Equal(content0, d.StaticTileContentRenders);
             Assert.True(Diff(dropped, Shot(f.Editor, WireShifted(40, 20))) < 0.01, "the wire pops at the merge");
             var a = f.Editor.GetSocketPosition(f.Nodes[0].Outputs[0])!.Value;
             Assert.Equal(40 + 40 + TNodeDrawer.OutCenter.X, a.X, 3);
@@ -387,8 +387,9 @@ namespace FastNodes.Wpf.Tests
             typeof(NodeEditor).GetField("_tileRefresh", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(f.Editor, true);
             typeof(NodeEditor).GetField("_tileWork", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(f.Editor, true);
             typeof(NodeEditor).GetMethod("Schedule", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(f.Editor, null);
+            long beforeRefresh = d.StaticTiles;
             f.Settle();
-            Assert.True(d.StaticTiles > tiles0, "the refresh drew no tiles");
+            Assert.True(d.StaticTiles > beforeRefresh, "the refresh drew no tiles");
             Assert.True(Diff(dropped, Shot(f.Editor, WireShifted(40, 20))) < 0.01, "a tile drawn after the rebase is offset");
 
             // A later drag of one node redraws the tiles under its wires in the moved grid too.
@@ -404,6 +405,83 @@ namespace FastNodes.Wpf.Tests
             // The untouched wire (node 1 to node 2) still shows at its place, right of node 1.
             var keep = new Int32Rect((int)b1.X + 120, (int)b1.Y - 3, 4, 7);
             Assert.True(Diff(Shot(f.Editor, keep), Shot(f.Editor, new Int32Rect(keep.X, keep.Y - 15, 4, 7))) > 0.1, "the wire that did not move is gone");
+        }, nodes: 3);
+
+        private static void ForceFullTileRefresh(NodeEditor e)
+        {
+            typeof(NodeEditor).GetField("_tileRefresh", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(e, true);
+            typeof(NodeEditor).GetField("_tileWork", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(e, true);
+            typeof(NodeEditor).GetMethod("Schedule", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(e, null);
+        }
+
+        [Fact]
+        public void Single_node_drop_merges_by_redrawing_only_the_tiles_under_its_wires() => Sta(f =>
+        {
+            // Perf guard: the merge after a single-node drop redrew every visible tile, and the render thread rasterized them
+            // in one frame (about 290 ms at 500/5000, run D A/B). Only the tiles under the dropped node's wires redraw.
+            for (int i = 0; i + 1 < f.Nodes.Count; i++) f.Links.Add(new TLink(f.Nodes[i].Outputs[0], f.Nodes[i + 1].Inputs[0]));
+            f.Settle();
+            var d = f.Editor.Diagnostics;
+            long t0 = d.StaticTiles;
+            ForceFullTileRefresh(f.Editor); f.Settle();
+            long full = d.StaticTiles - t0;
+            Assert.True(full > 1, "too few tiles to tell a local merge from a full one");
+            var ctl = Ctl(f.Editor);
+            f.Nodes[0].IsSelected = true; f.Settle();
+            Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
+            ctl.PointerMove(new Vec(60, 90)); f.Settle(2);
+            ctl.PointerUp(new Vec(60, 90), PointerButton.Left);
+            AfterGesture(f.Editor);
+            f.Settle(1);
+            var screen = new Int32Rect(0, 0, (int)f.Editor.ActualWidth, (int)f.Editor.ActualHeight);
+            var dropped = Shot(f.Editor, screen);
+            long m0 = d.StaticTiles, merges0 = d.LocalMerges;
+            Wait(500); f.Settle();
+            Assert.Equal(merges0 + 1, d.LocalMerges);
+            long merged = d.StaticTiles - m0;
+            Assert.True(merged > 0 && merged < full, "the merge redrew " + merged.ToString(System.Globalization.CultureInfo.InvariantCulture) + " of " + full.ToString(System.Globalization.CultureInfo.InvariantCulture) + " tiles");
+            var after = Shot(f.Editor, screen);
+            Assert.True(Diff(dropped, after) < 0.002, "the wires pop at the merge");
+            ForceFullTileRefresh(f.Editor); f.Settle();
+            Assert.True(Diff(after, Shot(f.Editor, screen)) < 0.002, "the merged tiles differ from a full redraw");
+        }, nodes: 6);
+
+        [Fact]
+        public void Select_all_drops_rebase_the_tiles_and_settle_to_exactly_what_a_full_redraw_draws() => Sta(f =>
+        {
+            // The rebased tiles keep a grid a fresh level would not have
+            // (run C: 0.65% of the screen off a full redraw); a fresh level replaces them over frames.
+            for (int i = 0; i + 1 < f.Nodes.Count; i++) f.Links.Add(new TLink(f.Nodes[i].Outputs[0], f.Nodes[i + 1].Inputs[0]));
+            f.Settle();
+            f.Editor.SelectAll(); f.Settle();
+            var d = f.Editor.Diagnostics;
+            var ctl = Ctl(f.Editor);
+            var screen = new Int32Rect(0, 0, (int)f.Editor.ActualWidth, (int)f.Editor.ActualHeight);
+            // Pointer moves come in whole device pixels; at a display scale of 1.25 a DIP is not one.
+            double px = 1 / (double)typeof(NodeEditor).GetProperty("DeviceScale", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(f.Editor)!;
+
+            // A whole-pixel drop rebases, and the moved tiles match a full redraw pixel for pixel.
+            Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
+            for (int i = 1; i <= 4; i++) { ctl.PointerMove(new Vec(60 + 10 * i * px, 60 + 5 * i * px)); f.Settle(2); }
+            ctl.PointerUp(new Vec(60 + 40 * px, 60 + 20 * px), PointerButton.Left);
+            AfterGesture(f.Editor);
+            Wait(500); f.Settle();
+            Assert.Equal(1, d.StaticRebases);
+            var rebased = Shot(f.Editor, screen);
+            ForceFullTileRefresh(f.Editor); f.Settle();
+            Assert.True(Diff(rebased, Shot(f.Editor, screen), tol: 8) < 0.0005, "the rebased tiles differ from a full redraw");
+
+            long rides = d.StaticRides;
+            Assert.True(ctl.PointerDown(new Vec(60 + 40 * px, 60 + 20 * px), PointerButton.Left, InputModifiers.None));
+            for (int i = 1; i <= 4; i++) { ctl.PointerMove(new Vec(60 + (40 + 10 * i + 0.4) * px, 60 + (20 + 5 * i) * px)); f.Settle(2); }
+            ctl.PointerUp(new Vec(60 + 80.4 * px, 60 + 40 * px), PointerButton.Left);
+            AfterGesture(f.Editor);
+            Wait(500); f.Settle();
+            Assert.Equal(rides + 1, d.StaticRides);
+            Assert.Equal(2, d.StaticRebases);
+            var merged = Shot(f.Editor, screen);
+            ForceFullTileRefresh(f.Editor); f.Settle();
+            Assert.True(Diff(merged, Shot(f.Editor, screen), tol: 8) < 0.0005, "the merge differs from a full redraw");
         }, nodes: 3);
 
         [Fact]

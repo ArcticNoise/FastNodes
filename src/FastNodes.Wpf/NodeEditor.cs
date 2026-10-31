@@ -1230,6 +1230,7 @@ namespace FastNodes
                     if (!_dragHeld) return;
                     if (_ctl.Mode != InteractionMode.Idle || ZoomSettling) { _mergeTimer.Start(); return; }
                     if (_staticRides && TryRebaseRide()) return;
+                    if (TryMergeLocally()) return;
                     _staticDirty = true; // the static render merges the held drag first
                     Schedule();
                 };
@@ -1318,6 +1319,23 @@ namespace FastNodes
         /// them in one frame: about 295 ms after a select-all drop at 500/5000 (run C A/B). False, and nothing changes, when
         /// the nodes no longer move together or a connection was added or removed; the merge then redraws as before.
         /// </summary>
+        /// <summary>
+        /// A held drop that did not ride: only the dragged wires are missing from the tiles (the split left them out), so only
+        /// the tiles under them where they ended redraw, old bitmaps up until then. The merge used to set a full content
+        /// redraw: every visible tile redrew, then a render-thread frame of about 290 ms after a single-node drop (run D A/B).
+        /// False when the tiles cannot take a local change; the caller redraws everything as before.
+        /// </summary>
+        private bool TryMergeLocally()
+        {
+            if (!_dragHeld || _staticRides || !_drag.Active) return false;
+            if (!(UseTiles && _tilesShown && _tileCur != null && _tilePrev == null && !_staticDirty && !_tileRefresh)) return false;
+            ReleaseDrag(); // stales the tiles under the split wires and queues the tile pass
+            _drawnConnVersion = _graph.ConnectionVersion;
+            Diagnostics.LocalMerges++;
+            Schedule();
+            return true;
+        }
+
         private bool TryRebaseRide()
         {
             var cur = _tileCur;
@@ -1325,7 +1343,13 @@ namespace FastNodes
             // The tiles show the wires where the ride began, so any offset the nodes still share is right, not only the shift
             // last shown: a pointer-up away from the last move lands the nodes there in the same call.
             if (!_drag.TryCommonOffset(_graph, out var shift)) return false;
+            // The shifted tiles show at once, but their grid sits off the one a fresh level has, so wires crossing tile edges
+            // differ from a full redraw (run C: 0.65% of the screen; rounding the shift to device pixels or texels left 0.46%).
+            // A fresh level at the same scale replaces them over frames, the shifted one shown until it covers the view.
             cur.MoveOrigin(shift);
+            _tilePrev = cur;
+            _tileCur = null;
+            _tileWork = true;
             _staticShift.X = _staticShift.Y = 0;
             _staticRides = false;
             _dragHeld = false;

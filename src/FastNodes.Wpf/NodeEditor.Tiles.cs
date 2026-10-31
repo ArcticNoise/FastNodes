@@ -59,6 +59,9 @@ namespace FastNodes
         private bool _tileRefresh;
         private readonly HashSet<TileKey> _tileStale = new();
 
+        /// <summary>A tile behind the level still shown: near enough 0 that it does not show, above it so WPF caches it.</summary>
+        private const double HiddenTileOpacity = 1.0 / 512;
+
         private bool UseTiles => _connLayer != null && Has(ConnectionRenderFeatures.Cache | ConnectionRenderFeatures.GridLayer | ConnectionRenderFeatures.Tiles);
 
         /// <summary>
@@ -253,8 +256,10 @@ namespace FastNodes
             var visual = new DrawingVisual();
             Present(visual, drawn > 0 ? new LayerCachePlan(clip, level.Scale, true) : (LayerCachePlan?)null, grid: false, shift: level.Origin);
             // A refreshed tile replaces its old visual in the same frame, so the old bitmap shows until the new one does.
-            // Behind an older level, only tiles it leaves uncovered show: zoom-out edges fill, nothing draws twice.
-            if (!level.Revealed && _tilePrev != null && CoversBox(_tilePrev, box)) visual.Opacity = 0;
+            // Behind an older level, only tiles it leaves uncovered show: zoom-out edges fill, nothing visibly draws twice.
+            // Not opacity 0: WPF skips caching an invisible bitmap, so the reveal rasterized every hidden tile in one
+            // render frame (run D: 250 ms after a select-all drop). At HiddenTileOpacity each caches as it is drawn.
+            if (!level.Revealed && _tilePrev != null && CoversBox(_tilePrev, box)) visual.Opacity = HiddenTileOpacity;
             if (level.Tiles.TryGetValue(k, out var old)) level.Root.Children.Remove(old);
             _tileStale.Remove(k);
             level.Tiles[k] = visual;
