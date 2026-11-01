@@ -5,8 +5,8 @@ using FastNodes.Core;
 namespace FastNodes
 {
     /// <summary>
-    /// Describes and draws nodes that have no control yet. <see cref="NodeEditor"/> creates a node's control only when it is
-    /// needed: hovered, near the cursor's socket, selected, dragged, focused, or past <see cref="NodeEditor.RealizeZoomThreshold"/>.
+    /// Describes and draws nodes that have no control yet. <see cref="NodeGraphView"/> creates a node's control only when it is
+    /// needed: hovered, near the cursor's socket, selected, dragged, focused, or past <see cref="NodeGraphView.RealizeZoomThreshold"/>.
     /// The rest are drawn through this, one retained drawing each, and the editor hit-tests, wires and drags them from
     /// the described layout. The drawing should match the realized control pixel for pixel, so the swap is invisible.
     /// </summary>
@@ -88,9 +88,9 @@ namespace FastNodes
     /// <summary>State a drawn node renders with. One instance is reused for every call.</summary>
     public sealed class NodeDrawContext
     {
-        private readonly NodeEditor _editor;
+        private readonly NodeGraphView _editor;
 
-        internal NodeDrawContext(NodeEditor editor) { _editor = editor; }
+        internal NodeDrawContext(NodeGraphView editor) { _editor = editor; }
 
         public bool IsSelected { get; internal set; }
 

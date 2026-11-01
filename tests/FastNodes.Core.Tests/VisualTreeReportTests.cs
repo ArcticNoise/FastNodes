@@ -8,7 +8,7 @@ public class VisualTreeReportTests
 {
     private static VisualRecord[] Tree() => new[]
     {
-        new VisualRecord(0, "NodeEditor") { Children = 2, Width = 2560, Height = 1337 },
+        new VisualRecord(0, "NodeGraphView") { Children = 2, Width = 2560, Height = 1337 },
         new VisualRecord(1, "NodeCanvas") { Name = "Canvas", Children = 2, Transform = VisualTreeReport.Matrix(0.25, 0, 0, 0.25, 10, -20) },
         new VisualRecord(2, "NodeContainer") { Children = 1, X = 100.5, Y = 3, Width = 200, Height = 100, Cache = "BitmapCache", CacheScale = 0.5 },
         new VisualRecord(3, "Border") { Width = 200, Height = 100, Clip = true },
@@ -21,9 +21,9 @@ public class VisualTreeReportTests
     {
         var s = VisualTreeReport.Summarize(Tree());
         Assert.Equal(6, s.Total);
-        Assert.Equal(new[] { "NodeContainer=2", "Border=1", "DrawingVisual=1", "NodeCanvas=1", "NodeEditor=1" }, s.ByType.Select(kv => kv.Key + "=" + kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.Equal(new[] { "NodeContainer=2", "Border=1", "DrawingVisual=1", "NodeCanvas=1", "NodeGraphView=1" }, s.ByType.Select(kv => kv.Key + "=" + kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         Assert.Equal(3, s.MaxDepth);
-        Assert.Equal(new[] { "NodeEditor", "NodeCanvas#Canvas", "NodeContainer", "Border" }, s.DeepestPath);
+        Assert.Equal(new[] { "NodeGraphView", "NodeCanvas#Canvas", "NodeContainer", "Border" }, s.DeepestPath);
         Assert.Equal(1, s.NotVisible);
         Assert.Equal(3, s.Cached);
         Assert.Equal(1, s.Clipped);
@@ -40,9 +40,9 @@ public class VisualTreeReportTests
         var lines = text.Split('\n');
         Assert.Equal("# visual tree: mid zoom", lines[0]);
         Assert.Equal("# total=6 max_depth=3 not_visible=1 cached=3 cached_mpx=8.01 clipped=1 drawings=1 geometries=900", lines[1]);
-        Assert.Equal("# by type: NodeContainer=2 Border=1 DrawingVisual=1 NodeCanvas=1 NodeEditor=1", lines[2]);
-        Assert.Equal("# deepest: NodeEditor > NodeCanvas#Canvas > NodeContainer > Border", lines[3]);
-        Assert.Equal("NodeEditor c=2 size=2560x1337", lines[5]);
+        Assert.Equal("# by type: NodeContainer=2 Border=1 DrawingVisual=1 NodeCanvas=1 NodeGraphView=1", lines[2]);
+        Assert.Equal("# deepest: NodeGraphView > NodeCanvas#Canvas > NodeContainer > Border", lines[3]);
+        Assert.Equal("NodeGraphView c=2 size=2560x1337", lines[5]);
         Assert.Equal(" NodeCanvas#Canvas c=2 tf=S(0.25) T(10,-20)", lines[6]);
         Assert.Equal("  NodeContainer c=1 at=100.5,3 size=200x100 cache=BitmapCache@0.5", lines[7]);
         Assert.Equal("   Border size=200x100 clip", lines[8]);

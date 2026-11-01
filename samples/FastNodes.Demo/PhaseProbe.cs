@@ -14,7 +14,7 @@ namespace FastNodes.Demo
     /// </summary>
     internal sealed class PhaseProbe
     {
-        private readonly NodeEditor _ed;
+        private readonly NodeGraphView _ed;
         private readonly Dispatcher _dispatcher;
         private readonly Stack<long> _opStarts = new Stack<long>();
         private readonly List<double> _renderOps = new List<double>();
@@ -26,7 +26,7 @@ namespace FastNodes.Demo
         private long _alloc0, _blocking0, _background0;
         private double _inputMs;
 
-        public PhaseProbe(NodeEditor editor)
+        public PhaseProbe(NodeGraphView editor)
         {
             _ed = editor;
             _dispatcher = editor.Dispatcher;

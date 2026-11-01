@@ -37,7 +37,7 @@ namespace FastNodes
         public long NodeDraws { get; internal set; }
         public double NodeDrawMs { get; internal set; }
 
-        /// <summary>Idle nodes captured for <see cref="NodeEditor.DrawIdleNodes"/>.</summary>
+        /// <summary>Idle nodes captured for <see cref="NodeGraphView.DrawIdleNodes"/>.</summary>
         public long NodeSnapshots { get; internal set; }
         public double ContainerPrepareMs { get; internal set; }
 

@@ -122,7 +122,7 @@
             <TextBlock Text="{Binding Preset}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0" />
         </StackPanel>
 
-        <fn:NodeEditor x:Name="Editor" Grid.Row="1"
+        <fn:NodeGraphView x:Name="Editor" Grid.Row="1"
                        ItemsSource="{Binding Nodes}"
                        ConnectionsSource="{Binding Connections}"
                        ConnectionSourcePath="Source"
@@ -138,10 +138,10 @@
                        GridBrush="#FF30343C"
                        NodeLocationPath="Position"
                        NodeSelectedPath="IsSelected">
-            <fn:NodeEditor.NodeDrawer>
+            <fn:NodeGraphView.NodeDrawer>
                 <pg:StressNodeDrawer />
-            </fn:NodeEditor.NodeDrawer>
-            <fn:NodeEditor.ItemContainerStyle>
+            </fn:NodeGraphView.NodeDrawer>
+            <fn:NodeGraphView.ItemContainerStyle>
                 <Style TargetType="fn:NodeContainer" BasedOn="{StaticResource {x:Type fn:NodeContainer}}">
                     <Setter Property="Location" Value="{Binding Position}" />
                     <Setter Property="IsSelected" Value="{Binding IsSelected}" />
@@ -169,8 +169,8 @@
                         </Trigger>
                     </Style.Triggers>
                 </Style>
-            </fn:NodeEditor.ItemContainerStyle>
-        </fn:NodeEditor>
+            </fn:NodeGraphView.ItemContainerStyle>
+        </fn:NodeGraphView>
         <!-- View readout (zoom, canvas top-left, mouse in canvas coords); updated only on viewport or mouse change. -->
         <TextBlock x:Name="ViewInfo" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"
                    Padding="6,3" Background="#C0000000" Foreground="#FFE6E8EC" FontFamily="Consolas" IsHitTestVisible="False" />

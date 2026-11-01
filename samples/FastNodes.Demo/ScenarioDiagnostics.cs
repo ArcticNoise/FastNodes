@@ -59,7 +59,7 @@ namespace FastNodes.Demo
             double mid = grab ? Grab(ScenarioReport.Line($"{preset}-mid-zoom")) : double.NaN;
             DumpTree(ScenarioReport.Line($"{preset}-mid-zoom"));
             bool settledEarly = _ed.Diagnostics.CacheScaleRefreshes != refreshes;
-            await Task.Delay(NodeEditor.ZoomSettleDelay + TimeSpan.FromMilliseconds(400));
+            await Task.Delay(NodeGraphView.ZoomSettleDelay + TimeSpan.FromMilliseconds(400));
             await Frames(20);
             double settled = grab ? Grab(ScenarioReport.Line($"{preset}-zoom-settled")) : double.NaN;
             DumpTree(ScenarioReport.Line($"{preset}-zoom-settled"));

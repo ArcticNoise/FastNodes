@@ -13,7 +13,7 @@ using FastNodes.Core;
 namespace FastNodes
 {
     // Drawn nodes: every item has a record and a graph node; only the nodes that need one get a container.
-    public partial class NodeEditor
+    public partial class NodeGraphView
     {
         public const string PartNodes = "PART_Nodes";
 
@@ -69,8 +69,8 @@ namespace FastNodes
         #region Dependency properties
 
         public static readonly DependencyProperty NodeDrawerProperty = DependencyProperty.Register(
-            nameof(NodeDrawer), typeof(INodeDrawer), typeof(NodeEditor),
-            new PropertyMetadata(null, (d, e) => ((NodeEditor)d).OnDrawingModeChanged()));
+            nameof(NodeDrawer), typeof(INodeDrawer), typeof(NodeGraphView),
+            new PropertyMetadata(null, (d, e) => ((NodeGraphView)d).OnDrawingModeChanged()));
 
         /// <summary>
         /// Draws idle nodes instead of creating their controls. Needs <see cref="NodeLocationPath"/>. A node gets its control
@@ -84,8 +84,8 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty DrawIdleNodesProperty = DependencyProperty.Register(
-            nameof(DrawIdleNodes), typeof(bool), typeof(NodeEditor),
-            new PropertyMetadata(false, (d, e) => ((NodeEditor)d).OnDrawingModeChanged()));
+            nameof(DrawIdleNodes), typeof(bool), typeof(NodeGraphView),
+            new PropertyMetadata(false, (d, e) => ((NodeGraphView)d).OnDrawingModeChanged()));
 
         /// <summary>
         /// Draws idle nodes the <see cref="NodeDrawer"/> does not describe (or every node, without one) from a snapshot of
@@ -99,8 +99,8 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty NodeLocationPathProperty = DependencyProperty.Register(
-            nameof(NodeLocationPath), typeof(string), typeof(NodeEditor),
-            new PropertyMetadata(null, (d, e) => ((NodeEditor)d).OnDrawingModeChanged()));
+            nameof(NodeLocationPath), typeof(string), typeof(NodeGraphView),
+            new PropertyMetadata(null, (d, e) => ((NodeGraphView)d).OnDrawingModeChanged()));
 
         /// <summary>Path from a node item to its <see cref="Point"/> location, the same one the container's Location binds to.</summary>
         public string? NodeLocationPath
@@ -110,8 +110,8 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty NodeSelectedPathProperty = DependencyProperty.Register(
-            nameof(NodeSelectedPath), typeof(string), typeof(NodeEditor),
-            new PropertyMetadata(null, (d, e) => ((NodeEditor)d).OnDrawingModeChanged()));
+            nameof(NodeSelectedPath), typeof(string), typeof(NodeGraphView),
+            new PropertyMetadata(null, (d, e) => ((NodeGraphView)d).OnDrawingModeChanged()));
 
         /// <summary>Optional path from a node item to its bool selection, the same one the container's IsSelected binds to.</summary>
         public string? NodeSelectedPath
@@ -121,8 +121,8 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty RealizeZoomThresholdProperty = DependencyProperty.Register(
-            nameof(RealizeZoomThreshold), typeof(double), typeof(NodeEditor),
-            new PropertyMetadata(double.PositiveInfinity, (d, e) => ((NodeEditor)d).MarkRealize()));
+            nameof(RealizeZoomThreshold), typeof(double), typeof(NodeGraphView),
+            new PropertyMetadata(double.PositiveInfinity, (d, e) => ((NodeGraphView)d).MarkRealize()));
 
         /// <summary>At this zoom or above every node in view gets its control. Default: never.</summary>
         public double RealizeZoomThreshold
@@ -132,8 +132,8 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty RealizeLingerMsProperty = DependencyProperty.Register(
-            nameof(RealizeLingerMs), typeof(double), typeof(NodeEditor),
-            new PropertyMetadata(400.0, (d, e) => { var ed = (NodeEditor)d; ed._tracker.LingerMs = (double)e.NewValue; ed.MarkRealize(); }));
+            nameof(RealizeLingerMs), typeof(double), typeof(NodeGraphView),
+            new PropertyMetadata(400.0, (d, e) => { var ed = (NodeGraphView)d; ed._tracker.LingerMs = (double)e.NewValue; ed.MarkRealize(); }));
 
         /// <summary>How long a node keeps its control after the last reason for it ends, so a passing cursor does not churn.</summary>
         public double RealizeLingerMs

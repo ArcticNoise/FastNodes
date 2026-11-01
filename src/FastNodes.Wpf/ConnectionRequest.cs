@@ -1,9 +1,9 @@
 namespace FastNodes
 {
     /// <summary>
-    /// Parameter of <see cref="NodeEditor.ConnectCommand"/>. Endpoints are oriented output to input.
+    /// Parameter of <see cref="NodeGraphView.ConnectCommand"/>. Endpoints are oriented output to input.
     /// <c>CanExecute</c> is the consumer's connection rule; <c>Execute</c> should add a connection item to
-    /// <see cref="NodeEditor.ConnectionsSource"/>.
+    /// <see cref="NodeGraphView.ConnectionsSource"/>.
     /// </summary>
     public sealed class ConnectionRequest
     {

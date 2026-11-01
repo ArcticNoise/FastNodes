@@ -42,7 +42,7 @@ namespace FastNodes.Playground
             double P(int i, double d) => a.Length > i ? double.Parse(a[i], CultureInfo.InvariantCulture) : d;
             double zoom = P(2, 0.309), ox = P(3, 40), oy = P(4, 173.5);
             int delay = (int)P(5, 2);
-            var ed = (NodeEditor)w.FindName("Editor");
+            var ed = (NodeGraphView)w.FindName("Editor");
             var vm = (MainViewModel)w.DataContext;
             try
             {
@@ -129,16 +129,16 @@ namespace FastNodes.Playground
             return tcs.Task;
         }
 
-        private static string State(NodeEditor ed)
+        private static string State(NodeGraphView ed)
         {
             var d = ed.Diagnostics;
-            object? Fld(string n) => typeof(NodeEditor).GetField(n, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(ed);
+            object? Fld(string n) => typeof(NodeGraphView).GetField(n, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(ed);
             return F($"content={d.StaticTileContentRenders} levels={d.StaticTileLevels} tiles={d.StaticTiles} live={d.LiveRenders} rigid={d.RigidRenders} anchors={d.SocketAnchorUpdates} late={d.NodesRealizedLate} prev={(Fld("_tilePrev") != null)} held={Fld("_dragHeld")} unrealized={(Fld("_unrealized") as System.Collections.ICollection)?.Count}");
         }
 
-        private static string Layers(NodeEditor ed)
+        private static string Layers(NodeGraphView ed)
         {
-            var layer = typeof(NodeEditor).GetField("_connLayer", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(ed)!;
+            var layer = typeof(NodeGraphView).GetField("_connLayer", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(ed)!;
             var idx = layer.GetType().GetProperty("Item", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
             var sb = new System.Text.StringBuilder();
             for (int i = 0; i < 4; i++)
@@ -153,7 +153,7 @@ namespace FastNodes.Playground
             return sb.ToString();
         }
 
-        private static byte[] Grab(NodeEditor ed, string name)
+        private static byte[] Grab(NodeGraphView ed, string name)
         {
             Log(name + " layers" + Layers(ed));
             Log(name + " " + State(ed));
@@ -205,11 +205,11 @@ namespace FastNodes.Playground
             enc.Save(fs);
         }
 
-        private static int StaleCount(NodeEditor ed)
-            => (typeof(NodeEditor).GetField("_tileStale", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(ed) as System.Collections.Generic.HashSet<FastNodes.Core.TileKey>)?.Count ?? -1;
+        private static int StaleCount(NodeGraphView ed)
+            => (typeof(NodeGraphView).GetField("_tileStale", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(ed) as System.Collections.Generic.HashSet<FastNodes.Core.TileKey>)?.Count ?? -1;
 
         /// <summary>The screen as composed now (the previous frame's present), cropped.</summary>
-        private static byte[] GrabCrop(NodeEditor ed)
+        private static byte[] GrabCrop(NodeGraphView ed)
         {
             var o = ed.PointToScreen(new Point(0, 0));
             int w = _crop.Width, h = _crop.Height;

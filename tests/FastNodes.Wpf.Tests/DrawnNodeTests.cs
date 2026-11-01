@@ -83,7 +83,7 @@ namespace FastNodes.Wpf.Tests
         private sealed class Fixture
         {
             public readonly Window Window;
-            public readonly NodeEditor Editor;
+            public readonly NodeGraphView Editor;
             public readonly TNodeDrawer Drawer = new TNodeDrawer();
             public readonly ObservableCollection<TNode> Nodes = new ObservableCollection<TNode>();
             public readonly ObservableCollection<TLink> Links = new ObservableCollection<TLink>();
@@ -92,7 +92,7 @@ namespace FastNodes.Wpf.Tests
             {
                 var res = (ResourceDictionary)XamlReader.Parse(Xaml);
                 for (int i = 0; i < count; i++) Nodes.Add(new TNode { Position = new Point(40 + i * 200, 40) });
-                Editor = new NodeEditor
+                Editor = new NodeGraphView
                 {
                     ItemTemplate = (DataTemplate)res["Node"],
                     ItemContainerStyle = (Style)res["Container"],
@@ -150,8 +150,8 @@ namespace FastNodes.Wpf.Tests
 
         private static void Wait(int ms) { var sw = System.Diagnostics.Stopwatch.StartNew(); while (sw.ElapsedMilliseconds < ms) Frame(); Pump(); }
 
-        private static void Hover(NodeEditor e, Point screen)
-            => typeof(NodeEditor).GetMethod("UpdateHover", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(e, new object[] { screen });
+        private static void Hover(NodeGraphView e, Point screen)
+            => typeof(NodeGraphView).GetMethod("UpdateHover", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(e, new object[] { screen });
 
         private static byte[] Shot(FrameworkElement e, Int32Rect r)
         {
@@ -220,7 +220,7 @@ namespace FastNodes.Wpf.Tests
             f.Settle();
             Assert.Equal(0, f.Editor.RealizedNodeCount);
             var before = f.Nodes.Select(x => x.Position).ToList();
-            var ctl = (InteractionController)typeof(NodeEditor).GetField("_ctl", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(f.Editor)!;
+            var ctl = (InteractionController)typeof(NodeGraphView).GetField("_ctl", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(f.Editor)!;
             Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
             for (int i = 1; i <= 5; i++) { ctl.PointerMove(new Vec(60 + 10 * i, 60 + 5 * i)); f.Settle(1); }
             ctl.PointerUp(new Vec(110, 85), PointerButton.Left);
@@ -232,8 +232,8 @@ namespace FastNodes.Wpf.Tests
             }
         }, nodes: 20);
 
-        private static InteractionController Ctl(NodeEditor e)
-            => (InteractionController)typeof(NodeEditor).GetField("_ctl", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(e)!;
+        private static InteractionController Ctl(NodeGraphView e)
+            => (InteractionController)typeof(NodeGraphView).GetField("_ctl", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(e)!;
 
         private static Int32Rect Shifted(int dx, int dy) => new Int32Rect(NodeRect.X + dx, NodeRect.Y + dy, NodeRect.Width, NodeRect.Height);
 
@@ -350,8 +350,8 @@ namespace FastNodes.Wpf.Tests
             Assert.True(Diff(px, pxOld) > 0.1, "no wire where the dropped nodes put it");
         }, nodes: 3);
 
-        private static void AfterGesture(NodeEditor e)
-            => typeof(NodeEditor).GetMethod("AfterGesture", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(e, null);
+        private static void AfterGesture(NodeGraphView e)
+            => typeof(NodeGraphView).GetMethod("AfterGesture", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(e, null);
 
         private static readonly Int32Rect WireRect = new Int32Rect(178, 50, 24, 44);
 
@@ -397,9 +397,9 @@ namespace FastNodes.Wpf.Tests
             Assert.Equal(40 + 40 + TNodeDrawer.OutCenter.X, a.X, 3);
 
             // Tiles drawn after the rebase draw in the moved grid: a full refresh puts every wire where it already shows.
-            typeof(NodeEditor).GetField("_tileRefresh", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(f.Editor, true);
-            typeof(NodeEditor).GetField("_tileWork", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(f.Editor, true);
-            typeof(NodeEditor).GetMethod("Schedule", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(f.Editor, null);
+            typeof(NodeGraphView).GetField("_tileRefresh", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(f.Editor, true);
+            typeof(NodeGraphView).GetField("_tileWork", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(f.Editor, true);
+            typeof(NodeGraphView).GetMethod("Schedule", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(f.Editor, null);
             long beforeRefresh = d.StaticTiles;
             f.Settle();
             Assert.True(d.StaticTiles > beforeRefresh, "the refresh drew no tiles");
@@ -420,11 +420,11 @@ namespace FastNodes.Wpf.Tests
             Assert.True(Diff(Shot(f.Editor, keep), Shot(f.Editor, new Int32Rect(keep.X, keep.Y - 15, 4, 7))) > 0.1, "the wire that did not move is gone");
         }, nodes: 3);
 
-        private static void ForceFullTileRefresh(NodeEditor e)
+        private static void ForceFullTileRefresh(NodeGraphView e)
         {
-            typeof(NodeEditor).GetField("_tileRefresh", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(e, true);
-            typeof(NodeEditor).GetField("_tileWork", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(e, true);
-            typeof(NodeEditor).GetMethod("Schedule", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(e, null);
+            typeof(NodeGraphView).GetField("_tileRefresh", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(e, true);
+            typeof(NodeGraphView).GetField("_tileWork", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(e, true);
+            typeof(NodeGraphView).GetMethod("Schedule", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(e, null);
         }
 
         [Fact]
@@ -459,10 +459,10 @@ namespace FastNodes.Wpf.Tests
             Assert.True(Diff(after, Shot(f.Editor, screen)) < 0.002, "the merged tiles differ from a full redraw");
         }, nodes: 6);
 
-        private static bool Flag(NodeEditor e, string field)
-            => (bool)typeof(NodeEditor).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(e)!;
+        private static bool Flag(NodeGraphView e, string field)
+            => (bool)typeof(NodeGraphView).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(e)!;
 
-        private static bool Riding(NodeEditor e) => Flag(e, "_staticRides");
+        private static bool Riding(NodeGraphView e) => Flag(e, "_staticRides");
 
         [Fact]
         public void A_node_dropped_inside_a_ride_frame_ends_the_ride_before_the_tile_pass() => Sta(f =>
@@ -476,11 +476,11 @@ namespace FastNodes.Wpf.Tests
             f.Editor.SelectAll(); f.Settle(); Wait(100); f.Settle();
             var d = f.Editor.Diagnostics;
             const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic;
-            var recs = (System.Collections.IDictionary)typeof(NodeEditor).GetField("_recByItem", Any)!.GetValue(f.Editor)!;
+            var recs = (System.Collections.IDictionary)typeof(NodeGraphView).GetField("_recByItem", Any)!.GetValue(f.Editor)!;
             var rec = recs[f.Nodes[2]]!;
             var id = (NodeId)rec.GetType().GetField("Id")!.GetValue(rec)!;
-            var tracker = (RealizationTracker)typeof(NodeEditor).GetField("_tracker", Any)!.GetValue(f.Editor)!;
-            var markRealize = typeof(NodeEditor).GetMethod("MarkRealize", Any)!;
+            var tracker = (RealizationTracker)typeof(NodeGraphView).GetField("_tracker", Any)!.GetValue(f.Editor)!;
+            var markRealize = typeof(NodeGraphView).GetMethod("MarkRealize", Any)!;
             static double Now() => System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             tracker.Set(id, RealizeReason.Hovered, true, Now());
             markRealize.Invoke(f.Editor, null);
@@ -522,7 +522,7 @@ namespace FastNodes.Wpf.Tests
             var ctl = Ctl(f.Editor);
             var screen = new Int32Rect(0, 0, (int)f.Editor.ActualWidth, (int)f.Editor.ActualHeight);
             // Pointer moves come in whole device pixels; at a display scale of 1.25 a DIP is not one.
-            double px = 1 / (double)typeof(NodeEditor).GetProperty("DeviceScale", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(f.Editor)!;
+            double px = 1 / (double)typeof(NodeGraphView).GetProperty("DeviceScale", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(f.Editor)!;
 
             // A whole-pixel drop rebases, and the moved tiles match a full redraw pixel for pixel.
             Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
@@ -584,8 +584,8 @@ namespace FastNodes.Wpf.Tests
         {
             // Perf guard (Task E): caching a zoom level's hidden tiles cost zoom-out frames. A level rebuilt behind a rebased one
             // still caches them, or its reveal rasterizes them all in one render frame (run D: 250 ms after a select-all drop).
-            var lt = typeof(NodeEditor).GetNestedType("TileLevel", BindingFlags.NonPublic)!;
-            var m = typeof(NodeEditor).GetMethod("HiddenOpacity", BindingFlags.NonPublic | BindingFlags.Static)!;
+            var lt = typeof(NodeGraphView).GetNestedType("TileLevel", BindingFlags.NonPublic)!;
+            var m = typeof(NodeGraphView).GetMethod("HiddenOpacity", BindingFlags.NonPublic | BindingFlags.Static)!;
             object L(double s) => Activator.CreateInstance(lt, s)!;
             Assert.Equal(1.0 / 512, (double)m.Invoke(null, new[] { L(1), L(1) })!);
             Assert.Equal(0.0, (double)m.Invoke(null, new[] { L(0.5), L(1) })!);
@@ -690,7 +690,7 @@ namespace FastNodes.Wpf.Tests
             Assert.True(ctl.PointerDown(new Vec(260, 60), PointerButton.Left, InputModifiers.None));
             ctl.PointerMove(new Vec(270, 75));
             f.Settle(2);
-            var layer = (DrawingLayer)typeof(NodeEditor).GetField("_connLayer", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(f.Editor)!;
+            var layer = (DrawingLayer)typeof(NodeGraphView).GetField("_connLayer", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(f.Editor)!;
             var live = (DrawingVisual)typeof(DrawingLayer).GetProperty("Item", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(layer, new object[] { 3 })!;
             Assert.Equal(2, GeometryDrawings(VisualTreeHelper.GetDrawing(live)));
             ctl.PointerUp(new Vec(270, 75), PointerButton.Left);

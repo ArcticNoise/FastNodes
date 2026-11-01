@@ -26,7 +26,7 @@ namespace FastNodes.Demo
         private readonly MainWindow _w;
         private readonly MainViewModel _vm;
         private readonly string _dir;
-        private readonly NodeEditor _ed;
+        private readonly NodeGraphView _ed;
         private readonly StringBuilder _log = new StringBuilder();
         private readonly List<string> _perfRows = new List<string>();
         private readonly List<PhaseCost> _costs = new List<PhaseCost>();
@@ -340,7 +340,7 @@ namespace FastNodes.Demo
             Log($"{ScenarioReport.Line($"DRAGSTART-COST {preset} {where} frames=[{string.Join(" ", gaps)}]ms editor={d.EditorFrameMs - e0:F1}ms static={d.StaticRenderMs - s0:F1}ms tiles={d.StaticTiles - t0s} content={d.StaticTileContentRenders - tc0} levels={d.StaticTileLevels - tl0} sharp={d.NodeSharpEvents} cull={d.CullMs - c0:F1}ms live={d.LiveRenderMs - l0:F1}ms rigid={d.RigidRenderMs - r0:F1}ms cachemode={d.CacheModeChanges - cm0} visibility={d.VisibilityChanges - v0} z={d.ZIndexChanges - z0} canvas measure={d.CanvasMeasures - m0} arrange={d.CanvasArranges - a0} dirty-by=[{string.Join(" ", d.StaticDirtySources.Where(kv => kv.Value != (src0.TryGetValue(kv.Key, out var o) ? o : 0)).Select(kv => kv.Key))}]")}");
             Native.mouse_event(Native.LeftUp, 0, 0, 0, UIntPtr.Zero);
             await Frames(3);
-            await Task.Delay(NodeEditor.DragMergeDelay + TimeSpan.FromMilliseconds(200));
+            await Task.Delay(NodeGraphView.DragMergeDelay + TimeSpan.FromMilliseconds(200));
             await Frames(10);
             Log($"{ScenarioReport.Line($"DRAGSTART {preset} {where} {ms:F1}ms")}");
             Budget(PerfBudget.ForDragStart(preset, where, ms));
@@ -584,7 +584,7 @@ namespace FastNodes.Demo
         {
             Native.SetCursorPos((int)at.X, (int)at.Y);
             await Frames(2);
-            int pause = (int)Math.Ceiling((NodeEditor.ZoomSettleDelay.TotalMilliseconds + 150) / 16.7);
+            int pause = (int)Math.Ceiling((NodeGraphView.ZoomSettleDelay.TotalMilliseconds + 150) / 16.7);
             for (int i = 0; i < 3; i++) { Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero); await Frames(4); }
             await Frames(pause);
             for (int i = 0; i < 3; i++) { Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero); await Frames(4); }
@@ -596,8 +596,8 @@ namespace FastNodes.Demo
         /// <summary>Waits past the zoom settle and the node bitmap rollout, so the next phase starts quiet.</summary>
         private async Task SettleZoom()
         {
-            await Task.Delay(NodeEditor.ZoomSettleDelay + TimeSpan.FromMilliseconds(100));
-            await Frames(10 + _ed.NodeCount / Math.Max(1, NodeEditor.NodeCacheChangesPerFrame));
+            await Task.Delay(NodeGraphView.ZoomSettleDelay + TimeSpan.FromMilliseconds(100));
+            await Frames(10 + _ed.NodeCount / Math.Max(1, NodeGraphView.NodeCacheChangesPerFrame));
         }
 
         private Func<Task> DragCircle(Point start, double radius, int steps, Func<Task>? mid = null) => async () =>
@@ -799,7 +799,7 @@ namespace FastNodes.Demo
                 grabs.Add(("release", await ScreenShot(ScenarioReport.Line($"ghost-{preset}-{variant}-release"))));
                 await Task.Delay(250);
                 grabs.Add(("250ms", await ScreenShot(ScenarioReport.Line($"ghost-{preset}-{variant}-250ms"))));
-                await Task.Delay(NodeEditor.DragMergeDelay + TimeSpan.FromMilliseconds(1200));
+                await Task.Delay(NodeGraphView.DragMergeDelay + TimeSpan.FromMilliseconds(1200));
                 await Frames(60);
                 grabs.Add(("settled", await ScreenShot(ScenarioReport.Line($"ghost-{preset}-{variant}-settled"))));
                 var f = _ed.ConnectionRendering;

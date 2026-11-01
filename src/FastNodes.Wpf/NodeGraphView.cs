@@ -22,16 +22,16 @@ namespace FastNodes
     [TemplatePart(Name = PartWorld, Type = typeof(FrameworkElement))]
     [TemplatePart(Name = PartConnections, Type = typeof(DrawingLayer))]
     [TemplatePart(Name = PartOverlay, Type = typeof(DrawingLayer))]
-    public partial class NodeEditor : ItemsControl, IInteractionHost
+    public partial class NodeGraphView : ItemsControl, IInteractionHost
     {
         public const string PartWorld = "PART_World";
         public const string PartConnections = "PART_Connections";
         public const string PartOverlay = "PART_Overlay";
 
-        static NodeEditor()
+        static NodeGraphView()
         {
-            DefaultStyleKeyProperty.OverrideMetadata(typeof(NodeEditor), new FrameworkPropertyMetadata(typeof(NodeEditor)));
-            FocusableProperty.OverrideMetadata(typeof(NodeEditor), new FrameworkPropertyMetadata(true));
+            DefaultStyleKeyProperty.OverrideMetadata(typeof(NodeGraphView), new FrameworkPropertyMetadata(typeof(NodeGraphView)));
+            FocusableProperty.OverrideMetadata(typeof(NodeGraphView), new FrameworkPropertyMetadata(true));
         }
 
         private readonly Graph _graph = new Graph();
@@ -82,7 +82,7 @@ namespace FastNodes
         private int _lastSelectedConnectionCount;
         private readonly Stopwatch _renderWatch = new Stopwatch();
 
-        public NodeEditor()
+        public NodeGraphView()
         {
             _ctl = new InteractionController(_graph, this);
             _onRendering = OnRendering;
@@ -95,8 +95,8 @@ namespace FastNodes
         #region Dependency properties
 
         public static readonly DependencyProperty ConnectionsSourceProperty = DependencyProperty.Register(
-            nameof(ConnectionsSource), typeof(IEnumerable), typeof(NodeEditor),
-            new PropertyMetadata(null, (d, e) => ((NodeEditor)d).OnConnectionsSourceChanged((IEnumerable?)e.OldValue, (IEnumerable?)e.NewValue)));
+            nameof(ConnectionsSource), typeof(IEnumerable), typeof(NodeGraphView),
+            new PropertyMetadata(null, (d, e) => ((NodeGraphView)d).OnConnectionsSourceChanged((IEnumerable?)e.OldValue, (IEnumerable?)e.NewValue)));
 
         /// <summary>Connection items. Raise collection change notifications to add or remove connections.</summary>
         public IEnumerable? ConnectionsSource
@@ -106,8 +106,8 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty ConnectionSourcePathProperty = DependencyProperty.Register(
-            nameof(ConnectionSourcePath), typeof(string), typeof(NodeEditor),
-            new PropertyMetadata("Source", (d, e) => ((NodeEditor)d).OnPathsChanged()));
+            nameof(ConnectionSourcePath), typeof(string), typeof(NodeGraphView),
+            new PropertyMetadata("Source", (d, e) => ((NodeGraphView)d).OnPathsChanged()));
 
         /// <summary>Property path from a connection item to its source socket item. Default "Source".</summary>
         public string ConnectionSourcePath
@@ -117,8 +117,8 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty ConnectionTargetPathProperty = DependencyProperty.Register(
-            nameof(ConnectionTargetPath), typeof(string), typeof(NodeEditor),
-            new PropertyMetadata("Target", (d, e) => ((NodeEditor)d).OnPathsChanged()));
+            nameof(ConnectionTargetPath), typeof(string), typeof(NodeGraphView),
+            new PropertyMetadata("Target", (d, e) => ((NodeGraphView)d).OnPathsChanged()));
 
         /// <summary>Property path from a connection item to its target socket item. Default "Target".</summary>
         public string ConnectionTargetPath
@@ -128,8 +128,8 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty ConnectionStrokePathProperty = DependencyProperty.Register(
-            nameof(ConnectionStrokePath), typeof(string), typeof(NodeEditor),
-            new PropertyMetadata(null, (d, e) => ((NodeEditor)d).OnPathsChanged()));
+            nameof(ConnectionStrokePath), typeof(string), typeof(NodeGraphView),
+            new PropertyMetadata(null, (d, e) => ((NodeGraphView)d).OnPathsChanged()));
 
         /// <summary>Optional path from a connection item to a <see cref="Brush"/> for that connection.</summary>
         public string? ConnectionStrokePath
@@ -139,7 +139,7 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty ConnectionStrokeProperty = DependencyProperty.Register(
-            nameof(ConnectionStroke), typeof(Brush), typeof(NodeEditor),
+            nameof(ConnectionStroke), typeof(Brush), typeof(NodeGraphView),
             new PropertyMetadata(Frozen(Color.FromRgb(0x9A, 0xA4, 0xB5)), OnLookChanged));
 
         public Brush? ConnectionStroke
@@ -149,7 +149,7 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty SelectedConnectionStrokeProperty = DependencyProperty.Register(
-            nameof(SelectedConnectionStroke), typeof(Brush), typeof(NodeEditor),
+            nameof(SelectedConnectionStroke), typeof(Brush), typeof(NodeGraphView),
             new PropertyMetadata(Frozen(Color.FromRgb(0xFF, 0xB0, 0x3B)), OnLookChanged));
 
         public Brush? SelectedConnectionStroke
@@ -159,7 +159,7 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty PendingConnectionStrokeProperty = DependencyProperty.Register(
-            nameof(PendingConnectionStroke), typeof(Brush), typeof(NodeEditor),
+            nameof(PendingConnectionStroke), typeof(Brush), typeof(NodeGraphView),
             new PropertyMetadata(Frozen(Color.FromRgb(0x5C, 0xC8, 0xFF)), OnLookChanged));
 
         public Brush? PendingConnectionStroke
@@ -169,7 +169,7 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty RejectedConnectionStrokeProperty = DependencyProperty.Register(
-            nameof(RejectedConnectionStroke), typeof(Brush), typeof(NodeEditor),
+            nameof(RejectedConnectionStroke), typeof(Brush), typeof(NodeGraphView),
             new PropertyMetadata(Frozen(Color.FromRgb(0xFF, 0x55, 0x55)), OnLookChanged));
 
         public Brush? RejectedConnectionStroke
@@ -179,7 +179,7 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty ConnectionThicknessProperty = DependencyProperty.Register(
-            nameof(ConnectionThickness), typeof(double), typeof(NodeEditor),
+            nameof(ConnectionThickness), typeof(double), typeof(NodeGraphView),
             new PropertyMetadata(2.0, OnLookChanged), v => v is double d && d > 0 && !double.IsInfinity(d));
 
         /// <summary>Stroke width in world units, so lines scale with zoom.</summary>
@@ -190,8 +190,8 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty CurvatureProperty = DependencyProperty.Register(
-            nameof(Curvature), typeof(double), typeof(NodeEditor),
-            new PropertyMetadata(0.5, (d, e) => { var ed = (NodeEditor)d; ed._graph.Curvature = (double)e.NewValue; ed.MarkAllConnectionsDirty(); }));
+            nameof(Curvature), typeof(double), typeof(NodeGraphView),
+            new PropertyMetadata(0.5, (d, e) => { var ed = (NodeGraphView)d; ed._graph.Curvature = (double)e.NewValue; ed.MarkAllConnectionsDirty(); }));
 
         public double Curvature
         {
@@ -200,7 +200,7 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty SelectionFillProperty = DependencyProperty.Register(
-            nameof(SelectionFill), typeof(Brush), typeof(NodeEditor),
+            nameof(SelectionFill), typeof(Brush), typeof(NodeGraphView),
             new PropertyMetadata(Frozen(Color.FromArgb(0x30, 0x5C, 0xC8, 0xFF)), OnLookChanged));
 
         public Brush? SelectionFill
@@ -210,7 +210,7 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty SelectionStrokeProperty = DependencyProperty.Register(
-            nameof(SelectionStroke), typeof(Brush), typeof(NodeEditor),
+            nameof(SelectionStroke), typeof(Brush), typeof(NodeGraphView),
             new PropertyMetadata(Frozen(Color.FromRgb(0x5C, 0xC8, 0xFF)), OnLookChanged));
 
         public Brush? SelectionStroke
@@ -220,8 +220,8 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty ZoomProperty = DependencyProperty.Register(
-            nameof(Zoom), typeof(double), typeof(NodeEditor),
-            new FrameworkPropertyMetadata(1.0, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, (d, e) => ((NodeEditor)d).OnViewportDpChanged()),
+            nameof(Zoom), typeof(double), typeof(NodeGraphView),
+            new FrameworkPropertyMetadata(1.0, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, (d, e) => ((NodeGraphView)d).OnViewportDpChanged()),
             v => v is double z && z > 0 && !double.IsInfinity(z));
 
         public double Zoom
@@ -231,8 +231,8 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty ViewportOffsetProperty = DependencyProperty.Register(
-            nameof(ViewportOffset), typeof(Point), typeof(NodeEditor),
-            new FrameworkPropertyMetadata(default(Point), FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, (d, e) => ((NodeEditor)d).OnViewportDpChanged()));
+            nameof(ViewportOffset), typeof(Point), typeof(NodeGraphView),
+            new FrameworkPropertyMetadata(default(Point), FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, (d, e) => ((NodeGraphView)d).OnViewportDpChanged()));
 
         /// <summary>Screen position of the world origin. screen = world * Zoom + ViewportOffset.</summary>
         public Point ViewportOffset
@@ -242,8 +242,8 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty MinZoomProperty = DependencyProperty.Register(
-            nameof(MinZoom), typeof(double), typeof(NodeEditor),
-            new PropertyMetadata(0.1, (d, e) => ((NodeEditor)d)._ctl.Options.MinZoom = (double)e.NewValue));
+            nameof(MinZoom), typeof(double), typeof(NodeGraphView),
+            new PropertyMetadata(0.1, (d, e) => ((NodeGraphView)d)._ctl.Options.MinZoom = (double)e.NewValue));
 
         public double MinZoom
         {
@@ -252,8 +252,8 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty MaxZoomProperty = DependencyProperty.Register(
-            nameof(MaxZoom), typeof(double), typeof(NodeEditor),
-            new PropertyMetadata(4.0, (d, e) => ((NodeEditor)d)._ctl.Options.MaxZoom = (double)e.NewValue));
+            nameof(MaxZoom), typeof(double), typeof(NodeGraphView),
+            new PropertyMetadata(4.0, (d, e) => ((NodeGraphView)d)._ctl.Options.MaxZoom = (double)e.NewValue));
 
         public double MaxZoom
         {
@@ -262,7 +262,7 @@ namespace FastNodes
         }
 
         private static readonly DependencyPropertyKey ViewTransformKey = DependencyProperty.RegisterReadOnly(
-            nameof(ViewTransform), typeof(Transform), typeof(NodeEditor), new PropertyMetadata(null));
+            nameof(ViewTransform), typeof(Transform), typeof(NodeGraphView), new PropertyMetadata(null));
 
         public static readonly DependencyProperty ViewTransformProperty = ViewTransformKey.DependencyProperty;
 
@@ -270,7 +270,7 @@ namespace FastNodes
         public Transform ViewTransform => (Transform)GetValue(ViewTransformProperty);
 
         public static readonly DependencyProperty ConnectCommandProperty = DependencyProperty.Register(
-            nameof(ConnectCommand), typeof(ICommand), typeof(NodeEditor), new PropertyMetadata(null));
+            nameof(ConnectCommand), typeof(ICommand), typeof(NodeGraphView), new PropertyMetadata(null));
 
         /// <summary>Receives a <see cref="ConnectionRequest"/>. CanExecute is your connection rule.</summary>
         public ICommand? ConnectCommand
@@ -280,7 +280,7 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty DisconnectCommandProperty = DependencyProperty.Register(
-            nameof(DisconnectCommand), typeof(ICommand), typeof(NodeEditor), new PropertyMetadata(null));
+            nameof(DisconnectCommand), typeof(ICommand), typeof(NodeGraphView), new PropertyMetadata(null));
 
         /// <summary>Receives the connection item to remove (Alt+click or Delete).</summary>
         public ICommand? DisconnectCommand
@@ -290,7 +290,7 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty DeleteNodesCommandProperty = DependencyProperty.Register(
-            nameof(DeleteNodesCommand), typeof(ICommand), typeof(NodeEditor), new PropertyMetadata(null));
+            nameof(DeleteNodesCommand), typeof(ICommand), typeof(NodeGraphView), new PropertyMetadata(null));
 
         /// <summary>Receives an <see cref="IList"/> of the selected node items when Delete is pressed.</summary>
         public ICommand? DeleteNodesCommand
@@ -300,8 +300,8 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty AllowCyclesProperty = DependencyProperty.Register(
-            nameof(AllowCycles), typeof(bool), typeof(NodeEditor),
-            new PropertyMetadata(true, (d, e) => ((NodeEditor)d)._ctl.Options.AllowCycles = (bool)e.NewValue));
+            nameof(AllowCycles), typeof(bool), typeof(NodeGraphView),
+            new PropertyMetadata(true, (d, e) => ((NodeGraphView)d)._ctl.Options.AllowCycles = (bool)e.NewValue));
 
         public bool AllowCycles
         {
@@ -310,8 +310,8 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty GridSnapProperty = DependencyProperty.Register(
-            nameof(GridSnap), typeof(double), typeof(NodeEditor),
-            new PropertyMetadata(0.0, (d, e) => ((NodeEditor)d)._ctl.Options.GridSnap = (double)e.NewValue));
+            nameof(GridSnap), typeof(double), typeof(NodeGraphView),
+            new PropertyMetadata(0.0, (d, e) => ((NodeGraphView)d)._ctl.Options.GridSnap = (double)e.NewValue));
 
         /// <summary>World grid size that dragged nodes snap to. 0 disables snapping.</summary>
         public double GridSnap
@@ -321,8 +321,8 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty CullNodesProperty = DependencyProperty.Register(
-            nameof(CullNodes), typeof(bool), typeof(NodeEditor),
-            new PropertyMetadata(true, (d, e) => { var ed = (NodeEditor)d; ed._cullDirty = true; ed.Schedule(); }));
+            nameof(CullNodes), typeof(bool), typeof(NodeGraphView),
+            new PropertyMetadata(true, (d, e) => { var ed = (NodeGraphView)d; ed._cullDirty = true; ed.Schedule(); }));
 
         /// <summary>Hides node containers outside the view so WPF skips rendering them. They keep their layout.</summary>
         public bool CullNodes
@@ -332,7 +332,7 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty CacheNodesProperty = DependencyProperty.Register(
-            nameof(CacheNodes), typeof(bool), typeof(NodeEditor),
+            nameof(CacheNodes), typeof(bool), typeof(NodeGraphView),
             new PropertyMetadata(true, OnCacheSettingChanged));
 
         /// <summary>
@@ -351,7 +351,7 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty NodeCacheMaxScaleProperty = DependencyProperty.Register(
-            nameof(NodeCacheMaxScale), typeof(double), typeof(NodeEditor),
+            nameof(NodeCacheMaxScale), typeof(double), typeof(NodeGraphView),
             new PropertyMetadata(2.0, OnCacheSettingChanged), v => v is double d && d > 0 && !double.IsInfinity(d));
 
         /// <summary>Above this device scale (zoom times DPI scale) nodes render live instead of cached, to bound texture memory. Default 2.</summary>
@@ -362,7 +362,7 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty NodeCacheMinVisibleProperty = DependencyProperty.Register(
-            nameof(NodeCacheMinVisible), typeof(int), typeof(NodeEditor),
+            nameof(NodeCacheMinVisible), typeof(int), typeof(NodeGraphView),
             new PropertyMetadata(NodeCachePolicy.DefaultMinVisible, OnCacheSettingChanged), v => v is int i && i >= 0);
 
         /// <summary>
@@ -383,7 +383,7 @@ namespace FastNodes
         public static int NodeCacheChangesPerFrame { get; set; } = NodeCachePolicy.DefaultChangesPerFrame;
 
         public static readonly DependencyProperty ConnectionRenderingProperty = DependencyProperty.Register(
-            nameof(ConnectionRendering), typeof(ConnectionRenderFeatures), typeof(NodeEditor),
+            nameof(ConnectionRendering), typeof(ConnectionRenderFeatures), typeof(NodeGraphView),
             new PropertyMetadata(ConnectionRenderFeatures.All, OnLookChanged));
 
         /// <summary>
@@ -403,7 +403,7 @@ namespace FastNodes
         public static int MaxCachePixels { get; set; } = LayerCache.DefaultMaxPixels;
 
         public static readonly DependencyProperty GridSpacingProperty = DependencyProperty.Register(
-            nameof(GridSpacing), typeof(double), typeof(NodeEditor),
+            nameof(GridSpacing), typeof(double), typeof(NodeGraphView),
             new PropertyMetadata(0.0, OnLookChanged), v => v is double d && d >= 0 && !double.IsInfinity(d));
 
         /// <summary>
@@ -417,7 +417,7 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty GridBrushProperty = DependencyProperty.Register(
-            nameof(GridBrush), typeof(Brush), typeof(NodeEditor),
+            nameof(GridBrush), typeof(Brush), typeof(NodeGraphView),
             new PropertyMetadata(Frozen(Color.FromRgb(0x30, 0x34, 0x3C)), OnLookChanged));
 
         /// <summary>Fill of the grid dots. The editor's <see cref="Control.Background"/> shows between them.</summary>
@@ -438,7 +438,7 @@ namespace FastNodes
 
         private static void OnCacheSettingChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
-            var ed = (NodeEditor)d;
+            var ed = (NodeGraphView)d;
             ed._nodeCache = null;
             ed._nodeCacheLead = null;
             ed._cullDirty = true;
@@ -1394,7 +1394,7 @@ namespace FastNodes
 
         private static void OnLookChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
-            var ed = (NodeEditor)d;
+            var ed = (NodeGraphView)d;
             ed._pens.Clear();
             ed._staticDirty = ed._liveDirty = ed._rigidDirty = ed._overlayDirty = ed._gridDirty = true;
             ed.Schedule();

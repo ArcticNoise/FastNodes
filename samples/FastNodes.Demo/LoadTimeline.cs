@@ -25,7 +25,7 @@ namespace FastNodes.Demo
 
         private static LoadTimeline? _active;
         private static bool _registered;
-        private readonly NodeEditor _ed;
+        private readonly NodeGraphView _ed;
         private readonly List<string> _marks = new List<string>();
         private readonly Dictionary<DispatcherOperation, (double T, long Alloc)> _ops = new Dictionary<DispatcherOperation, (double, long)>();
         private long _t0, _a0;
@@ -38,7 +38,7 @@ namespace FastNodes.Demo
         private double _loadedLastT;
         private int _loadedReported;
 
-        public LoadTimeline(NodeEditor editor)
+        public LoadTimeline(NodeGraphView editor)
         {
             _ed = editor;
             if (_registered) return;

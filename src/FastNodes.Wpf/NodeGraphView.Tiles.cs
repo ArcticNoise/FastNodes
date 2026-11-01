@@ -5,7 +5,7 @@ using FastNodes.Core;
 
 namespace FastNodes
 {
-    public partial class NodeEditor
+    public partial class NodeGraphView
     {
         /// <summary>Tiles of one raster scale, under one container visual in the static layer.</summary>
         private sealed class TileLevel

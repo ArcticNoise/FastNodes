@@ -3,7 +3,7 @@
                     xmlns:local="clr-namespace:FastNodes"
                     xmlns:core="clr-namespace:FastNodes.Core">
 
-    <Style TargetType="{x:Type local:NodeEditor}">
+    <Style TargetType="{x:Type local:NodeGraphView}">
         <Setter Property="Background" Value="#FF1B1D22" />
         <Setter Property="Foreground" Value="#FFE6E8EC" />
         <Setter Property="ClipToBounds" Value="True" />
@@ -17,7 +17,7 @@
         </Setter>
         <Setter Property="Template">
             <Setter.Value>
-                <ControlTemplate TargetType="{x:Type local:NodeEditor}">
+                <ControlTemplate TargetType="{x:Type local:NodeGraphView}">
                     <Border Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}">

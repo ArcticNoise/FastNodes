@@ -63,7 +63,7 @@ namespace FastNodes.Wpf.Tests
         private sealed class Fixture
         {
             public readonly Window Window;
-            public readonly NodeEditor Editor;
+            public readonly NodeGraphView Editor;
             public readonly ObservableCollection<TNode> Nodes = new ObservableCollection<TNode>();
             public readonly ObservableCollection<TLink> Links = new ObservableCollection<TLink>();
 
@@ -71,7 +71,7 @@ namespace FastNodes.Wpf.Tests
             {
                 var res = (ResourceDictionary)XamlReader.Parse(Xaml);
                 for (int i = 0; i < nodeCount; i++) Nodes.Add(new TNode { Position = new Point(i * 200, 0) });
-                Editor = new NodeEditor
+                Editor = new NodeGraphView
                 {
                     ItemTemplate = (DataTemplate)res["Node"],
                     ItemContainerStyle = (Style)res["Container"],
@@ -324,7 +324,7 @@ namespace FastNodes.Wpf.Tests
             Frames(5);
             double dpi = VisualTreeHelper.GetDpi(f.Editor).DpiScaleX;
             f.Editor.Zoom = f.Editor.Zoom * 1.5; // under the mid-gesture sharpen stretch, so only the settle redraws
-            var until = DateTime.UtcNow + NodeEditor.ZoomSettleDelay + TimeSpan.FromMilliseconds(700);
+            var until = DateTime.UtcNow + NodeGraphView.ZoomSettleDelay + TimeSpan.FromMilliseconds(700);
             while (DateTime.UtcNow < until) Frames(1);
             Frames(10);
             double want = f.Editor.Zoom * dpi;
@@ -341,7 +341,7 @@ namespace FastNodes.Wpf.Tests
             f.Link(0, 1);
             Frames(3);
             var records = VisualTreeDump.Capture(f.Editor);
-            Assert.Equal("NodeEditor", records[0].Type);
+            Assert.Equal("NodeGraphView", records[0].Type);
             Assert.Equal(3, records.Count(r => r.Type == "NodeContainer"));
             Assert.Contains(records, r => r.HasDrawing && r.Geometries > 0);
             var summary = FastNodes.Core.VisualTreeReport.Summarize(records);

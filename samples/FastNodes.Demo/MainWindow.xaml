@@ -137,7 +137,7 @@
             <TextBlock Text="{Binding Preset}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0" />
         </StackPanel>
 
-        <fn:NodeEditor x:Name="Editor" Grid.Row="1"
+        <fn:NodeGraphView x:Name="Editor" Grid.Row="1"
                        ItemsSource="{Binding Nodes}"
                        ConnectionsSource="{Binding Connections}"
                        ConnectionSourcePath="Source"
@@ -151,7 +151,7 @@
                        Background="#FF1B1D22"
                        GridSpacing="32"
                        GridBrush="#FF30343C">
-            <fn:NodeEditor.ItemContainerStyle>
+            <fn:NodeGraphView.ItemContainerStyle>
                 <Style TargetType="fn:NodeContainer" BasedOn="{StaticResource {x:Type fn:NodeContainer}}">
                     <Setter Property="Location" Value="{Binding Position}" />
                     <Setter Property="IsSelected" Value="{Binding IsSelected}" />
@@ -179,8 +179,8 @@
                         </Trigger>
                     </Style.Triggers>
                 </Style>
-            </fn:NodeEditor.ItemContainerStyle>
-        </fn:NodeEditor>
+            </fn:NodeGraphView.ItemContainerStyle>
+        </fn:NodeGraphView>
 
         <Border Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="10" Padding="8,4"
                 Background="#C0000000" CornerRadius="4" IsHitTestVisible="False">

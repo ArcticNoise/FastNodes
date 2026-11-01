@@ -58,7 +58,7 @@ namespace FastNodes
             internal set => SetValue(IsDraggingKey, value);
         }
 
-        internal NodeEditor? Editor;
+        internal NodeGraphView? Editor;
         internal NodeId? Id;
         internal object? Item;
         internal readonly List<Socket> Sockets = new List<Socket>();

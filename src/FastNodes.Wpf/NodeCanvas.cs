@@ -5,11 +5,11 @@ using System.Windows.Controls.Primitives;
 namespace FastNodes
 {
     /// <summary>
-    /// Items panel of <see cref="NodeEditor"/>. Places each <see cref="NodeContainer"/> at its <see cref="NodeContainer.Location"/>
+    /// Items panel of <see cref="NodeGraphView"/>. Places each <see cref="NodeContainer"/> at its <see cref="NodeContainer.Location"/>
     /// in world coordinates. Children are measured with unbounded size, like a Canvas.
     /// Moving a node does not invalidate this panel. The moved container is arranged on its own (see <see cref="Place"/>),
     /// so a drag costs one arrange per moved node instead of one per node in the graph.
-    /// It virtualizes: with a <see cref="NodeEditor.NodeDrawer"/> the editor asks it for the containers it wants (see
+    /// It virtualizes: with a <see cref="NodeGraphView.NodeDrawer"/> the editor asks it for the containers it wants (see
     /// <see cref="Realize"/>) and the other nodes are drawn; without one every item gets a container, as in a plain Panel.
     /// </summary>
     public class NodeCanvas : VirtualizingPanel
@@ -17,13 +17,13 @@ namespace FastNodes
         private static readonly Size Infinite = new Size(double.PositiveInfinity, double.PositiveInfinity);
         private bool _inLayout;
 
-        private EditorDiagnostics? Diagnostics => (ItemsControl.GetItemsOwner(this) as NodeEditor)?.Diagnostics;
+        private EditorDiagnostics? Diagnostics => (ItemsControl.GetItemsOwner(this) as NodeGraphView)?.Diagnostics;
 
         protected override Size MeasureOverride(Size availableSize)
         {
             long t = EditorDiagnostics.Now();
             var children = InternalChildren; // connects the generator
-            var editor = ItemsControl.GetItemsOwner(this) as NodeEditor;
+            var editor = ItemsControl.GetItemsOwner(this) as NodeGraphView;
             if (editor != null)
             {
                 editor.NodesHost = this;

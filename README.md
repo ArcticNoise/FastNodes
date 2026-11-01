@@ -27,7 +27,7 @@ Reference the package (`dotnet pack src/FastNodes.Wpf -c Release`) or the projec
 
 ```xml
 <Window xmlns:fn="https://github.com/fastnodes/wpf">
-  <fn:NodeEditor ItemsSource="{Binding Nodes}"
+  <fn:NodeGraphView ItemsSource="{Binding Nodes}"
                  ConnectionsSource="{Binding Connections}"
                  ConnectionSourcePath="Source"
                  ConnectionTargetPath="Target"
@@ -35,13 +35,13 @@ Reference the package (`dotnet pack src/FastNodes.Wpf -c Release`) or the projec
                  ConnectCommand="{Binding ConnectCommand}"
                  DisconnectCommand="{Binding DisconnectCommand}"
                  DeleteNodesCommand="{Binding DeleteNodesCommand}">
-    <fn:NodeEditor.ItemContainerStyle>
+    <fn:NodeGraphView.ItemContainerStyle>
       <Style TargetType="fn:NodeContainer" BasedOn="{StaticResource {x:Type fn:NodeContainer}}">
         <Setter Property="Location" Value="{Binding Position}" />
         <Setter Property="IsSelected" Value="{Binding IsSelected}" />
       </Style>
-    </fn:NodeEditor.ItemContainerStyle>
-    <fn:NodeEditor.ItemTemplate>
+    </fn:NodeGraphView.ItemContainerStyle>
+    <fn:NodeGraphView.ItemTemplate>
       <DataTemplate>
         <StackPanel Width="160">
           <TextBlock Text="{Binding Title}" />
@@ -57,8 +57,8 @@ Reference the package (`dotnet pack src/FastNodes.Wpf -c Release`) or the projec
           </ItemsControl>
         </StackPanel>
       </DataTemplate>
-    </fn:NodeEditor.ItemTemplate>
-  </fn:NodeEditor>
+    </fn:NodeGraphView.ItemTemplate>
+  </fn:NodeGraphView>
 </Window>
 ```
 
@@ -90,14 +90,14 @@ A `Socket`'s identity is its `DataContext` (or `Item` if set). Connection items 
 
 ## Public API
 
-`NodeEditor : ItemsControl`
+`NodeGraphView : ItemsControl`
 
 | Group | Members |
 |---|---|
 | Data | `ItemsSource`, `ItemTemplate`, `ItemTemplateSelector`, `ItemContainerStyle` (inherited); `ConnectionsSource`, `ConnectionSourcePath`, `ConnectionTargetPath`, `ConnectionStrokePath` |
 | Look | `ConnectionStroke`, `SelectedConnectionStroke`, `PendingConnectionStroke`, `RejectedConnectionStroke`, `ConnectionThickness` (world units), `Curvature`, `SelectionFill`, `SelectionStroke`, `GridSpacing` (0 = no grid), `GridBrush` (dot fill), `Background`, `Template` |
 | View | `Zoom`, `ViewportOffset` (both TwoWay), `MinZoom`, `MaxZoom`, `ViewTransform` (read only, bind a grid brush to it), `FitToContent()`, `ScreenToWorld()`, `WorldToScreen()`, `VisibleWorld` |
-| Behaviour | `ConnectCommand` (parameter `ConnectionRequest`, CanExecute is the rule and drives live drop feedback), `DisconnectCommand` (connection item), `DeleteNodesCommand` (list of node items), `AllowCycles`, `GridSnap`, `CullNodes`, `CacheNodes`, `NodeCacheMaxScale`, `ConnectionRendering` (flags: `Cache`, `Batch`, `LiveDragLayer`, `RigidDrag`, `GridLayer`, `SplitCached`; default all), `NodeEditor.MaxCachePixels` (static, default 4096), `PaceLoad` (default on), `NodeEditor.NodeCacheChangesPerFrame` (static, default 16), `NodeEditor.ZoomSettleDelay` and `NodeEditor.DragMergeDelay` (static) |
+| Behaviour | `ConnectCommand` (parameter `ConnectionRequest`, CanExecute is the rule and drives live drop feedback), `DisconnectCommand` (connection item), `DeleteNodesCommand` (list of node items), `AllowCycles`, `GridSnap`, `CullNodes`, `CacheNodes`, `NodeCacheMaxScale`, `ConnectionRendering` (flags: `Cache`, `Batch`, `LiveDragLayer`, `RigidDrag`, `GridLayer`, `SplitCached`; default all), `NodeGraphView.MaxCachePixels` (static, default 4096), `PaceLoad` (default on), `NodeGraphView.NodeCacheChangesPerFrame` (static, default 16), `NodeGraphView.ZoomSettleDelay` and `NodeGraphView.DragMergeDelay` (static) |
 | Selection | `SelectAll()`, `ClearSelection()`, `NodeContainer.IsSelected` |
 | Diagnostics | `NodeCount`, `ConnectionCount`, `DrawnConnectionCount`, `LiveConnectionCount`, `VisibleNodeCount`, `PendingNodeCount`, `LastConnectionRenderMilliseconds`, `Mode`, `GetSocketPosition(socketItem)`, `Diagnostics` (layout, arrange, socket and render counters; `Snapshot()`, `Reset()`) |
 

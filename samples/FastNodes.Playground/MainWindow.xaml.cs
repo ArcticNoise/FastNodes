@@ -21,8 +21,8 @@ namespace FastNodes.Playground
             };
             DataContext = vm;
             vm.LoadStress(500, 5000);
-            foreach (var dp in new[] { NodeEditor.ZoomProperty, NodeEditor.ViewportOffsetProperty })
-                DependencyPropertyDescriptor.FromProperty(dp, typeof(NodeEditor)).AddValueChanged(Editor, (_, _) => UpdateViewInfo());
+            foreach (var dp in new[] { NodeGraphView.ZoomProperty, NodeGraphView.ViewportOffsetProperty })
+                DependencyPropertyDescriptor.FromProperty(dp, typeof(NodeGraphView)).AddValueChanged(Editor, (_, _) => UpdateViewInfo());
             Editor.PreviewMouseMove += (_, e) => { _mouse = e.GetPosition(Editor); UpdateViewInfo(); };
             Loaded += (_, _) => UpdateViewInfo();
         }
