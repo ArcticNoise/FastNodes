@@ -791,6 +791,62 @@ namespace FastNodes.Wpf.Tests
             Assert.All(inner.Drawn, x => { Assert.Same(first, x.Item); Assert.False(x.Selected); });
         }, nodes: 3);
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_selected_drawn_node_shows_its_sockets_over_the_frame_like_a_realized_one(bool image) => Sta(f =>
+        {
+            // Task N (V): with 20+ selected the drawn nodes showed the overlay's frame over their sockets; a realized node
+            // draws its sockets above the frame.
+            for (int i = 3; i < 24; i++) f.Nodes.Add(new TNode { Position = new Point(40 + i % 4 * 200, 40 + i / 4 * 120) });
+            f.Editor.NodeDrawer = new TSelDrawer();
+            if (image) f.Editor.NodeCacheMinVisible = 1;
+            f.Editor.RealizeSelectedLimit = 0;
+            f.Settle(); Wait(300); f.Settle();
+            var inPlain = Shot(f.Editor, new Int32Rect(32, 63, 17, 17));
+            var outPlain = Shot(f.Editor, new Int32Rect(133, 63, 17, 17));
+            foreach (var n in f.Nodes) n.IsSelected = true;
+            f.Settle(); Wait(300); f.Settle();
+            Assert.Equal(0, f.Editor.RealizedNodeCount);
+            var drawn = Shot(f.Editor, NodeRect);
+            var inDrawn = Shot(f.Editor, new Int32Rect(32, 63, 17, 17));
+            var outDrawn = Shot(f.Editor, new Int32Rect(133, 63, 17, 17));
+            // The frame leaves the socket discs alone: they match the unselected node's.
+            double pIn = DiscDiff(inPlain, inDrawn, 8, 8.5), pOut = DiscDiff(outPlain, outDrawn, 8.5, 8.5);
+
+            f.Editor.RealizeSelectedLimit = 1000;
+            foreach (var n in f.Nodes) n.IsSelected = false;
+            f.Settle();
+            foreach (var n in f.Nodes) n.IsSelected = true;
+            f.Settle(); Wait(300); f.Settle();
+            Assert.True(f.Editor.RealizedNodeCount >= 1, "the selected nodes have no controls");
+            var real = Shot(f.Editor, NodeRect);
+            double all = Diff(drawn, real), dIn = DiscDiff(inDrawn, Shot(f.Editor, new Int32Rect(32, 63, 17, 17)), 8, 8.5),
+                dOut = DiscDiff(outDrawn, Shot(f.Editor, new Int32Rect(133, 63, 17, 17)), 8.5, 8.5);
+            Save(image ? "sel-drawn-img" : "sel-drawn", drawn); Save(image ? "sel-real-img" : "sel-real", real);
+            Console.WriteLine(FormattableString.Invariant($"PIXELDIFF selected drawn-vs-control={all:P2} in={dIn:P2} out={dOut:P2} vs-unselected in={pIn:P2} out={pOut:P2}"));
+            Assert.True(pIn < 0.05 && pOut < 0.05, FormattableString.Invariant($"the frame covers a socket: in {pIn:P2}, out {pOut:P2}"));
+            // Against the control only the ring's antialiased rim differs (12% here; 31-40% with the frame over the sockets).
+            Assert.True(dIn < 0.2 && dOut < 0.2, FormattableString.Invariant($"the sockets differ from the control's: in {dIn:P2}, out {dOut:P2}"));
+            // The whole node differs a few % either way: the control's frame lands on other pixels (layout rounding).
+        }, nodes: 3);
+
+        /// <summary>The share of differing pixels within the socket disc (radius 6) around (cx, cy) of two 17x17 captures.</summary>
+        private static double DiscDiff(byte[] a, byte[] b, double cx, double cy, int tol = 24)
+        {
+            int n = 0, bad = 0;
+            for (int y = 0; y < 17; y++)
+                for (int x = 0; x < 17; x++)
+                {
+                    double dx = x + 0.5 - cx, dy = y + 0.5 - cy;
+                    if (dx * dx + dy * dy > 36) continue;
+                    n++;
+                    int i = (y * 17 + x) * 4;
+                    for (int c = 0; c < 4; c++) if (Math.Abs(a[i + c] - b[i + c]) > tol) { bad++; break; }
+                }
+            return (double)bad / n;
+        }
+
         private static void Blank(byte[] px, int stride, int w, int h)
         {
             for (int y = 0; y < h; y++) Array.Clear(px, y * stride * 4, w * 4);

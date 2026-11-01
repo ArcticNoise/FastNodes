@@ -743,20 +743,61 @@ namespace FastNodes
                 using (var dc = r.Sel.RenderOpen())
                 {
                     // Only a frozen drawing can be shared as one image: an unfrozen one may change under the cache.
-                    if (drawing.IsFrozen && r.ImageScale is double s && SelectionImage(drawing, s) is var (img, rect)) dc.DrawImage(img, rect);
-                    else dc.DrawDrawing(drawing);
+                    // The realized node's sockets sit above its selection frame, so the overlay leaves the socket discs out
+                    // and the sockets in the node's own drawing show through (Task N).
+                    var holes = SocketHoles(r.Layout);
+                    if (drawing.IsFrozen && r.ImageScale is double s && SelectionImage(drawing, s, holes) is var (img, rect)) dc.DrawImage(img, rect);
+                    else
+                    {
+                        if (holes != null) dc.PushClip(holes);
+                        dc.DrawDrawing(drawing);
+                        if (holes != null) dc.Pop();
+                    }
                 }
                 Diagnostics.NodeSelectionDraws++;
             }
             r.DrawnSelected = drawing != null;
         }
 
-        private readonly Dictionary<(Drawing, double), (ImageSource, Rect)?> _selImages = new Dictionary<(Drawing, double), (ImageSource, Rect)?>();
+        private readonly Dictionary<(Drawing, double, Geometry?), (ImageSource, Rect)?> _selImages = new Dictionary<(Drawing, double, Geometry?), (ImageSource, Rect)?>();
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<NodeLayout, Geometry> _holesByLayout = new System.Runtime.CompilerServices.ConditionalWeakTable<NodeLayout, Geometry>();
+        private readonly Dictionary<string, Geometry> _holesByShape = new Dictionary<string, Geometry>(StringComparer.Ordinal);
+        private static readonly Geometry NoHoles = Geometry.Empty;
+
+        /// <summary>
+        /// A clip that keeps everything but the layout's socket discs, or null for a layout with no sockets. Layouts with
+        /// the same sockets share one instance, so their overlays share one cached image.
+        /// </summary>
+        private Geometry? SocketHoles(NodeLayout? layout)
+        {
+            if (layout == null || layout.Sockets.Count == 0) return null;
+            if (!_holesByLayout.TryGetValue(layout, out var g))
+            {
+                var key = new System.Text.StringBuilder();
+                foreach (var sp in layout.Sockets)
+                    key.Append(sp.Center.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append(',')
+                       .Append(sp.Center.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append(',')
+                       .Append(sp.Radius.ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append(';');
+                if (!_holesByShape.TryGetValue(key.ToString(), out g!))
+                {
+                    var discs = new GeometryGroup { FillRule = FillRule.Nonzero };
+                    foreach (var sp in layout.Sockets)
+                        if (sp.Radius > 0) discs.Children.Add(new EllipseGeometry(new Point(sp.Center.X, sp.Center.Y), sp.Radius, sp.Radius));
+                    g = discs.Children.Count == 0 ? NoHoles
+                        : new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(-1e5, -1e5, 2e5, 2e5)), discs);
+                    g.Freeze();
+                    if (_holesByShape.Count >= 256) _holesByShape.Clear();
+                    _holesByShape[key.ToString()] = g;
+                }
+                _holesByLayout.AddOrUpdate(layout, g);
+            }
+            return ReferenceEquals(g, NoHoles) ? null : g;
+        }
 
         /// <summary>The selection drawing as one shared image at <paramref name="scale"/>, like <see cref="DrawAsImage"/>.</summary>
-        private (ImageSource, Rect)? SelectionImage(Drawing drawing, double scale)
+        private (ImageSource, Rect)? SelectionImage(Drawing drawing, double scale, Geometry? holes)
         {
-            if (_selImages.TryGetValue((drawing, scale), out var hit)) return hit;
+            if (_selImages.TryGetValue((drawing, scale, holes), out var hit)) return hit;
             if (_selImages.Count >= 64) _selImages.Clear();
             (ImageSource, Rect)? made = null;
             Rect all = drawing.Bounds;
@@ -769,7 +810,9 @@ namespace FastNodes
                 using (var idc = dv.RenderOpen())
                 {
                     idc.PushTransform(new TranslateTransform(-x0, -y0));
+                    if (holes != null) idc.PushClip(holes);
                     idc.DrawDrawing(drawing);
+                    if (holes != null) idc.Pop();
                     idc.Pop();
                 }
                 rtb.Render(dv);
@@ -777,7 +820,7 @@ namespace FastNodes
                 using (dv.RenderOpen()) { }
                 made = (rtb, new Rect(x0, y0, pw / scale, ph / scale));
             }
-            _selImages[(drawing, scale)] = made;
+            _selImages[(drawing, scale, holes)] = made;
             return made;
         }
 
