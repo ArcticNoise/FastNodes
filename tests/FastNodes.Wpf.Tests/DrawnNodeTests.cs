@@ -23,11 +23,9 @@ namespace FastNodes.Wpf.Tests
         public readonly TNodeDrawer Inner = new TNodeDrawer();
         public NodeLayout? Describe(object item) => Inner.Describe(item);
         public void Draw(DrawingContext dc, object item, NodeDrawContext context) => Inner.Draw(dc, item, context);
-        public void DrawSelection(DrawingContext dc, object item, NodeDrawContext context)
-        {
-            const double B = TNodeDrawer.B;
-            dc.DrawRoundedRectangle(null, SelectedEdge, new Rect(B / 2, B / 2, TNodeDrawer.W + B, TNodeDrawer.H + B), 6 - B / 2, 6 - B / 2);
-        }
+        private static readonly Drawing Selection = F(new GeometryDrawing(null, SelectedEdge, new RectangleGeometry(
+            new Rect(TNodeDrawer.B / 2, TNodeDrawer.B / 2, TNodeDrawer.W + TNodeDrawer.B, TNodeDrawer.H + TNodeDrawer.B), 6 - TNodeDrawer.B / 2, 6 - TNodeDrawer.B / 2)));
+        public Drawing? GetSelectionDrawing(object item) => Selection;
     }
 
     public sealed class TNodeDrawer : INodeDrawer

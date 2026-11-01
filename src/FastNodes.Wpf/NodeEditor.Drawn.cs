@@ -730,12 +730,46 @@ namespace FastNodes
             else
             {
                 if (r.Sel == null) { r.Sel = new DrawingVisual(); r.Host.Children.Add(r.Sel); }
-                var ctx = _drawCtx ??= new NodeDrawContext(this);
-                ctx.IsSelected = true;
-                using (var dc = r.Sel.RenderOpen()) ((INodeSelectionDrawer)NodeDrawer!).DrawSelection(dc, r.Item, ctx);
+                var drawing = ((INodeSelectionDrawer)NodeDrawer!).GetSelectionDrawing(r.Item);
+                using (var dc = r.Sel.RenderOpen())
+                {
+                    if (drawing == null) { }
+                    else if (r.ImageScale is double s && SelectionImage(drawing, s) is var (img, rect)) dc.DrawImage(img, rect);
+                    else dc.DrawDrawing(drawing);
+                }
                 Diagnostics.NodeSelectionDraws++;
             }
             r.DrawnSelected = selected;
+        }
+
+        private readonly Dictionary<(Drawing, double), (ImageSource, Rect)?> _selImages = new Dictionary<(Drawing, double), (ImageSource, Rect)?>();
+
+        /// <summary>The selection drawing as one shared image at <paramref name="scale"/>, like <see cref="DrawAsImage"/>.</summary>
+        private (ImageSource, Rect)? SelectionImage(Drawing drawing, double scale)
+        {
+            if (_selImages.TryGetValue((drawing, scale), out var hit)) return hit;
+            if (_selImages.Count >= 64) _selImages.Clear();
+            (ImageSource, Rect)? made = null;
+            Rect all = drawing.Bounds;
+            if (!all.IsEmpty && all.Width > 0 && all.Height > 0)
+            {
+                double x0 = Math.Floor(all.X * scale) / scale, y0 = Math.Floor(all.Y * scale) / scale;
+                int pw = Math.Max(1, (int)Math.Ceiling((all.Right - x0) * scale)), ph = Math.Max(1, (int)Math.Ceiling((all.Bottom - y0) * scale));
+                var rtb = new RenderTargetBitmap(pw, ph, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+                var dv = _imageScratch ??= new DrawingVisual();
+                using (var idc = dv.RenderOpen())
+                {
+                    idc.PushTransform(new TranslateTransform(-x0, -y0));
+                    idc.DrawDrawing(drawing);
+                    idc.Pop();
+                }
+                rtb.Render(dv);
+                rtb.Freeze();
+                using (dv.RenderOpen()) { }
+                made = (rtb, new Rect(x0, y0, pw / scale, ph / scale));
+            }
+            _selImages[(drawing, scale)] = made;
+            return made;
         }
 
         private DrawingVisual? _imageScratch;

@@ -52,11 +52,17 @@ namespace FastNodes.Playground
             }
         }
 
-        /// <summary>The selected edge over the unselected one: the same rounded rect in the selected color.</summary>
-        public void DrawSelection(DrawingContext dc, object item, NodeDrawContext context)
+        /// <summary>The selected edge over the unselected one: the same rounded rect in the selected color, one drawing for all.</summary>
+        public Drawing? GetSelectionDrawing(object item) => SelectionDrawing;
+
+        private static readonly Drawing SelectionDrawing = MakeSelection();
+
+        private static Drawing MakeSelection()
         {
             double h = Border / 2;
-            dc.DrawRoundedRectangle(null, SelectedEdge, new Rect(h, h, Outer.Width - Border, Outer.Height - Border), Corner - h, Corner - h);
+            var g = new GeometryDrawing(null, SelectedEdge, new RectangleGeometry(new Rect(h, h, Outer.Width - Border, Outer.Height - Border), Corner - h, Corner - h));
+            g.Freeze();
+            return g;
         }
 
         private static double InX => Border - SocketOut + SocketSize / 2;
