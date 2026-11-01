@@ -789,7 +789,8 @@ namespace FastNodes
                     if (_holesByShape.Count >= 256) _holesByShape.Clear();
                     _holesByShape[key.ToString()] = g;
                 }
-                _holesByLayout.AddOrUpdate(layout, g);
+                _holesByLayout.Remove(layout);
+                _holesByLayout.Add(layout, g);
             }
             return ReferenceEquals(g, NoHoles) ? null : g;
         }
