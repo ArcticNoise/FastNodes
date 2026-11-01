@@ -623,6 +623,55 @@ namespace FastNodes.Wpf.Tests
             f.Settle();
         }, nodes: 3);
 
+        private static int GeometryDrawings(Drawing? d) => d switch
+        {
+            GeometryDrawing => 1,
+            DrawingGroup g => g.Children.Sum(GeometryDrawings),
+            _ => 0,
+        };
+
+        [Fact]
+        public void The_live_drag_layer_draws_one_geometry_per_boundary_wire() => Sta(f =>
+        {
+            // Task J: the live layer batched its boundary wires into one geometry per pen. 100 of 500 nodes dragged
+            // (334 wires) ran 40 ms frames; split like the cached layers, 33 ms.
+            for (int i = 0; i + 1 < f.Nodes.Count; i++) f.Links.Add(new TLink(f.Nodes[i].Outputs[0], f.Nodes[i + 1].Inputs[0]));
+            f.Settle();
+            f.Nodes[1].IsSelected = true;
+            f.Settle();
+            var ctl = Ctl(f.Editor);
+            Assert.True(ctl.PointerDown(new Vec(260, 60), PointerButton.Left, InputModifiers.None));
+            ctl.PointerMove(new Vec(270, 75));
+            f.Settle(2);
+            var layer = (DrawingLayer)typeof(NodeEditor).GetField("_connLayer", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(f.Editor)!;
+            var live = (DrawingVisual)typeof(DrawingLayer).GetProperty("Item", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(layer, new object[] { 3 })!;
+            Assert.Equal(2, GeometryDrawings(VisualTreeHelper.GetDrawing(live)));
+            ctl.PointerUp(new Vec(270, 75), PointerButton.Left);
+            f.Settle();
+        }, nodes: 4);
+
+        [Fact]
+        public void Select_all_redraws_imaged_nodes_as_vectors_and_images_them_within_the_budget() => Sta(f =>
+        {
+            // Task J: a select-all zoomed out re-imaged every drawn node in one frame, 520 ms at 500 nodes.
+            for (int i = 3; i < 60; i++) f.Nodes.Add(new TNode());
+            for (int i = 0; i < 60; i++) f.Nodes[i].Position = new Point(40 + i % 10 * 140, 40 + i / 10 * 100);
+            f.Editor.RealizeSelectedLimit = 0; // every selected node stays drawn
+            f.Editor.NodeCacheMinVisible = 1;
+            f.Editor.Zoom = 0.5;
+            f.Settle();
+            Wait(1000);
+            var d = f.Editor.Diagnostics;
+            long images = d.NodeImageDraws, draws = d.NodeDraws;
+            Assert.True(images >= 60, "the nodes did not become images");
+            foreach (var n in f.Nodes) n.IsSelected = true;
+            f.Settle(1);
+            Assert.True(d.NodeDraws - draws >= 60, "the selection did not redraw the nodes");
+            Assert.True(d.NodeImageDraws - images < 60, "every node was re-imaged in the selection frame");
+            Wait(1000); f.Settle();
+            Assert.True(d.NodeImageDraws - images >= 60, "the selected nodes did not become images again");
+        }, nodes: 3);
+
         private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
         {
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)

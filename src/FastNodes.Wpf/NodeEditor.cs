@@ -1836,7 +1836,7 @@ namespace FastNodes
         private void RenderLive()
         {
             if (_connLayer == null) return;
-            BeginBatches();
+            BeginBatches(split: true);
             if (_drag.Active)
                 for (int i = 0; i < _drag.Boundary.Count; i++) AddCurve(_drag.Boundary[i]);
             Present(_connLayer[3], null, grid: false);
@@ -1966,11 +1966,12 @@ namespace FastNodes
             public StreamGeometryContext Context = null!;
         }
 
-        /// <param name="cachedLayer">The geometry is rasterized into a bitmap; see <see cref="ConnectionRenderFeatures.SplitCached"/>.</param>
-        private void BeginBatches(bool cachedLayer = false)
+        /// <param name="split">The geometry is rasterized into a bitmap, or is the live drag layer redrawn every frame; see
+        /// <see cref="ConnectionRenderFeatures.SplitCached"/>.</param>
+        private void BeginBatches(bool split = false)
         {
             _pens.Thickness = ConnectionThickness;
-            _groups.Batch = Has(ConnectionRenderFeatures.Batch) && !(cachedLayer && Has(ConnectionRenderFeatures.SplitCached));
+            _groups.Batch = Has(ConnectionRenderFeatures.Batch) && !(split && Has(ConnectionRenderFeatures.SplitCached));
             _groups.Clear();
         }
 

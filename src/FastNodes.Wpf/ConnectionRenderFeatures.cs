@@ -40,6 +40,8 @@ namespace FastNodes
         /// connection; only vector layers batch. Run 6: each re-raster of a batched cached layer was followed by a 160 to 350 ms
         /// frame at 1000 connections, while unbatched vector connections redrew every frame at a steady 33 ms. The guess is that
         /// anti-aliasing one geometry of hundreds of overlapping strokes costs far more than the strokes one by one.
+        /// The live drag layer splits too. Task J (100 of 500 nodes dragged, 334 boundary wires redrawn each frame): batched,
+        /// frames ran at a 40 ms median, 51 ms p95; one geometry per wire, 33 and 42 ms.
         /// </summary>
         SplitCached = 32,
 

@@ -563,7 +563,7 @@ namespace FastNodes
                 if (!CanDraw(r)) continue;
                 if (r.DropFrame < 0)
                 {
-                    if (!r.Shown || r.Stale) DrawRec(r);
+                    if (!r.Shown || r.Stale) DrawRec(r, restale: r.Shown);
                     r.DropFrame = _frame;
                     _realizeDirty = true;
                 }
@@ -585,7 +585,7 @@ namespace FastNodes
             {
                 var r = RecOf(id);
                 if (r == null || r.C != null || !CanDraw(r)) continue;
-                if (!r.Shown || r.Stale) DrawRec(r);
+                if (!r.Shown || r.Stale) DrawRec(r, restale: r.Shown);
             }
 
             if (next.HasValue) StartLingerTimer(next.Value - now);
@@ -670,7 +670,10 @@ namespace FastNodes
         /// <param name="image">Draw as an image even if the node shows vectors now. A first show draws vectors: imaging all
         /// 499 nodes at load cost home run B about 480 ms of first frame (1650 vs 1170 ms); <see cref="CacheDrawn"/> images them
         /// after, within its budget.</param>
-        private void DrawRec(NodeRec r, bool image = false)
+        /// <param name="restale">A shown node redraws because its look changed (selection). It draws vectors too, and
+        /// <see cref="CacheDrawn"/> images it again within its budget. Task J: a select-all at 500 nodes zoomed out re-imaged
+        /// all 484 drawn nodes in one frame, a 520 ms UI frame (about 1 ms per node image).</param>
+        private void DrawRec(NodeRec r, bool image = false, bool restale = false)
         {
             if (_nodeLayer == null) return;
             if (r.V == null)
@@ -686,7 +689,7 @@ namespace FastNodes
             ctx.IsSelected = _ctl.IsSelected(r.Id);
             ctx.PixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             long t0 = EditorDiagnostics.Now();
-            double? imageAt = r.FromSnapshot || !(image || r.ImageScale != null) ? null : DrawnImageScale();
+            double? imageAt = r.FromSnapshot || !(image || (r.ImageScale != null && !restale)) ? null : DrawnImageScale();
             using (var dc = r.V.RenderOpen())
             {
                 if (r.FromSnapshot) dc.DrawImage(r.Snapshot, r.SnapshotRect);
