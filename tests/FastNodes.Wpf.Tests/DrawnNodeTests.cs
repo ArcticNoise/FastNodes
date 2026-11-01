@@ -15,6 +15,21 @@ using Xunit;
 namespace FastNodes.Wpf.Tests
 {
     /// <summary>Draws a TNode the way the test template renders it in the default container chrome.</summary>
+    /// <summary>The test drawer with its selected edge as an overlay.</summary>
+    public sealed class TSelDrawer : INodeSelectionDrawer
+    {
+        private static readonly Pen SelectedEdge = F(new Pen(new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x3B)), TNodeDrawer.B));
+        private static T F<T>(T f) where T : Freezable { f.Freeze(); return f; }
+        public readonly TNodeDrawer Inner = new TNodeDrawer();
+        public NodeLayout? Describe(object item) => Inner.Describe(item);
+        public void Draw(DrawingContext dc, object item, NodeDrawContext context) => Inner.Draw(dc, item, context);
+        public void DrawSelection(DrawingContext dc, object item, NodeDrawContext context)
+        {
+            const double B = TNodeDrawer.B;
+            dc.DrawRoundedRectangle(null, SelectedEdge, new Rect(B / 2, B / 2, TNodeDrawer.W + B, TNodeDrawer.H + B), 6 - B / 2, 6 - B / 2);
+        }
+    }
+
     public sealed class TNodeDrawer : INodeDrawer
     {
         public const double W = 100, H = 60, B = 1.5;
@@ -670,6 +685,34 @@ namespace FastNodes.Wpf.Tests
             Assert.True(d.NodeImageDraws - images < 60, "every node was re-imaged in the selection frame");
             Wait(1000); f.Settle();
             Assert.True(d.NodeImageDraws - images >= 60, "the selected nodes did not become images again");
+        }, nodes: 3);
+
+        [Fact]
+        public void A_selection_overlay_drawer_selects_without_redrawing_nodes() => Sta(f =>
+        {
+            // Task K: with the overlay a 500-node select-all redraws no node (was 180-240 ms UI plus a ~150 ms render frame).
+            for (int i = 3; i < 60; i++) f.Nodes.Add(new TNode());
+            for (int i = 0; i < 60; i++) f.Nodes[i].Position = new Point(40 + i % 10 * 140, 40 + i / 10 * 100);
+            var drawer = new TSelDrawer();
+            f.Editor.NodeDrawer = drawer;
+            f.Editor.RealizeSelectedLimit = 0;
+            f.Editor.NodeCacheMinVisible = 1;
+            f.Editor.Zoom = 0.5;
+            f.Settle();
+            Wait(1000); f.Settle();
+            var d = f.Editor.Diagnostics;
+            long images = d.NodeImageDraws, draws = d.NodeDraws, sels = d.NodeSelectionDraws, inner = drawer.Inner.Draws;
+            Assert.True(images >= 60, "the nodes did not become images");
+            foreach (var n in f.Nodes) n.IsSelected = true;
+            f.Settle(2);
+            Assert.Equal(60, d.NodeSelectionDraws - sels);
+            Assert.Equal(draws, d.NodeDraws);
+            Assert.Equal(images, d.NodeImageDraws);
+            Assert.Equal(inner, drawer.Inner.Draws);
+            foreach (var n in f.Nodes) n.IsSelected = false;
+            f.Settle(2);
+            Assert.Equal(draws, d.NodeDraws);
+            Assert.Equal(60, d.NodeSelectionDraws - sels);
         }, nodes: 3);
 
         private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject

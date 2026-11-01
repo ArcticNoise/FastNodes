@@ -21,6 +21,17 @@ namespace FastNodes
         void Draw(DrawingContext dc, object item, NodeDrawContext context);
     }
 
+    /// <summary>
+    /// A drawer whose selected look is its unselected drawing with something painted on top. The editor then draws each
+    /// node unselected once and shows <see cref="DrawSelection"/> over it while selected, so a selection change redraws
+    /// no node (a 500-node select-all would otherwise redraw, and re-image, every drawn node).
+    /// </summary>
+    public interface INodeSelectionDrawer : INodeDrawer
+    {
+        /// <summary>Draws what a selected node shows over its unselected <see cref="INodeDrawer.Draw"/>, at the same origin.</summary>
+        void DrawSelection(DrawingContext dc, object item, NodeDrawContext context);
+    }
+
     /// <summary>State a drawn node renders with. One instance is reused for every call.</summary>
     public sealed class NodeDrawContext
     {

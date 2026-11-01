@@ -71,6 +71,8 @@ namespace FastNodes
         public long NodeSharpEvents { get; internal set; }
         /// <summary>Drawn nodes rendered to a bitmap at the node cache scale.</summary>
         public long NodeImageDraws { get; internal set; }
+        /// <summary>Selection overlays drawn over drawn nodes (see <see cref="INodeSelectionDrawer"/>).</summary>
+        public long NodeSelectionDraws { get; internal set; }
         public double LastNodeSharpMs { get; internal set; }
 
         /// <summary>Longest such wait since <see cref="ResetNodeSharpMax"/> or <see cref="Reset"/>.</summary>
@@ -136,7 +138,7 @@ namespace FastNodes
         {
             CanvasMeasures = CanvasArranges = DirectArranges = ContainerArranges = SocketAnchorUpdates = 0;
             SocketRegistrations = ContainersPrepared = NodesDerealized = NodeDraws = NodeSnapshots = EditorFrames = VisibilityChanges = CacheModeChanges = VisibleCacheModeChanges = NodesRealizedLate = 0;
-            CacheScaleRefreshes = GestureCacheRescales = NodeSharpEvents = NodeImageDraws = ZIndexChanges = StaticRenders = StaticTiles = StaticTileConnections = LiveRenders = RigidRenders = GridRenders = RigidMoves = StaticRides = StaticRebases = LocalMerges = StaticTilesRevealedUncached = 0;
+            CacheScaleRefreshes = GestureCacheRescales = NodeSharpEvents = NodeImageDraws = NodeSelectionDraws = ZIndexChanges = StaticRenders = StaticTiles = StaticTileConnections = LiveRenders = RigidRenders = GridRenders = RigidMoves = StaticRides = StaticRebases = LocalMerges = StaticTilesRevealedUncached = 0;
             CanvasMeasureMs = CanvasArrangeMs = SocketRegistrationMs = ContainerPrepareMs = NodeDrawMs = 0;
             EditorFrameMs = CullMs = LastNodeSharpMs = NodeSharpMaxMs = StaticRenderMs = LiveRenderMs = RigidRenderMs = 0;
             LastStaticDrawn = LastStaticCacheWidth = LastStaticCacheHeight = LastStaticGeometries = 0;

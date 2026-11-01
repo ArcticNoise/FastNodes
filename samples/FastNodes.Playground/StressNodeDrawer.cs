@@ -10,7 +10,7 @@ namespace FastNodes.Playground
     /// Draws an idle stress node as its container would render: the NodeContainer chrome (Generic.xaml: 1.5 border,
     /// corner radius 6), the <see cref="StressFace"/>, and the eight Socket dots (12 x 12, border 2, at margin -7 off each side).
     /// </summary>
-    public sealed class StressNodeDrawer : INodeDrawer
+    public sealed class StressNodeDrawer : INodeSelectionDrawer
     {
         private const double Border = 1.5, Corner = 6, SocketSize = 12, SocketBorder = 2, SocketOut = 7;
         private static readonly Brush Fill = Frozen(0x2B, 0x2F, 0x38);
@@ -50,6 +50,13 @@ namespace FastNodes.Playground
                 DrawSocket(dc, n.Inputs[i], new Point(InX, SocketY(i)), context);
                 DrawSocket(dc, n.Outputs[i], new Point(OutX, SocketY(i)), context);
             }
+        }
+
+        /// <summary>The selected edge over the unselected one: the same rounded rect in the selected color.</summary>
+        public void DrawSelection(DrawingContext dc, object item, NodeDrawContext context)
+        {
+            double h = Border / 2;
+            dc.DrawRoundedRectangle(null, SelectedEdge, new Rect(h, h, Outer.Width - Border, Outer.Height - Border), Corner - h, Corner - h);
         }
 
         private static double InX => Border - SocketOut + SocketSize / 2;
