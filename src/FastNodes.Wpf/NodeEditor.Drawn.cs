@@ -38,6 +38,8 @@ namespace FastNodes
             public ContainerVisual? Host;
             /// <summary>Selection overlay over <see cref="V"/>, when the drawer is an <see cref="INodeSelectionDrawer"/>.</summary>
             public DrawingVisual? Sel;
+            /// <summary>Whether <see cref="V"/> was drawn with the selected look (no overlay for the item): only a redraw clears it.</summary>
+            public bool BaseSelected;
             public bool Shown, Stale = true, DrawnSelected, Subscribed;
             public long DropFrame = -1;
             /// <summary>Frame the drawing was last rendered; its bitmap cache waits a frame so it does not rasterize twice.</summary>
@@ -417,7 +419,7 @@ namespace FastNodes
                     bool sel = _ctl.IsSelected(r.Id);
                     if (_selPath != null && (_selPath.GetValue(r.Item) is true) != sel) _selPath.SetValue(r.Item, sel);
                     if (!r.Shown || r.DrawnSelected == sel) continue;
-                    if (UsesSelectionOverlay(r)) DrawSelection(r, sel);
+                    if (!r.BaseSelected && SelectionDrawingOf(r) is Drawing over) DrawSelection(r, sel ? over : null);
                     else MarkStale(r);
                 }
             }
@@ -691,8 +693,9 @@ namespace FastNodes
             var b = _graph.GetNodeBounds(r.Id);
             r.Host!.Offset = new Vector(b.X, b.Y);
             var ctx = _drawCtx ??= new NodeDrawContext(this);
-            bool selected = _ctl.IsSelected(r.Id), overlay = UsesSelectionOverlay(r);
-            ctx.IsSelected = selected && !overlay;
+            bool selected = _ctl.IsSelected(r.Id);
+            var over = SelectionDrawingOf(r);
+            ctx.IsSelected = selected && over == null;
             ctx.PixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             long t0 = EditorDiagnostics.Now();
             double? imageAt = r.FromSnapshot || !(image || (r.ImageScale != null && !restale)) ? null : DrawnImageScale();
@@ -706,7 +709,8 @@ namespace FastNodes
             r.V.CacheMode = null;
             Diagnostics.NodeDraws++;
             Diagnostics.NodeDrawMs += EditorDiagnostics.Since(t0);
-            if (overlay || r.Sel != null) DrawSelection(r, overlay && selected);
+            r.BaseSelected = ctx.IsSelected;
+            if (over != null || r.Sel != null) DrawSelection(r, selected ? over : null);
             r.DrawnSelected = selected;
             r.DrawnFrame = _frame;
             r.Stale = false;
@@ -718,28 +722,33 @@ namespace FastNodes
         /// vector overlay above it, so selecting changes no node drawing. Redrawing on selection cost a 500-node select-all
         /// 180-240 ms of UI and a ~150 ms render frame, and band-select re-imaged every node it crossed.
         /// </summary>
-        private bool UsesSelectionOverlay(NodeRec r) => !r.FromSnapshot && NodeDrawer is INodeSelectionDrawer;
+        /// <remarks>
+        /// Any <see cref="NodeDrawer"/> can opt in by implementing <see cref="INodeSelectionDrawer"/>, or be wrapped in a
+        /// <see cref="NodeSelectionOverlayDrawer"/>. An item whose drawing is null redraws with the selected look as before.
+        /// </remarks>
+        private Drawing? SelectionDrawingOf(NodeRec r)
+            => !r.FromSnapshot && NodeDrawer is INodeSelectionDrawer sd ? sd.GetSelectionDrawing(r.Item) : null;
 
-        private void DrawSelection(NodeRec r, bool selected)
+        /// <summary>Shows <paramref name="drawing"/> over the node, or removes the overlay when null.</summary>
+        private void DrawSelection(NodeRec r, Drawing? drawing)
         {
             if (r.Host == null) return;
-            if (!selected)
+            if (drawing == null)
             {
                 if (r.Sel != null) { r.Host.Children.Remove(r.Sel); r.Sel = null; }
             }
             else
             {
                 if (r.Sel == null) { r.Sel = new DrawingVisual(); r.Host.Children.Add(r.Sel); }
-                var drawing = ((INodeSelectionDrawer)NodeDrawer!).GetSelectionDrawing(r.Item);
                 using (var dc = r.Sel.RenderOpen())
                 {
-                    if (drawing == null) { }
-                    else if (r.ImageScale is double s && SelectionImage(drawing, s) is var (img, rect)) dc.DrawImage(img, rect);
+                    // Only a frozen drawing can be shared as one image: an unfrozen one may change under the cache.
+                    if (drawing.IsFrozen && r.ImageScale is double s && SelectionImage(drawing, s) is var (img, rect)) dc.DrawImage(img, rect);
                     else dc.DrawDrawing(drawing);
                 }
                 Diagnostics.NodeSelectionDraws++;
             }
-            r.DrawnSelected = selected;
+            r.DrawnSelected = drawing != null;
         }
 
         private readonly Dictionary<(Drawing, double), (ImageSource, Rect)?> _selImages = new Dictionary<(Drawing, double), (ImageSource, Rect)?>();

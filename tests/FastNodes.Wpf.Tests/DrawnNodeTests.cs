@@ -494,11 +494,13 @@ namespace FastNodes.Wpf.Tests
 
             long dropped = d.NodesDerealized;
             tracker.Set(id, RealizeReason.Hovered, false, Now() - 10000); // past the linger
-            for (int frame = 0; frame < 8 && d.NodesDerealized == dropped; frame++)
+            for (int frame = 0; frame < 60 && d.NodesDerealized == dropped; frame++)
             {
                 long tiles = d.StaticTiles, fills = d.RideTileFills;
                 markRealize.Invoke(f.Editor, null);
-                f.Settle(1);
+                // A Rendering callback with an unchanged RenderingTime is not a new frame, and the drop waits for one;
+                // without a wait this loop could spin through its frames inside one composition frame (flaky on k4 too).
+                f.Settle(1); Wait(20);
                 // Tiles the ride itself fills draw with the wires moved back (FillRideTiles); a tile pass would draw them empty.
                 Assert.False(Riding(f.Editor) && ((d.StaticTiles != tiles && d.RideTileFills == fills) || Flag(f.Editor, "_staticDirty") || Flag(f.Editor, "_tileWork")),
                     "a realization frame left static work under the ride");
@@ -744,6 +746,76 @@ namespace FastNodes.Wpf.Tests
             Assert.Equal(draws, d.NodeDraws);
             Assert.Equal(60, d.NodeSelectionDraws - sels);
         }, nodes: 3);
+
+        [Fact]
+        public void Any_drawer_wrapped_with_a_selection_overlay_selects_without_redrawing_and_looks_the_same() => Sta(f =>
+        {
+            // Task M: the overlay is open to any INodeDrawer. Items whose overlay is null keep the redraw path.
+            for (int i = 3; i < 20; i++) f.Nodes.Add(new TNode());
+            for (int i = 0; i < 20; i++) f.Nodes[i].Position = new Point(40 + i % 5 * 140, 40 + i / 5 * 100);
+            // Reference: the Task K overlay drawer, which implements INodeSelectionDrawer itself.
+            f.Editor.NodeDrawer = new TSelDrawer();
+            f.Editor.RealizeSelectedLimit = 0;
+            f.Settle(); Wait(300); f.Settle();
+            foreach (var n in f.Nodes) n.IsSelected = true;
+            f.Settle(); Wait(300); f.Settle();
+            var screen = new Int32Rect(0, 0, (int)f.Editor.ActualWidth, (int)f.Editor.ActualHeight);
+            var reference = Shot(f.Editor, screen);
+            foreach (var n in f.Nodes) n.IsSelected = false;
+
+            var inner = new RecordingDrawer();
+            var outline = NodeSelectionOverlayDrawer.Outline(new RectangleGeometry(
+                new Rect(TNodeDrawer.B / 2, TNodeDrawer.B / 2, TNodeDrawer.W + TNodeDrawer.B, TNodeDrawer.H + TNodeDrawer.B), 6 - TNodeDrawer.B / 2, 6 - TNodeDrawer.B / 2),
+                new Pen(new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x3B)), TNodeDrawer.B));
+            var first = f.Nodes[0];
+            f.Editor.NodeDrawer = new NodeSelectionOverlayDrawer(inner, item => ReferenceEquals(item, first) ? null : outline);
+            f.Settle(); Wait(300); f.Settle();
+            var d = f.Editor.Diagnostics;
+            long sels = d.NodeSelectionDraws;
+            inner.Drawn.Clear();
+            foreach (var n in f.Nodes) n.IsSelected = true;
+            f.Settle(); Wait(300); f.Settle();
+            Assert.Equal(19, d.NodeSelectionDraws - sels);
+            // Only the item with no overlay redrew, with the selected look.
+            Assert.NotEmpty(inner.Drawn);
+            Assert.All(inner.Drawn, x => { Assert.Same(first, x.Item); Assert.True(x.Selected); });
+            var wrapped = Shot(f.Editor, screen);
+            // Node 0 redraws instead of showing an overlay, so its antialiased edge differs; compare the rest.
+            Blank(reference, screen.Width, 190, 150); Blank(wrapped, screen.Width, 190, 150);
+            double diff = Diff(reference, wrapped, tol: 8);
+            Assert.True(diff == 0, "the wrapped drawer's overlay differs from a built-in overlay: " + diff.ToString("P3", System.Globalization.CultureInfo.InvariantCulture));
+            inner.Drawn.Clear();
+            foreach (var n in f.Nodes) n.IsSelected = false;
+            f.Settle(); Wait(300); f.Settle();
+            Assert.NotEmpty(inner.Drawn);
+            Assert.All(inner.Drawn, x => { Assert.Same(first, x.Item); Assert.False(x.Selected); });
+        }, nodes: 3);
+
+        private static void Blank(byte[] px, int stride, int w, int h)
+        {
+            for (int y = 0; y < h; y++) Array.Clear(px, y * stride * 4, w * 4);
+        }
+
+        private sealed class RecordingDrawer : INodeDrawer
+        {
+            private readonly TNodeDrawer _t = new TNodeDrawer();
+            public readonly List<(object Item, bool Selected)> Drawn = new();
+            public NodeLayout? Describe(object item) => _t.Describe(item);
+            public void Draw(DrawingContext dc, object item, NodeDrawContext context) { Drawn.Add((item, context.IsSelected)); _t.Draw(dc, item, context); }
+        }
+
+        [Fact]
+        public void The_overlay_wrapper_rejects_nulls_and_freezes_a_shared_outline()
+        {
+            Assert.Throws<ArgumentNullException>(() => new NodeSelectionOverlayDrawer(null!, _ => null));
+            Assert.Throws<ArgumentNullException>(() => new NodeSelectionOverlayDrawer(new TNodeDrawer(), (Func<object, Drawing?>)null!));
+            var open = new GeometryDrawing(null, new Pen(Brushes.Red, 1), new RectangleGeometry(new Rect(0, 0, 10, 10)));
+            var w = new NodeSelectionOverlayDrawer(new TNodeDrawer(), open);
+            var a = w.GetSelectionDrawing(new object())!;
+            Assert.True(a.IsFrozen);
+            Assert.Same(a, w.GetSelectionDrawing(new object()));
+            Assert.True(NodeSelectionOverlayDrawer.Outline(new RectangleGeometry(new Rect(0, 0, 1, 1)), new Pen(Brushes.Red, 1)).IsFrozen);
+        }
 
         private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
         {
