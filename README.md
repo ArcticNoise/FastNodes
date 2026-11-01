@@ -18,7 +18,8 @@ tests/FastNodes.Wpf.Tests   xUnit, binding and template tests, Windows only
 bench/FastNodes.Bench     BenchmarkDotNet micro benchmarks of the core
 samples/FastNodes.Demo    demo app: several node types, 100/1000 and 500/5000 presets, FPS overlay, scripted scenario
 verify/run-verification.ps1   Windows: build, test, scenario, screenshots, MP4, perf log
-.github/workflows/windows-verify.yml   runs the script on windows-latest and uploads artifacts
+scripts/build.ps1         restore + build the solution (-Configuration Release|Debug, Release by default)
+scripts/run-playground.ps1  build the Playground sample and launch it
 ```
 
 ## Use it
@@ -188,3 +189,19 @@ The build enforces this. `.editorconfig` makes CA1304, CA1305, CA1307, CA1309, C
 culture rules (MA0011, MA0074, MA0075, MA0076, including inside `ToString` overrides) errors.
 The Core test assembly runs under ru-RU on every machine and fails if the runtime has no real culture data.
 UI text in the demo (the FPS overlay, node titles) uses `CultureInfo.CurrentCulture` on purpose.
+
+## License
+
+FastNodes is source-available under the [FastNodes License](LICENSE) (MIT-based, Copyright (c) 2026 Vitaly Chernyshev).
+It is not an OSI-approved open source license.
+
+- You may use, copy, modify, fork, build and distribute it, including inside commercial applications and products.
+- You may not sell the library itself (or a modified version or fork): no paid standalone library, SDK, component or
+  asset package, and no licensing it for a fee. Distribute it free of charge, or as an integrated part of a larger
+  application whose primary value is not FastNodes.
+- No warranty. The LICENSE file is the binding text.
+
+## Contributing
+
+External pull requests and contributions are not accepted; the project is developed by its authors only.
+Forks are welcome under the terms of the license.

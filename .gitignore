@@ -482,3 +482,47 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# --- FastNodes ---
+# publish / local output
+[Pp]ublish/
+[Oo]ut/
+[Aa]rtifacts/
+*.zip
+*.mp4
+# test and probe output
+TestResults/
+shots/
+measure/
+runs/
+prof/
+lp-*/
+perf-summary.md
+summary.csv
+frames.csv
+perf.csv
+interact.log
+# profiling snapshots and traces
+*.dtp
+*.dtp.*
+*.dtt
+*.dmw
+*.nettrace
+*.etl
+*.diagsession
+*.dmp
+*.speedscope.json
+*.gcdump
+# screenshots (docs use markdown only)
+*.png
+*.jpg
+*.jpeg
+*.bmp
+# game projects / engines are never part of this repo
+[Ll]ibrary/
+[Tt]emp/
+*.unity
+*.unitypackage
+*.uasset
+*.umap
+*.pak
