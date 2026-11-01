@@ -23,8 +23,14 @@ namespace FastNodes.Core
         /// </summary>
         public static bool WantCache(bool enabled, bool cachedNow, int visible, double scale, double maxScale, int minVisible)
         {
-            if (!enabled || scale > maxScale) return false;
-            if (minVisible <= 0) return true;
+            if (!enabled || scale > maxScale)
+            {
+                return false;
+            }
+            if (minVisible <= 0)
+            {
+                return true;
+            }
             return cachedNow ? visible * 4 >= minVisible * 3 : visible >= minVisible;
         }
 
@@ -65,7 +71,10 @@ namespace FastNodes.Core
         /// </summary>
         public static double? GestureRescale(double cached, double target, double maxScale)
         {
-            if (!(target > cached * RescaleUp)) return null;
+            if (!(target > cached * RescaleUp))
+            {
+                return null;
+            }
             double s = Math.Round(Math.Min(target * GestureLead, Math.Max(maxScale, target)), 2);
             return s > cached ? s : (double?)null;
         }

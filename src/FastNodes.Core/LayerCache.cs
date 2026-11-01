@@ -37,11 +37,19 @@ namespace FastNodes.Core
         /// </summary>
         public static LayerCachePlan Plan(Box view, double scale, bool cache, int maxPixels = DefaultMaxPixels, double margin = CachedMargin)
         {
-            if (!(margin >= 0) || double.IsInfinity(margin)) throw new ArgumentOutOfRangeException(nameof(margin), margin, "Margin must be zero or positive and finite.");
-            if (!(scale > 0) || double.IsInfinity(scale)) throw new ArgumentOutOfRangeException(nameof(scale), scale, "Scale must be positive and finite.");
+            if (!(margin >= 0) || double.IsInfinity(margin))
+            {
+                throw new ArgumentOutOfRangeException(nameof(margin), margin, "Margin must be zero or positive and finite.");
+            }
+            if (!(scale > 0) || double.IsInfinity(scale))
+            {
+                throw new ArgumentOutOfRangeException(nameof(scale), scale, "Scale must be positive and finite.");
+            }
             double w = view.Width * scale, h = view.Height * scale;
             if (!cache || w > maxPixels || h > maxPixels)
+            {
                 return new LayerCachePlan(view.Inflate(Math.Max(view.Width, view.Height) * VectorMargin), scale, false);
+            }
             double px = Math.Min(margin * Math.Max(w, h), Math.Min(maxPixels - w, maxPixels - h) / 2);
             return new LayerCachePlan(view.Inflate(px / scale), scale, true);
         }
@@ -53,8 +61,14 @@ namespace FastNodes.Core
         /// </summary>
         public static bool NeedsRedraw(in LayerCachePlan drawn, Box view, double scale, bool settled)
         {
-            if (!drawn.Region.ContainsBox(view)) return true;
-            if (settled) return ScaleDiffers(drawn.Scale, scale);
+            if (!drawn.Region.ContainsBox(view))
+            {
+                return true;
+            }
+            if (settled)
+            {
+                return ScaleDiffers(drawn.Scale, scale);
+            }
             return drawn.Cached && scale >= drawn.Scale * SharpenStretch;
         }
 
@@ -66,10 +80,19 @@ namespace FastNodes.Core
         /// </summary>
         public static double GridSpacing(double baseSpacing, double zoom, double minPixels = 16)
         {
-            if (!(baseSpacing > 0) || !(zoom > 0) || !(minPixels > 0)) return 0;
+            if (!(baseSpacing > 0) || !(zoom > 0) || !(minPixels > 0))
+            {
+                return 0;
+            }
             double s = baseSpacing;
-            while (s * zoom < minPixels) s *= 2;
-            while (s * zoom >= 4 * minPixels) s /= 2;
+            while (s * zoom < minPixels)
+            {
+                s *= 2;
+            }
+            while (s * zoom >= 4 * minPixels)
+            {
+                s /= 2;
+            }
             return s;
         }
     }

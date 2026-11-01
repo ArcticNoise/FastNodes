@@ -17,9 +17,18 @@ namespace FastNodes
         {
             var m = Keyboard.Modifiers;
             var r = EInputModifiers.None;
-            if ((m & ModifierKeys.Shift) != 0) r |= EInputModifiers.Shift;
-            if ((m & ModifierKeys.Control) != 0) r |= EInputModifiers.Control;
-            if ((m & ModifierKeys.Alt) != 0) r |= EInputModifiers.Alt;
+            if ((m & ModifierKeys.Shift) != 0)
+            {
+                r |= EInputModifiers.Shift;
+            }
+            if ((m & ModifierKeys.Control) != 0)
+            {
+                r |= EInputModifiers.Control;
+            }
+            if ((m & ModifierKeys.Alt) != 0)
+            {
+                r |= EInputModifiers.Alt;
+            }
             return r;
         }
 
@@ -38,7 +47,10 @@ namespace FastNodes
         {
             while (d != null)
             {
-                if (d is T t) return t;
+                if (d is T t)
+                {
+                    return t;
+                }
                 d = d is Visual || d is System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
             }
             return null;

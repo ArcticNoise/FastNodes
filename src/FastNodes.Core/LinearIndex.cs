@@ -18,16 +18,25 @@ namespace FastNodes.Core
         {
             EnsureCapacity(id);
             _boxes[id] = bounds;
-            if (_present[id]) return;
+            if (_present[id])
+            {
+                return;
+            }
             _present[id] = true;
-            if (_count == _dense.Length) Array.Resize(ref _dense, _count * 2);
+            if (_count == _dense.Length)
+            {
+                Array.Resize(ref _dense, _count * 2);
+            }
             _denseIndex[id] = _count;
             _dense[_count++] = id;
         }
 
         public void Remove(int id)
         {
-            if (id < 0 || id >= _present.Length || !_present[id]) return;
+            if (id < 0 || id >= _present.Length || !_present[id])
+            {
+                return;
+            }
             _present[id] = false;
             int at = _denseIndex[id];
             int last = _dense[--_count];
@@ -40,7 +49,10 @@ namespace FastNodes.Core
             for (int i = 0; i < _count; i++)
             {
                 int id = _dense[i];
-                if (_boxes[id].Intersects(area)) results.Add(id);
+                if (_boxes[id].Intersects(area))
+                {
+                    results.Add(id);
+                }
             }
         }
 
@@ -52,8 +64,14 @@ namespace FastNodes.Core
 
         private void EnsureCapacity(int id)
         {
-            if (id < 0) throw new ArgumentOutOfRangeException(nameof(id));
-            if (id < _boxes.Length) return;
+            if (id < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(id));
+            }
+            if (id < _boxes.Length)
+            {
+                return;
+            }
             int n = Math.Max(id + 1, _boxes.Length * 2);
             Array.Resize(ref _boxes, n);
             Array.Resize(ref _present, n);

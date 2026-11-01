@@ -23,11 +23,15 @@ namespace FastNodes.Demo
             DataContextChanged += (_, e) =>
             {
                 if (e.NewValue is MainViewModel vm)
+                {
                     vm.PropertyChanged += (__, pe) =>
                     {
                         if (pe.PropertyName == nameof(MainViewModel.Nodes))
+                        {
                             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => Editor.FitToContent()));
+                        }
                     };
+                }
             };
         }
 
@@ -54,15 +58,24 @@ namespace FastNodes.Demo
         {
             // Rendering can fire more than once per frame; RenderingTime only advances on real frames.
             var t = ((RenderingEventArgs)e).RenderingTime;
-            if (t == _lastRender) return;
+            if (t == _lastRender)
+            {
+                return;
+            }
             LastRenderingIntervalMs = _lastRender != TimeSpan.MinValue ? (t - _lastRender).TotalMilliseconds : 0;
-            if (_lastRender != TimeSpan.MinValue) Frames.Add(LastRenderingIntervalMs);
+            if (_lastRender != TimeSpan.MinValue)
+            {
+                Frames.Add(LastRenderingIntervalMs);
+            }
             _lastRender = t;
             // Sample connection drawing only on frames where the editor drew connections; otherwise the last value repeats.
             var d = Editor.Diagnostics;
             long renders = d.StaticRenders + d.LiveRenders + d.RigidRenders;
             double ms = d.StaticRenderMs + d.LiveRenderMs + d.RigidRenderMs;
-            if (renders != _lastConnRenders) ConnectionRender.Add(ms - _lastConnMs);
+            if (renders != _lastConnRenders)
+            {
+                ConnectionRender.Add(ms - _lastConnMs);
+            }
             _lastConnRenders = renders;
             _lastConnMs = ms;
             FrameRendered?.Invoke();
@@ -86,7 +99,10 @@ namespace FastNodes.Demo
             UIElement? layer = part == "nodes"
                 ? FindChild<NodeCanvas>(Editor)
                 : Editor.Template.FindName("PART_Connections", Editor) as UIElement;
-            if (layer != null) layer.Visibility = visible ? Visibility.Visible : Visibility.Hidden;
+            if (layer != null)
+            {
+                layer.Visibility = visible ? Visibility.Visible : Visibility.Hidden;
+            }
         }
 
         private static T? FindChild<T>(DependencyObject root) where T : DependencyObject
@@ -94,9 +110,15 @@ namespace FastNodes.Demo
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
             {
                 var child = VisualTreeHelper.GetChild(root, i);
-                if (child is T t) return t;
+                if (child is T t)
+                {
+                    return t;
+                }
                 var deeper = FindChild<T>(child);
-                if (deeper != null) return deeper;
+                if (deeper != null)
+                {
+                    return deeper;
+                }
             }
             return null;
         }

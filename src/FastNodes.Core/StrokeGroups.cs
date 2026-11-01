@@ -40,7 +40,10 @@ namespace FastNodes.Core
             }
             g = _keys.Count;
             _keys.Add(key);
-            if (Batch) _byKey[key] = g;
+            if (Batch)
+            {
+                _byKey[key] = g;
+            }
             created = true;
             return g;
         }

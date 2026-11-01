@@ -66,7 +66,10 @@ namespace FastNodes.Demo
 
         public static IEnumerable<BudgetResult> ForPhase(string preset, bool cull, string phase, FrameTimeStats frames, PhaseCounters? c)
         {
-            if (!cull || Array.IndexOf(FramePhases, phase) < 0) yield break;
+            if (!cull || Array.IndexOf(FramePhases, phase) < 0)
+            {
+                yield break;
+            }
             var lim = FrameLimits(preset);
             if (lim.HasValue)
             {
@@ -79,10 +82,15 @@ namespace FastNodes.Demo
                 double p99 = frames.Percentile(99);
                 yield return new BudgetResult(ScenarioReport.Line($"{preset} {phase} frame p99<={p99Limit:F0}ms"), p99 <= p99Limit, ScenarioReport.Line($"p99={p99:F1}ms max={frames.Max:F1}ms"));
             }
-            if (c == null) yield break;
+            if (c == null)
+            {
+                yield break;
+            }
             if (phase == "overview_zoom")
+            {
                 yield return new BudgetResult(ScenarioReport.Line($"{preset} {phase} node bitmap rescales<={ZoomRescalesAllowed}"), c.CacheScaleRefreshes <= ZoomRescalesAllowed,
                     ScenarioReport.Line($"rescales={c.CacheScaleRefreshes} visible cache changes={c.VisibleCacheModeChanges}"));
+            }
             if (Array.IndexOf(ZoomPhases, phase) >= 0)
             {
                 double soft = Math.Max(c.NodeSharpMaxMs, c.NodesSoftAtEndMs);
@@ -113,7 +121,10 @@ namespace FastNodes.Demo
         public static long AllowedDragArranges(PhaseCounters c, int frames)
         {
             long full = c.CanvasArranges * (long)c.NodeCount;
-            if (c.MovedNodes <= 0) return c.DirectArranges + 4 + full;
+            if (c.MovedNodes <= 0)
+            {
+                return c.DirectArranges + 4 + full;
+            }
             return (long)c.MovedNodes * frames + full;
         }
 
@@ -146,7 +157,10 @@ namespace FastNodes.Demo
         public static IEnumerable<BudgetResult> ForLoad(string preset, bool cull, double ms)
         {
             var lim = LoadLimitMs(preset);
-            if (!cull || !lim.HasValue) yield break;
+            if (!cull || !lim.HasValue)
+            {
+                yield break;
+            }
             yield return new BudgetResult(ScenarioReport.Line($"{preset} load to first frame<={lim.Value:F0}ms"), ms <= lim.Value, ScenarioReport.Line($"{ms:F0}ms"));
         }
 
@@ -164,7 +178,10 @@ namespace FastNodes.Demo
         public static IEnumerable<BudgetResult> ForRealizeAll(string preset, bool cull, double ms, int pending)
         {
             var lim = RealizeAllLimitMs(preset);
-            if (!cull || !lim.HasValue) yield break;
+            if (!cull || !lim.HasValue)
+            {
+                yield break;
+            }
             yield return new BudgetResult(ScenarioReport.Line($"{preset} load realizes every node<={lim.Value:F0}ms"), pending == 0 && ms <= lim.Value,
                 ScenarioReport.Line($"{ms:F0}ms, {pending} pending"));
         }

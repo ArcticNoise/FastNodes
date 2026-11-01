@@ -13,7 +13,10 @@ namespace FastNodes.Core
     {
         public VisualRecord(int depth, string type)
         {
-            if (depth < 0) throw new ArgumentOutOfRangeException(nameof(depth));
+            if (depth < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(depth));
+            }
             Depth = depth;
             Type = type ?? throw new ArgumentNullException(nameof(type));
         }

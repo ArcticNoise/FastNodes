@@ -14,21 +14,28 @@ public class CultureInvariantTextTests
     private static FrameTimeStats Stats()
     {
         var s = new FrameTimeStats(100);
-        for (int i = 1; i <= 100; i++) s.Add(i + 0.25);
+        for (int i = 1; i <= 100; i++)
+        {
+            s.Add(i + 0.25);
+        }
         return s;
     }
 
     private static string Invariant(Func<string> f)
     {
         using (new CultureScope(""))
+        {
             return f();
+        }
     }
 
     private static void SameInEveryCulture(string culture, Func<string> f)
     {
         string expected = Invariant(f);
         using (new CultureScope(culture))
+        {
             Assert.Equal(expected, f());
+        }
     }
 
     [Theory, MemberData(nameof(Cultures))]
@@ -36,7 +43,9 @@ public class CultureInvariantTextTests
     {
         SameInEveryCulture(culture, () => Stats().ToString());
         using (new CultureScope(culture))
+        {
             Assert.Contains("mean=50.75ms p50=50.25 p95=95.25", Stats().ToString(), StringComparison.Ordinal);
+        }
     }
 
     [Theory, MemberData(nameof(Cultures))]
@@ -47,7 +56,9 @@ public class CultureInvariantTextTests
         SameInEveryCulture(culture, () => new Viewport(1.25, new Vec(-3.5, 4)).ToString());
         SameInEveryCulture(culture, () => new NodeId(-7).ToString() + new SocketId(3) + new ConnectionId(12));
         using (new CultureScope(culture))
+        {
             Assert.Equal("(-1.5, 2.25)", new Vec(-1.5, 2.25).ToString());
+        }
     }
 
     [Theory, MemberData(nameof(Cultures))]
@@ -81,6 +92,8 @@ public class CultureInvariantTextTests
         double z = 1.5, drift = -0.25;
         SameInEveryCulture(culture, () => ScenarioReport.Line($"wheel zooms (zoom {z:F2}, drift {drift:F2} DIP, n={-3})"));
         using (new CultureScope(culture))
+        {
             Assert.Equal("zoom 1.50 drift -0.25", ScenarioReport.Line($"zoom {z:F2} drift {drift:F2}"));
+        }
     }
 }

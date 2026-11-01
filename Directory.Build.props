@@ -6,6 +6,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Deterministic>true</Deterministic>
+    <!-- Report code-style rules set to warning in .editorconfig (IDE0011, braces) during build. -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <!-- Run the .NET analyzers on every TFM (net48 and netstandard2.0 included) so the culture rules in .editorconfig apply everywhere. -->
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <!-- Meziantou rules start off; .editorconfig turns on only the culture rules. -->

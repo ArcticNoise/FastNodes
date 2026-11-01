@@ -25,12 +25,25 @@ namespace FastNodes.Demo
             for (int n = 0; n < 4; n++)
             {
                 Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero);
-                for (int f = 0; f < 30; f++) { await Frames(1); Grab(ScenarioReport.Line($"fx-in{n}-f{f}")); }
+                for (int f = 0; f < 30; f++)
+                {
+                    await Frames(1);
+                    Grab(ScenarioReport.Line($"fx-in{n}-f{f}"));
+                }
             }
             await SettleZoom();
             Grab("fx-in-settled");
-            for (int n = 0; n < 6; n++) { Native.mouse_event(Native.Wheel, 0, 0, -120, UIntPtr.Zero); await Frames(1); Grab(ScenarioReport.Line($"fx-out-n{n}")); }
-            for (int f = 0; f < 40; f++) { await Frames(1); Grab(ScenarioReport.Line($"fx-out-f{f}")); }
+            for (int n = 0; n < 6; n++)
+            {
+                Native.mouse_event(Native.Wheel, 0, 0, -120, UIntPtr.Zero);
+                await Frames(1);
+                Grab(ScenarioReport.Line($"fx-out-n{n}"));
+            }
+            for (int f = 0; f < 40; f++)
+            {
+                await Frames(1);
+                Grab(ScenarioReport.Line($"fx-out-f{f}"));
+            }
             await SettleZoom();
             Grab("fx-out-settled");
             Log($"ZOOMFX done");
@@ -44,12 +57,25 @@ namespace FastNodes.Demo
         {
             var c = EditorCenterDevice();
             Native.SetCursorPos((int)c.X, (int)c.Y);
-            for (int n = 0; n < 3; n++) { Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero); await Frames(2); }
+            for (int n = 0; n < 3; n++)
+            {
+                Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero);
+                await Frames(2);
+            }
             await SettleZoom();
             await Frames(60);
             FullGrab("zo-start");
-            for (int n = 0; n < 6; n++) { Native.mouse_event(Native.Wheel, 0, 0, -120, UIntPtr.Zero); await Frames(1); FullGrab(ScenarioReport.Line($"zo-n{n}")); }
-            for (int f = 0; f < 60; f++) { await Frames(1); FullGrab(ScenarioReport.Line($"zo-f{f}")); }
+            for (int n = 0; n < 6; n++)
+            {
+                Native.mouse_event(Native.Wheel, 0, 0, -120, UIntPtr.Zero);
+                await Frames(1);
+                FullGrab(ScenarioReport.Line($"zo-n{n}"));
+            }
+            for (int f = 0; f < 60; f++)
+            {
+                await Frames(1);
+                FullGrab(ScenarioReport.Line($"zo-f{f}"));
+            }
             await SettleZoom();
             await Frames(60);
             FullGrab("zo-settled");
@@ -76,17 +102,25 @@ namespace FastNodes.Demo
             bgra.CopyPixels(px, w * 4, 0);
             var cells = new long[16];
             for (int y = 0; y < h; y++)
+            {
                 for (int x = 0; x < w; x++)
                 {
                     int i = (y * w + x) * 4, b = px[i], g = px[i + 1], r = px[i + 2];
-                    if (Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) > 80) cells[(y * 4 / h) * 4 + x * 4 / w]++;
+                    if (Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) > 80)
+                    {
+                        cells[(y * 4 / h) * 4 + x * 4 / w]++;
+                    }
                 }
+            }
             double area = (double)w * h / 16;
             var share = cells.Select(n => 100.0 * n / area).ToArray();
             var enc = new PngBitmapEncoder();
             enc.Frames.Add(BitmapFrame.Create(new TransformedBitmap(bgra, new ScaleTransform(0.25, 0.25))));
             string file = ArtifactPath.For(_dir, ++_shot, name, ".png");
-            using (var fs = File.Create(file)) enc.Save(fs);
+            using (var fs = File.Create(file))
+            {
+                enc.Save(fs);
+            }
             var d = _ed.Diagnostics;
             string zl = ScenarioReport.Line($"ZO {name} min={share.Min():F2} cells={string.Join(",", share.Select(v => v.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)))} levels={d.StaticTileLevels} content={d.StaticTileContentRenders} zoom={_ed.Zoom:F3}");
             Log($"{zl}");

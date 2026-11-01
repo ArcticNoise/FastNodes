@@ -10,12 +10,14 @@ public class ImageSharpnessTests
     {
         var px = new byte[w * h * 4];
         for (int y = 0; y < h; y++)
+        {
             for (int x = 0; x < w; x++)
             {
                 int i = (y * w + x) * 4;
                 px[i] = px[i + 1] = px[i + 2] = lum(x, y);
                 px[i + 3] = 255;
             }
+        }
         return px;
     }
 

@@ -42,7 +42,10 @@ namespace FastNodes
 
         protected override Visual GetVisualChild(int index)
         {
-            if (index < 0 || index >= _visuals.Length) throw new ArgumentOutOfRangeException(nameof(index));
+            if (index < 0 || index >= _visuals.Length)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index));
+            }
             return _hosts[index];
         }
     }

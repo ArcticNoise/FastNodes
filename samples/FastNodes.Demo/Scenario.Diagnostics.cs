@@ -54,7 +54,11 @@ namespace FastNodes.Demo
             var at = EditorCenterDevice();
             Native.SetCursorPos((int)at.X, (int)at.Y);
             await Frames(2);
-            for (int i = 0; i < notches; i++) { Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero); await Frames(4); }
+            for (int i = 0; i < notches; i++)
+            {
+                Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero);
+                await Frames(4);
+            }
             long refreshes = _ed.Diagnostics.CacheScaleRefreshes;
             double mid = grab ? Grab(ScenarioReport.Line($"{preset}-mid-zoom")) : double.NaN;
             DumpTree(ScenarioReport.Line($"{preset}-mid-zoom"));
@@ -64,8 +68,14 @@ namespace FastNodes.Demo
             double settled = grab ? Grab(ScenarioReport.Line($"{preset}-zoom-settled")) : double.NaN;
             DumpTree(ScenarioReport.Line($"{preset}-zoom-settled"));
             if (grab)
+            {
                 Log($"SHARPNESS {preset} zoom={_ed.Zoom:F3} mid={mid:F1} settled={settled:F1} ratio settled/mid={settled / mid:F3}{(settledEarly ? " (mid grab was after a settle)" : "")}");
-            for (int i = 0; i < notches; i++) { Native.mouse_event(Native.Wheel, 0, 0, -120, UIntPtr.Zero); await Frames(4); }
+            }
+            for (int i = 0; i < notches; i++)
+            {
+                Native.mouse_event(Native.Wheel, 0, 0, -120, UIntPtr.Zero);
+                await Frames(4);
+            }
             await Frames(30);
         }
 
@@ -201,13 +211,19 @@ namespace FastNodes.Demo
             for (int i = 0; i < px.Length; i += 4)
             {
                 int b = px[i], g = px[i + 1], r = px[i + 2];
-                if (Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) > 80) colored++;
+                if (Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) > 80)
+                {
+                    colored++;
+                }
             }
             double wire = 100.0 * colored / ((long)w * h);
             var enc = new PngBitmapEncoder();
             enc.Frames.Add(BitmapFrame.Create(bgra));
             string file = ArtifactPath.For(_dir, ++_shot, name, ".png");
-            using (var fs = File.Create(file)) enc.Save(fs);
+            using (var fs = File.Create(file))
+            {
+                enc.Save(fs);
+            }
             Log($"GRAB {file} {w}x{h} sharpness={score:F1} colored={wire:F2}% zoom={_ed.Zoom:F3}");
             return score;
         }

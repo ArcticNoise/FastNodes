@@ -29,7 +29,12 @@ namespace FastNodes.Core
             Clear();
             Active = true;
             for (int i = 0; i < moving.Count; i++)
-                if (_moving.Add(moving[i])) _movingList.Add(moving[i]);
+            {
+                if (_moving.Add(moving[i]))
+                {
+                    _movingList.Add(moving[i]);
+                }
+            }
             graph.ConnectionsOfNodes(_movingList, _scratch);
             foreach (var c in _scratch)
             {
@@ -45,15 +50,24 @@ namespace FastNodes.Core
         public void Rebase(Graph graph)
         {
             _origins.Clear();
-            for (int i = 0; i < _movingList.Count; i++) _origins.Add(graph.GetNodeBounds(_movingList[i]).Location);
+            for (int i = 0; i < _movingList.Count; i++)
+            {
+                _origins.Add(graph.GetNodeBounds(_movingList[i]).Location);
+            }
         }
 
         /// <summary>Measures from these positions, one per moving node in drag order. False, and no change, on a count mismatch.</summary>
         public bool Rebase(IReadOnlyList<Vec> origins)
         {
-            if (origins.Count != _movingList.Count) return false;
+            if (origins.Count != _movingList.Count)
+            {
+                return false;
+            }
             _origins.Clear();
-            for (int i = 0; i < origins.Count; i++) _origins.Add(origins[i]);
+            for (int i = 0; i < origins.Count; i++)
+            {
+                _origins.Add(origins[i]);
+            }
             return true;
         }
 
@@ -67,8 +81,14 @@ namespace FastNodes.Core
             for (int i = 0; i < _movingList.Count; i++)
             {
                 Vec d = graph.GetNodeBounds(_movingList[i]).Location - _origins[i];
-                if (i == 0) offset = d;
-                else if (System.Math.Abs(d.X - offset.X) > tolerance || System.Math.Abs(d.Y - offset.Y) > tolerance) return false;
+                if (i == 0)
+                {
+                    offset = d;
+                }
+                else if (System.Math.Abs(d.X - offset.X) > tolerance || System.Math.Abs(d.Y - offset.Y) > tolerance)
+                {
+                    return false;
+                }
             }
             return true;
         }
@@ -83,7 +103,10 @@ namespace FastNodes.Core
         /// <summary>Forgets one connection, for example when it is removed mid-drag.</summary>
         public void Remove(ConnectionId c)
         {
-            if (!All.Remove(c)) return;
+            if (!All.Remove(c))
+            {
+                return;
+            }
             Rigid.Remove(c);
             Boundary.Remove(c);
         }

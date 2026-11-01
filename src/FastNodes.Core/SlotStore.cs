@@ -42,7 +42,10 @@ namespace FastNodes.Core
         {
             get
             {
-                if (!IsAlive(id)) throw new KeyNotFoundException(FormattableString.Invariant($"Handle {id} is not alive."));
+                if (!IsAlive(id))
+                {
+                    throw new KeyNotFoundException(FormattableString.Invariant($"Handle {id} is not alive."));
+                }
                 return ref _items[id];
             }
         }

@@ -36,8 +36,12 @@ public class SyntheticGraphTests
     {
         var s = SyntheticGraph.Generate(200, 0);
         for (int i = 0; i < s.Nodes.Count; i++)
+        {
             for (int j = i + 1; j < s.Nodes.Count; j++)
+            {
                 Assert.False(s.Nodes[i].Bounds.Intersects(s.Nodes[j].Bounds));
+            }
+        }
     }
 
     [Fact]

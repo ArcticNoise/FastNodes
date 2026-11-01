@@ -25,7 +25,10 @@ namespace FastNodes.Core
 
         public GridIndex(double cellSize = 256)
         {
-            if (!(cellSize > 0)) throw new ArgumentOutOfRangeException(nameof(cellSize));
+            if (!(cellSize > 0))
+            {
+                throw new ArgumentOutOfRangeException(nameof(cellSize));
+            }
             _cellSize = cellSize;
         }
 
@@ -56,7 +59,10 @@ namespace FastNodes.Core
 
         public void Remove(int id)
         {
-            if (id < 0 || id >= _present.Length || !_present[id]) return;
+            if (id < 0 || id >= _present.Length || !_present[id])
+            {
+                return;
+            }
             Unlink(id);
             _present[id] = false;
             _count--;
@@ -73,27 +79,44 @@ namespace FastNodes.Core
             for (int i = 0; i < _overflow.Count; i++)
             {
                 int id = _overflow[i];
-                if (_boxes[id].Intersects(area)) results.Add(id);
+                if (_boxes[id].Intersects(area))
+                {
+                    results.Add(id);
+                }
             }
             CellRange r = RangeOf(area);
             if (r.Oversized)
             {
                 // A query wider than the grid budget is cheaper as a scan over live ids than a cell walk.
                 for (int id = 0; id < _present.Length; id++)
-                    if (_present[id] && !_ranges[id].Oversized && _boxes[id].Intersects(area)) results.Add(id);
+                {
+                    if (_present[id] && !_ranges[id].Oversized && _boxes[id].Intersects(area))
+                    {
+                        results.Add(id);
+                    }
+                }
                 return;
             }
             for (int cx = r.MinX; cx <= r.MaxX; cx++)
             {
                 for (int cy = r.MinY; cy <= r.MaxY; cy++)
                 {
-                    if (!_cells.TryGetValue(Key(cx, cy), out List<int>? list)) continue;
+                    if (!_cells.TryGetValue(Key(cx, cy), out List<int>? list))
+                    {
+                        continue;
+                    }
                     for (int i = 0; i < list.Count; i++)
                     {
                         int id = list[i];
-                        if (_stamp[id] == q) continue;
+                        if (_stamp[id] == q)
+                        {
+                            continue;
+                        }
                         _stamp[id] = q;
-                        if (_boxes[id].Intersects(area)) results.Add(id);
+                        if (_boxes[id].Intersects(area))
+                        {
+                            results.Add(id);
+                        }
                     }
                 }
             }
@@ -121,6 +144,7 @@ namespace FastNodes.Core
                 return;
             }
             for (int cx = r.MinX; cx <= r.MaxX; cx++)
+            {
                 for (int cy = r.MinY; cy <= r.MaxY; cy++)
                 {
                     long key = Key(cx, cy);
@@ -131,6 +155,7 @@ namespace FastNodes.Core
                     }
                     list.Add(id);
                 }
+            }
         }
 
         private void Unlink(int id)
@@ -142,6 +167,7 @@ namespace FastNodes.Core
                 return;
             }
             for (int cx = r.MinX; cx <= r.MaxX; cx++)
+            {
                 for (int cy = r.MinY; cy <= r.MaxY; cy++)
                 {
                     long key = Key(cx, cy);
@@ -153,6 +179,7 @@ namespace FastNodes.Core
                         _spareLists.Push(list);
                     }
                 }
+            }
         }
 
         private static void SwapRemove(List<int> list, int id)
@@ -180,8 +207,14 @@ namespace FastNodes.Core
 
         private void EnsureCapacity(int id)
         {
-            if (id < 0) throw new ArgumentOutOfRangeException(nameof(id));
-            if (id < _boxes.Length) return;
+            if (id < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(id));
+            }
+            if (id < _boxes.Length)
+            {
+                return;
+            }
             int n = Math.Max(id + 1, _boxes.Length * 2);
             Array.Resize(ref _boxes, n);
             Array.Resize(ref _ranges, n);

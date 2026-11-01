@@ -18,7 +18,10 @@ namespace FastNodes
         /// <summary>Records for <paramref name="root"/> and every descendant, depth-first.</summary>
         public static IReadOnlyList<VisualRecord> Capture(Visual root)
         {
-            if (root == null) throw new ArgumentNullException(nameof(root));
+            if (root == null)
+            {
+                throw new ArgumentNullException(nameof(root));
+            }
             var list = new List<VisualRecord>();
             var stack = new Stack<(Visual v, int depth)>();
             stack.Push((root, 0));
@@ -28,7 +31,12 @@ namespace FastNodes
                 int n = VisualTreeHelper.GetChildrenCount(v);
                 list.Add(Describe(v, depth, n));
                 for (int i = n - 1; i >= 0; i--)
-                    if (VisualTreeHelper.GetChild(v, i) is Visual child) stack.Push((child, depth + 1));
+                {
+                    if (VisualTreeHelper.GetChild(v, i) is Visual child)
+                    {
+                        stack.Push((child, depth + 1));
+                    }
+                }
             }
             return list;
         }
@@ -61,7 +69,10 @@ namespace FastNodes
                 r.Visibility = e.Visibility.ToString();
                 cache = e.CacheMode;
                 transform = e.RenderTransform;
-                if (e is FrameworkElement fe && fe.Name.Length > 0) r.Name = fe.Name;
+                if (e is FrameworkElement fe && fe.Name.Length > 0)
+                {
+                    r.Name = fe.Name;
+                }
             }
             else
             {
@@ -71,7 +82,10 @@ namespace FastNodes
             if (cache != null)
             {
                 r.Cache = cache.GetType().Name;
-                if (cache is BitmapCache bc) r.CacheScale = bc.RenderAtScale;
+                if (cache is BitmapCache bc)
+                {
+                    r.CacheScale = bc.RenderAtScale;
+                }
             }
             if (transform != null)
             {
@@ -85,7 +99,10 @@ namespace FastNodes
                 if (drawing != null)
                 {
                     var b = drawing.Bounds;
-                    if (!b.IsEmpty) r.DrawingBounds = new Box(b.X, b.Y, b.Width, b.Height);
+                    if (!b.IsEmpty)
+                    {
+                        r.DrawingBounds = new Box(b.X, b.Y, b.Width, b.Height);
+                    }
                     int drawings = 0, geometries = 0;
                     CountGeometry(drawing, ref drawings, ref geometries);
                     r.GeometryDrawings = drawings;
@@ -99,7 +116,10 @@ namespace FastNodes
         {
             if (d is DrawingGroup g)
             {
-                foreach (var child in g.Children) CountGeometry(child, ref drawings, ref geometries);
+                foreach (var child in g.Children)
+                {
+                    CountGeometry(child, ref drawings, ref geometries);
+                }
             }
             else if (d is GeometryDrawing gd)
             {
@@ -110,10 +130,19 @@ namespace FastNodes
 
         private static int Leaves(Geometry? g)
         {
-            if (g == null) return 0;
-            if (g is not GeometryGroup group) return 1;
+            if (g == null)
+            {
+                return 0;
+            }
+            if (g is not GeometryGroup group)
+            {
+                return 1;
+            }
             int n = 0;
-            foreach (var child in group.Children) n += Leaves(child);
+            foreach (var child in group.Children)
+            {
+                n += Leaves(child);
+            }
             return n;
         }
     }

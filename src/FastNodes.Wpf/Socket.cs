@@ -23,7 +23,10 @@ namespace FastNodes
         private static readonly DependencyPropertyChangedEventHandler s_dataContextChanged = (s, _) =>
         {
             var socket = (Socket)s;
-            if (socket.Item == null) socket.Reattach();
+            if (socket.Item == null)
+            {
+                socket.Reattach();
+            }
         };
 
         public Socket()
@@ -92,9 +95,15 @@ namespace FastNodes
 
         private void Attach()
         {
-            if (Container != null) return;
+            if (Container != null)
+            {
+                return;
+            }
             var container = Conv.FindAncestor<NodeContainer>(System.Windows.Media.VisualTreeHelper.GetParent(this));
-            if (container == null) return;
+            if (container == null)
+            {
+                return;
+            }
             Container = container;
             container.AddSocket(this);
         }
@@ -102,14 +111,20 @@ namespace FastNodes
         private void Detach()
         {
             var c = Container;
-            if (c == null) return;
+            if (c == null)
+            {
+                return;
+            }
             Container = null;
             c.RemoveSocket(this);
         }
 
         private void Reattach()
         {
-            if (Container == null) return;
+            if (Container == null)
+            {
+                return;
+            }
             var c = Container;
             Detach();
             Container = c;

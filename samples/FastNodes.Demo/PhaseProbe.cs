@@ -132,12 +132,21 @@ namespace FastNodes.Demo
 
         private void OnCompleted(object? sender, DispatcherHookEventArgs e)
         {
-            if (_opStarts.Count == 0) return;
+            if (_opStarts.Count == 0)
+            {
+                return;
+            }
             double ms = (Stopwatch.GetTimestamp() - _opStarts.Pop()) * 1000.0 / Stopwatch.Frequency;
             var p = e.Operation.Priority;
             _allOps.Add((p, ms));
-            if (p == DispatcherPriority.Render) _renderOps.Add(ms);
-            else if (p == DispatcherPriority.Input) _inputMs += ms;
+            if (p == DispatcherPriority.Render)
+            {
+                _renderOps.Add(ms);
+            }
+            else if (p == DispatcherPriority.Input)
+            {
+                _inputMs += ms;
+            }
         }
 
         private static long UiCpuTicks()

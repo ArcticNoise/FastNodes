@@ -20,8 +20,14 @@ namespace FastNodes.Core
         /// <summary>The batch for the next frame, given the last frame interval in milliseconds (0 or less if unknown).</summary>
         public int Next(double lastFrameMs)
         {
-            if (lastFrameMs > TargetFrameMs) Batch = Math.Max(MinBatch, Batch / 2);
-            else if (lastFrameMs > 0) Batch = Math.Min(MaxBatch, Batch + Math.Max(1, Batch / 4));
+            if (lastFrameMs > TargetFrameMs)
+            {
+                Batch = Math.Max(MinBatch, Batch / 2);
+            }
+            else if (lastFrameMs > 0)
+            {
+                Batch = Math.Min(MaxBatch, Batch + Math.Max(1, Batch / 4));
+            }
             return Batch;
         }
 

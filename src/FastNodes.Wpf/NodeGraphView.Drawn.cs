@@ -127,8 +127,20 @@ namespace FastNodes
         /// <summary>Redraws one drawn item, or all of them. Call it when a change the item does not report alters its look.</summary>
         public void InvalidateNodeDrawing(object? item = null)
         {
-            if (item != null) { if (_recByItem.TryGetValue(item, out var r)) MarkStale(r); }
-            else foreach (var r in _recByItem.Values) MarkStale(r);
+            if (item != null)
+            {
+                if (_recByItem.TryGetValue(item, out var r))
+            {
+                MarkStale(r);
+            }
+            }
+            else
+            {
+                foreach (var r in _recByItem.Values)
+            {
+                MarkStale(r);
+            }
+            }
             _cullDirty = true;
             Schedule();
         }
@@ -140,7 +152,10 @@ namespace FastNodes
             get => _nodesHost;
             set
             {
-                if (_nodesHost == value) return;
+                if (_nodesHost == value)
+                {
+                    return;
+                }
                 _nodesHost = value;
                 _recsDirty = true;
                 MarkRealize();
@@ -160,7 +175,10 @@ namespace FastNodes
 
         private void SetNodeLayer(NodeDrawingLayer? layer)
         {
-            if (_nodeLayer == layer) return;
+            if (_nodeLayer == layer)
+            {
+                return;
+            }
             _nodeLayer = layer;
             OnDrawingModeChanged();
         }
@@ -170,16 +188,34 @@ namespace FastNodes
             _locPath = string.IsNullOrWhiteSpace(NodeLocationPath) ? null : new MemberPath(NodeLocationPath!);
             _selPath = string.IsNullOrWhiteSpace(NodeSelectedPath) ? null : new MemberPath(NodeSelectedPath!);
             _recScratch.Clear();
-            foreach (var r in _recByItem.Values) if (r.C == null) _recScratch.Add(r);
-            foreach (var r in _recScratch) RemoveRec(r, r.Id);
+            foreach (var r in _recByItem.Values)
+            {
+                if (r.C == null)
+            {
+                _recScratch.Add(r);
+            }
+            }
+            foreach (var r in _recScratch)
+            {
+                RemoveRec(r, r.Id);
+            }
             _recScratch.Clear();
-            foreach (var r in _recByItem.Values) { r.V = null; r.Sel = null; r.Host = null; r.Shown = false; }
+            foreach (var r in _recByItem.Values)
+            {
+                r.V = null;
+                r.Sel = null;
+                r.Host = null;
+                r.Shown = false;
+            }
             _shownCount = 0;
             _nodeLayer?.Clear();
             _tracker.ClearReason((ERealizeReason)0x7FFFFFFF, 0);
             _hover = null;
             // Containers come back through the generator in the new mode (all of them, or only the wanted ones).
-            if (Items.Count > 0) Items.Refresh();
+            if (Items.Count > 0)
+            {
+                Items.Refresh();
+            }
             _recsDirty = true;
             MarkRealize();
         }
@@ -187,18 +223,39 @@ namespace FastNodes
         protected override void OnItemsChanged(NotifyCollectionChangedEventArgs e)
         {
             base.OnItemsChanged(e);
-            if (!DrawingActive) return;
+            if (!DrawingActive)
+            {
+                return;
+            }
             switch (e.Action)
             {
                 case NotifyCollectionChangedAction.Add:
-                    foreach (var item in e.NewItems!) if (item != null) EnsureRec(item, null);
+                    foreach (var item in e.NewItems!)
+                    {
+                        if (item != null)
+                    {
+                        EnsureRec(item, null);
+                    }
+                    }
                     break;
                 case NotifyCollectionChangedAction.Remove:
-                    foreach (var item in e.OldItems!) RemoveDrawnItem(item);
+                    foreach (var item in e.OldItems!)
+                    {
+                        RemoveDrawnItem(item);
+                    }
                     break;
                 case NotifyCollectionChangedAction.Replace:
-                    foreach (var item in e.OldItems!) RemoveDrawnItem(item);
-                    foreach (var item in e.NewItems!) if (item != null) EnsureRec(item, null);
+                    foreach (var item in e.OldItems!)
+                    {
+                        RemoveDrawnItem(item);
+                    }
+                    foreach (var item in e.NewItems!)
+                    {
+                        if (item != null)
+                    {
+                        EnsureRec(item, null);
+                    }
+                    }
                     break;
                 case NotifyCollectionChangedAction.Move:
                     break;
@@ -212,19 +269,40 @@ namespace FastNodes
         private void RemoveDrawnItem(object? item)
         {
             // A realized item goes when the generator clears its container.
-            if (item != null && _recByItem.TryGetValue(item, out var r) && r.C == null) RemoveRec(r, r.Id);
+            if (item != null && _recByItem.TryGetValue(item, out var r) && r.C == null)
+            {
+                RemoveRec(r, r.Id);
+            }
         }
 
         private void SyncRecs()
         {
             _recsDirty = false;
             var present = new HashSet<object>(RefComparer.Instance);
-            foreach (var item in Items) if (item != null) present.Add(item);
+            foreach (var item in Items)
+            {
+                if (item != null)
+            {
+                present.Add(item);
+            }
+            }
             _recScratch.Clear();
-            foreach (var r in _recByItem.Values) if (r.C == null && !present.Contains(r.Item)) _recScratch.Add(r);
-            foreach (var r in _recScratch) RemoveRec(r, r.Id);
+            foreach (var r in _recByItem.Values)
+            {
+                if (r.C == null && !present.Contains(r.Item))
+            {
+                _recScratch.Add(r);
+            }
+            }
+            foreach (var r in _recScratch)
+            {
+                RemoveRec(r, r.Id);
+            }
             _recScratch.Clear();
-            foreach (var item in present) EnsureRec(item, null);
+            foreach (var item in present)
+            {
+                EnsureRec(item, null);
+            }
         }
 
         internal NodeRec? RecOf(NodeId id) => id.Value >= 0 && id.Value < _recs.Count ? _recs[id.Value] : null;
@@ -234,7 +312,10 @@ namespace FastNodes
         /// <summary>The item's record and graph node, created once per item; Prepare and the item sync both call it.</summary>
         internal NodeRec EnsureRec(object item, Point? location)
         {
-            if (_recByItem.TryGetValue(item, out var r)) return r;
+            if (_recByItem.TryGetValue(item, out var r))
+            {
+                return r;
+            }
             bool active = DrawingActive;
             NodeLayout? layout = active ? NodeDrawer?.Describe(item) : null;
             Point p = location ?? ReadLocation(item);
@@ -257,8 +338,14 @@ namespace FastNodes
             }
             if (active)
             {
-                if (_selPath?.GetValue(item) is true && !_ctl.IsSelected(id)) _ctl.SetSelected(id, true);
-                if (layout == null) _tracker.Set(id, ERealizeReason.Pinned, true, NowMs());
+                if (_selPath?.GetValue(item) is true && !_ctl.IsSelected(id))
+                {
+                    _ctl.SetSelected(id, true);
+                }
+                if (layout == null)
+                {
+                    _tracker.Set(id, ERealizeReason.Pinned, true, NowMs());
+                }
                 _cullDirty = true;
                 MarkRealize();
             }
@@ -269,8 +356,14 @@ namespace FastNodes
         {
             _ctl.Forget(id);
             _tracker.Forget(id);
-            if (_hover == id) _hover = null;
-            if (_drag.Active) ReleaseDrag();
+            if (_hover == id)
+            {
+                _hover = null;
+            }
+            if (_drag.Active)
+            {
+                ReleaseDrag();
+            }
             if (r != null)
             {
                 var sockets = new List<int>(_graph.SocketsOfNodeRaw(id));
@@ -278,13 +371,22 @@ namespace FastNodes
                 {
                     var sid = new SocketId(sv);
                     var s = _sockets[sv];
-                    if (s != null) { s.Id = null; s.RegisteredItem = null; s.IsConnected = false; s.DropState = ESocketDropState.None; }
+                    if (s != null)
+                    {
+                        s.Id = null;
+                        s.RegisteredItem = null;
+                        s.IsConnected = false;
+                        s.DropState = ESocketDropState.None;
+                    }
                     RemoveGraphSocket(sid, _socketItems[sv]!);
                     _describedSockets.Remove(sv);
                 }
                 Unsubscribe(r);
                 HideDrawn(r);
-                if (r.Host != null) _nodeLayer?.Remove(r.Host);
+                if (r.Host != null)
+                {
+                    _nodeLayer?.Remove(r.Host);
+                }
                 r.V = null;
                 r.Sel = null;
                 r.Host = null;
@@ -302,15 +404,23 @@ namespace FastNodes
         {
             var layout = RecOf(_graph.GetSocketNode(id))?.Layout;
             var identity = _socketItems[id.Value];
-            if (layout == null || identity == null) return;
+            if (layout == null || identity == null)
+            {
+                return;
+            }
             foreach (var spec in layout.Sockets)
+            {
                 if (ReferenceEquals(spec.Identity, identity))
                 {
                     int before = _graph.ConnectionVersion;
                     _graph.SetSocketAnchor(id, spec.Center, spec.Radius);
-                    if (_graph.ConnectionVersion != before) MarkAllConnectionsDirty();
+                    if (_graph.ConnectionVersion != before)
+                    {
+                        MarkAllConnectionsDirty();
+                    }
                     return;
                 }
+            }
         }
 
         internal bool IsSocketConnected(object identity) =>
@@ -320,21 +430,30 @@ namespace FastNodes
 
         private void Subscribe(NodeRec r)
         {
-            if (r.Subscribed || !(r.Item is INotifyPropertyChanged n)) return;
+            if (r.Subscribed || !(r.Item is INotifyPropertyChanged n))
+            {
+                return;
+            }
             n.PropertyChanged += OnItemPropertyChanged;
             r.Subscribed = true;
         }
 
         private void Unsubscribe(NodeRec r)
         {
-            if (!r.Subscribed) return;
+            if (!r.Subscribed)
+            {
+                return;
+            }
             ((INotifyPropertyChanged)r.Item).PropertyChanged -= OnItemPropertyChanged;
             r.Subscribed = false;
         }
 
         private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
-            if (sender == null || !_recByItem.TryGetValue(sender, out var r) || r.C != null) return; // a container binds it
+            if (sender == null || !_recByItem.TryGetValue(sender, out var r) || r.C != null)
+            {
+                return; // a container binds it
+            }
             string? name = e.PropertyName;
             bool all = string.IsNullOrEmpty(name);
             if (_locPath != null && (all || name == _locPath.FirstName))
@@ -344,18 +463,30 @@ namespace FastNodes
                 if (p.X != b.X || p.Y != b.Y)
                 {
                     _graph.MoveNode(r.Id, p.ToVec());
-                    if (r.Host != null) r.Host.Offset = new Vector(p.X, p.Y);
+                    if (r.Host != null)
+                    {
+                        r.Host.Offset = new Vector(p.X, p.Y);
+                    }
                     MarkAllConnectionsDirty();
                     _cullDirty = true;
                     Schedule();
                 }
-                if (!all) return;
+                if (!all)
+                {
+                    return;
+                }
             }
             if (_selPath != null && (all || name == _selPath.FirstName))
             {
                 bool sel = _selPath.GetValue(sender) is true;
-                if (!_syncSelection && sel != _ctl.IsSelected(r.Id)) _ctl.SetSelected(r.Id, sel);
-                if (!all) return;
+                if (!_syncSelection && sel != _ctl.IsSelected(r.Id))
+                {
+                    _ctl.SetSelected(r.Id, sel);
+                }
+                if (!all)
+                {
+                    return;
+                }
             }
             MarkStale(r);
             _cullDirty = true;
@@ -369,27 +500,51 @@ namespace FastNodes
         private void MoveDrawn(NodeId id)
         {
             var r = RecOf(id);
-            if (r == null) return;
+            if (r == null)
+            {
+                return;
+            }
             var b = _graph.GetNodeBounds(id);
-            if (r.Host != null) r.Host.Offset = new Vector(b.X, b.Y);
+            if (r.Host != null)
+            {
+                r.Host.Offset = new Vector(b.X, b.Y);
+            }
             _locPath?.SetValue(r.Item, new Point(b.X, b.Y));
         }
 
         private void OnDrawnSelectionChanged()
         {
-            if (!DrawingActive) return;
+            if (!DrawingActive)
+            {
+                return;
+            }
             double now = NowMs();
             _syncSelection = true;
             try
             {
                 foreach (var r in _recs)
                 {
-                    if (r == null || r.C != null) continue;
+                    if (r == null || r.C != null)
+                    {
+                        continue;
+                    }
                     bool sel = _ctl.IsSelected(r.Id);
-                    if (_selPath != null && (_selPath.GetValue(r.Item) is true) != sel) _selPath.SetValue(r.Item, sel);
-                    if (!r.Shown || r.DrawnSelected == sel) continue;
-                    if (!r.BaseSelected && SelectionDrawingOf(r) is Drawing over) DrawSelection(r, sel ? over : null);
-                    else MarkStale(r);
+                    if (_selPath != null && (_selPath.GetValue(r.Item) is true) != sel)
+                    {
+                        _selPath.SetValue(r.Item, sel);
+                    }
+                    if (!r.Shown || r.DrawnSelected == sel)
+                    {
+                        continue;
+                    }
+                    if (!r.BaseSelected && SelectionDrawingOf(r) is Drawing over)
+                    {
+                        DrawSelection(r, sel ? over : null);
+                    }
+                    else
+                    {
+                        MarkStale(r);
+                    }
                 }
             }
             finally { _syncSelection = false; }
@@ -397,7 +552,12 @@ namespace FastNodes
             _tracker.ClearReason(ERealizeReason.Selected, now);
             var selected = _ctl.SelectedNodes;
             if (selected.Count <= RealizeSelectedLimit)
-                foreach (var n in selected) _tracker.Set(n, ERealizeReason.Selected, true, now);
+            {
+                foreach (var n in selected)
+                {
+                    _tracker.Set(n, ERealizeReason.Selected, true, now);
+                }
+            }
             _cullDirty = true;
             MarkRealize();
         }
@@ -405,7 +565,10 @@ namespace FastNodes
         private void OnDrawnStateChanged(NodeId node)
         {
             var r = RecOf(node);
-            if (r == null) return;
+            if (r == null)
+            {
+                return;
+            }
             MarkStale(r);
             _cullDirty = true;
             Schedule();
@@ -425,18 +588,27 @@ namespace FastNodes
 
         internal void OnContainerFocusChanged(NodeContainer c, bool focused)
         {
-            if (!c.Id.HasValue || !DrawingActive) return;
+            if (!c.Id.HasValue || !DrawingActive)
+            {
+                return;
+            }
             _tracker.Set(c.Id.Value, ERealizeReason.Focused, focused, NowMs());
             MarkRealize();
         }
 
         private void UpdateHover(Point screen)
         {
-            if (!DrawingActive) return;
+            if (!DrawingActive)
+            {
+                return;
+            }
             var vp = _ctl.Viewport;
             var world = vp.ScreenToWorld(screen.ToVec());
             var target = NodeHover.Target(_graph, world, 16 / vp.Zoom, out var reason);
-            if (target == _hover && reason == _hoverReason) return;
+            if (target == _hover && reason == _hoverReason)
+            {
+                return;
+            }
             SetHover(target, reason);
         }
 
@@ -444,7 +616,10 @@ namespace FastNodes
         {
             double now = NowMs();
             const ERealizeReason hoverReasons = ERealizeReason.Hovered | ERealizeReason.NearSocket;
-            if (_hover.HasValue && _hover != target) _tracker.Set(_hover.Value, hoverReasons, false, now);
+            if (_hover.HasValue && _hover != target)
+            {
+                _tracker.Set(_hover.Value, hoverReasons, false, now);
+            }
             if (target.HasValue)
             {
                 _tracker.Set(target.Value, hoverReasons & ~reason, false, now);
@@ -458,7 +633,10 @@ namespace FastNodes
         protected override void OnMouseLeave(System.Windows.Input.MouseEventArgs e)
         {
             base.OnMouseLeave(e);
-            if (_hover.HasValue && !_activeButton.HasValue) SetHover(null, ERealizeReason.None);
+            if (_hover.HasValue && !_activeButton.HasValue)
+            {
+                SetHover(null, ERealizeReason.None);
+            }
         }
 
         #endregion
@@ -469,21 +647,36 @@ namespace FastNodes
         {
             _realizeDirty = false;
             var host = NodesHost;
-            if (!DrawingActive || host == null || _nodeLayer == null) return;
-            if (_recsDirty) SyncRecs();
+            if (!DrawingActive || host == null || _nodeLayer == null)
+            {
+                return;
+            }
+            if (_recsDirty)
+            {
+                SyncRecs();
+            }
             double now = NowMs();
             var d = Diagnostics;
 
             Box view = _ctl.Viewport.VisibleWorld(ActualWidth, ActualHeight);
             Box keep = view.Inflate(Math.Max(view.Width, view.Height) * 0.1);
             _viewNodes.Clear();
-            if (ActualWidth > 0 && ActualHeight > 0) _graph.QueryNodes(keep, _viewNodes);
+            if (ActualWidth > 0 && ActualHeight > 0)
+            {
+                _graph.QueryNodes(keep, _viewNodes);
+            }
 
             bool zoomOn = _ctl.Viewport.Zoom >= RealizeZoomThreshold;
             if (zoomOn || _zoomRealizing)
             {
                 _tracker.ClearReason(ERealizeReason.Zoom, now);
-                if (zoomOn) foreach (var n in _viewNodes) _tracker.Set(n, ERealizeReason.Zoom, true, now);
+                if (zoomOn)
+                {
+                    foreach (var n in _viewNodes)
+                {
+                    _tracker.Set(n, ERealizeReason.Zoom, true, now);
+                }
+                }
                 _zoomRealizing = zoomOn;
             }
 
@@ -492,21 +685,41 @@ namespace FastNodes
 
             // Create the wanted containers. Their drawings stay until they have rendered once, so nothing pops.
             _recScratch.Clear();
-            foreach (var id in _wanted) { var r = RecOf(id); if (r != null && r.C == null) _recScratch.Add(r); }
+            foreach (var id in _wanted)
+            {
+                var r = RecOf(id);
+                if (r != null && r.C == null)
+            {
+                _recScratch.Add(r);
+            }
+            }
             if (_recScratch.Count > 0)
             {
                 Dictionary<object, int>? index = null;
                 if (_recScratch.Count > 8)
                 {
                     index = new Dictionary<object, int>(RefComparer.Instance);
-                    for (int i = 0; i < Items.Count; i++) { var it = Items[i]; if (it != null) index[it] = i; }
+                    for (int i = 0; i < Items.Count; i++)
+                    {
+                        var it = Items[i];
+                        if (it != null)
+                    {
+                        index[it] = i;
+                    }
+                    }
                 }
                 foreach (var r in _recScratch)
                 {
                     int i = index != null ? (index.TryGetValue(r.Item, out var k) ? k : -1) : Items.IndexOf(r.Item);
-                    if (i < 0) continue;
+                    if (i < 0)
+                    {
+                        continue;
+                    }
                     host.Realize(i);
-                    if (r.C != null) _realized.Add(r);
+                    if (r.C != null)
+                    {
+                        _realized.Add(r);
+                    }
                 }
             }
 
@@ -517,29 +730,51 @@ namespace FastNodes
             foreach (var r in _recScratch)
             {
                 var c = r.C;
-                if (c == null) { _realized.Remove(r); continue; }
+                if (c == null)
+                {
+                    _realized.Remove(r);
+                    continue;
+                }
                 bool wanted = _wanted.Contains(r.Id);
                 if (wanted)
                 {
                     r.DropFrame = -1;
                     if (r.Shown && !c.Pending)
                     {
-                        if (c.Visibility != Visibility.Visible || (c.SizedFrame >= 0 && _frame > c.SizedFrame)) HideDrawn(r);
-                        else _realizeDirty = true;
+                        if (c.Visibility != Visibility.Visible || (c.SizedFrame >= 0 && _frame > c.SizedFrame))
+                        {
+                            HideDrawn(r);
+                        }
+                        else
+                        {
+                            _realizeDirty = true;
+                        }
                     }
-                    if (DrawIdleNodes && r.Snapshot == null && _tracker.ReasonsOf(r.Id) == ERealizeReason.Pinned && snapBudget > 0
-                        && !c.Pending && c.IsLoaded && c.Visibility == Visibility.Visible && c.SizedFrame >= 0 && _frame > c.SizedFrame + 1
-                        && !c.IsKeyboardFocusWithin)
+                    if (DrawIdleNodes && r.Snapshot == null && _tracker.ReasonsOf(r.Id) == ERealizeReason.Pinned && snapBudget > 0 && !c.Pending && c.IsLoaded && c.Visibility == Visibility.Visible && c.SizedFrame >= 0 && _frame > c.SizedFrame + 1 && !c.IsKeyboardFocusWithin)
                     {
-                        if (TrySnapshot(r)) { snapBudget--; _tracker.Set(r.Id, ERealizeReason.Pinned, false, now); next = Math.Min(next ?? double.MaxValue, now + _tracker.LingerMs); }
+                        if (TrySnapshot(r))
+                        {
+                            snapBudget--;
+                            _tracker.Set(r.Id, ERealizeReason.Pinned, false, now);
+                            next = Math.Min(next ?? double.MaxValue, now + _tracker.LingerMs);
+                        }
                     }
-                    else if (DrawIdleNodes && r.Snapshot == null && _tracker.ReasonsOf(r.Id) == ERealizeReason.Pinned) _realizeDirty = true;
+                    else if (DrawIdleNodes && r.Snapshot == null && _tracker.ReasonsOf(r.Id) == ERealizeReason.Pinned)
+                    {
+                        _realizeDirty = true;
+                    }
                     continue;
                 }
-                if (!CanDraw(r)) continue;
+                if (!CanDraw(r))
+                {
+                    continue;
+                }
                 if (r.DropFrame < 0)
                 {
-                    if (!r.Shown || r.Stale) DrawRec(r, restale: r.Shown);
+                    if (!r.Shown || r.Stale)
+                    {
+                        DrawRec(r, restale: r.Shown);
+                    }
                     r.DropFrame = _frame;
                     _realizeDirty = true;
                 }
@@ -552,7 +787,10 @@ namespace FastNodes
                     r.DropFrame = -1;
                     d.NodesDerealized++;
                 }
-                else _realizeDirty = true;
+                else
+                {
+                    _realizeDirty = true;
+                }
             }
             _recScratch.Clear();
 
@@ -560,12 +798,24 @@ namespace FastNodes
             foreach (var id in _viewNodes)
             {
                 var r = RecOf(id);
-                if (r == null || r.C != null || !CanDraw(r)) continue;
-                if (!r.Shown || r.Stale) DrawRec(r, restale: r.Shown);
+                if (r == null || r.C != null || !CanDraw(r))
+                {
+                    continue;
+                }
+                if (!r.Shown || r.Stale)
+                {
+                    DrawRec(r, restale: r.Shown);
+                }
             }
 
-            if (next.HasValue) StartLingerTimer(next.Value - now);
-            if (_realizeDirty) Schedule();
+            if (next.HasValue)
+            {
+                StartLingerTimer(next.Value - now);
+            }
+            if (_realizeDirty)
+            {
+                Schedule();
+            }
         }
 
         private void StartLingerTimer(double ms)
@@ -583,9 +833,18 @@ namespace FastNodes
         /// <summary>Drawn nodes in view that show a drawing; counted with the visible containers for the cache policy.</summary>
         private int VisibleDrawnCount()
         {
-            if (!DrawingActive) return 0;
+            if (!DrawingActive)
+            {
+                return 0;
+            }
             int n = 0;
-            foreach (var id in _viewNodes) if (RecOf(id) is { Shown: true, C: null }) n++;
+            foreach (var id in _viewNodes)
+            {
+                if (RecOf(id) is { Shown: true, C: null })
+            {
+                n++;
+            }
+            }
             return n;
         }
 
@@ -602,7 +861,10 @@ namespace FastNodes
         private double? DrawnImageScale()
         {
             double scale = TargetNodeCacheScale();
-            if (!CacheNodes || scale > NodeCacheMaxScale) return null;
+            if (!CacheNodes || scale > NodeCacheMaxScale)
+            {
+                return null;
+            }
             return _nodesCached ? NodeCache(scale).RenderAtScale : scale;
         }
 
@@ -613,25 +875,48 @@ namespace FastNodes
         /// </summary>
         private void CacheDrawn(CacheMode? cache, double scale, ref double budget, ref bool deferred, ref int changed)
         {
-            if (_nodeLayer == null || !DrawingActive) return;
+            if (_nodeLayer == null || !DrawingActive)
+            {
+                return;
+            }
             double? want = DrawnImageScale();
             if (want is not double at)
             {
                 // Only nodes in view go back to vectors. Off-view images stay: run B first undid all 499 on a zoom-in past
                 // NodeCacheMaxScale, and the zoom-out after it paid 130-150 ms frames re-imaging them 4 a frame.
                 foreach (var id in _viewNodes)
-                    if (RecOf(id) is { ImageScale: not null, Shown: true } r && CanDraw(r)) { DrawRec(r); Diagnostics.CacheModeChanges++; }
+                {
+                    if (RecOf(id) is { ImageScale: not null, Shown: true } r && CanDraw(r))
+                    {
+                        DrawRec(r);
+                        Diagnostics.CacheModeChanges++;
+                    }
+                }
                 return;
             }
             for (int pass = 0; pass < 2; pass++)
+            {
                 foreach (var id in _viewNodes)
                 {
                     var r = RecOf(id);
-                    if (r == null || r.V == null || !r.Shown || r.FromSnapshot || r.ImageScale == at || !CanDraw(r)) continue;
+                    if (r == null || r.V == null || !r.Shown || r.FromSnapshot || r.ImageScale == at || !CanDraw(r))
+                    {
+                        continue;
+                    }
                     bool soft = r.ImageScale == null || !NodeCachePolicy.IsSharp(r.ImageScale, scale);
-                    if (pass == 0 && !soft) continue;
-                    if (pass == 1 && cache == null) continue; // a sharp image outside the cache can stay
-                    if (budget <= 0) { deferred = true; continue; }
+                    if (pass == 0 && !soft)
+                    {
+                        continue;
+                    }
+                    if (pass == 1 && cache == null)
+                    {
+                        continue; // a sharp image outside the cache can stay
+                    }
+                    if (budget <= 0)
+                    {
+                        deferred = true;
+                        continue;
+                    }
                     var b = _graph.GetNodeBounds(id);
                     budget -= 1 + b.Width * b.Height * at * at / NodeCachePixelUnit;
                     DrawRec(r, image: true);
@@ -639,6 +924,7 @@ namespace FastNodes
                     Diagnostics.VisibleCacheModeChanges++;
                     Diagnostics.CacheModeChanges++;
                 }
+            }
         }
 
         private bool CanDraw(NodeRec r) => r.Layout != null && (r.FromSnapshot ? r.Snapshot != null : NodeDrawer != null);
@@ -651,7 +937,10 @@ namespace FastNodes
         /// all 484 drawn nodes in one frame, a 520 ms UI frame (about 1 ms per node image).</param>
         private void DrawRec(NodeRec r, bool image = false, bool restale = false)
         {
-            if (_nodeLayer == null) return;
+            if (_nodeLayer == null)
+            {
+                return;
+            }
             if (r.V == null)
             {
                 r.V = new DrawingVisual();
@@ -670,20 +959,36 @@ namespace FastNodes
             double? imageAt = r.FromSnapshot || !(image || (r.ImageScale != null && !restale)) ? null : DrawnImageScale();
             using (var dc = r.V.RenderOpen())
             {
-                if (r.FromSnapshot) dc.DrawImage(r.Snapshot, r.SnapshotRect);
-                else if (imageAt is double s) DrawAsImage(dc, r, ctx, s);
-                else NodeDrawer!.Draw(dc, r.Item, ctx);
+                if (r.FromSnapshot)
+                {
+                    dc.DrawImage(r.Snapshot, r.SnapshotRect);
+                }
+                else if (imageAt is double s)
+                {
+                    DrawAsImage(dc, r, ctx, s);
+                }
+                else
+                {
+                    NodeDrawer!.Draw(dc, r.Item, ctx);
+                }
             }
             r.ImageScale = imageAt;
             r.V.CacheMode = null;
             Diagnostics.NodeDraws++;
             Diagnostics.NodeDrawMs += EditorDiagnostics.Since(t0);
             r.BaseSelected = ctx.IsSelected;
-            if (over != null || r.Sel != null) DrawSelection(r, selected ? over : null);
+            if (over != null || r.Sel != null)
+            {
+                DrawSelection(r, selected ? over : null);
+            }
             r.DrawnSelected = selected;
             r.DrawnFrame = _frame;
             r.Stale = false;
-            if (!r.Shown) { r.Shown = true; _shownCount++; }
+            if (!r.Shown)
+            {
+                r.Shown = true;
+                _shownCount++;
+            }
         }
 
         /// <summary>
@@ -701,26 +1006,46 @@ namespace FastNodes
         /// <summary>Shows <paramref name="drawing"/> over the node, or removes the overlay when null.</summary>
         private void DrawSelection(NodeRec r, Drawing? drawing)
         {
-            if (r.Host == null) return;
+            if (r.Host == null)
+            {
+                return;
+            }
             if (drawing == null)
             {
-                if (r.Sel != null) { r.Host.Children.Remove(r.Sel); r.Sel = null; }
+                if (r.Sel != null)
+                {
+                    r.Host.Children.Remove(r.Sel);
+                    r.Sel = null;
+                }
             }
             else
             {
-                if (r.Sel == null) { r.Sel = new DrawingVisual(); r.Host.Children.Add(r.Sel); }
+                if (r.Sel == null)
+                {
+                    r.Sel = new DrawingVisual();
+                    r.Host.Children.Add(r.Sel);
+                }
                 using (var dc = r.Sel.RenderOpen())
                 {
                     // Only a frozen drawing can be shared as one image: an unfrozen one may change under the cache.
                     // The realized node's sockets sit above its selection frame, so the overlay leaves the socket discs out
                     // and the sockets in the node's own drawing show through (Task N).
                     var holes = SocketHoles(r.Layout);
-                    if (drawing.IsFrozen && r.ImageScale is double s && SelectionImage(drawing, s, holes) is var (img, rect)) dc.DrawImage(img, rect);
+                    if (drawing.IsFrozen && r.ImageScale is double s && SelectionImage(drawing, s, holes) is var (img, rect))
+                    {
+                        dc.DrawImage(img, rect);
+                    }
                     else
                     {
-                        if (holes != null) dc.PushClip(holes);
+                        if (holes != null)
+                        {
+                            dc.PushClip(holes);
+                        }
                         dc.DrawDrawing(drawing);
-                        if (holes != null) dc.Pop();
+                        if (holes != null)
+                        {
+                            dc.Pop();
+                        }
                     }
                 }
                 Diagnostics.NodeSelectionDraws++;
@@ -739,23 +1064,36 @@ namespace FastNodes
         /// </summary>
         private Geometry? SocketHoles(NodeLayout? layout)
         {
-            if (layout == null || layout.Sockets.Count == 0) return null;
+            if (layout == null || layout.Sockets.Count == 0)
+            {
+                return null;
+            }
             if (!_holesByLayout.TryGetValue(layout, out var g))
             {
                 var key = new System.Text.StringBuilder();
                 foreach (var sp in layout.Sockets)
+                {
                     key.Append(sp.Center.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append(',')
                        .Append(sp.Center.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append(',')
                        .Append(sp.Radius.ToString("R", System.Globalization.CultureInfo.InvariantCulture)).Append(';');
+                }
                 if (!_holesByShape.TryGetValue(key.ToString(), out g!))
                 {
                     var discs = new GeometryGroup { FillRule = FillRule.Nonzero };
                     foreach (var sp in layout.Sockets)
-                        if (sp.Radius > 0) discs.Children.Add(new EllipseGeometry(new Point(sp.Center.X, sp.Center.Y), sp.Radius, sp.Radius));
+                    {
+                        if (sp.Radius > 0)
+                        {
+                            discs.Children.Add(new EllipseGeometry(new Point(sp.Center.X, sp.Center.Y), sp.Radius, sp.Radius));
+                        }
+                    }
                     g = discs.Children.Count == 0 ? NoHoles
                         : new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(-1e5, -1e5, 2e5, 2e5)), discs);
                     g.Freeze();
-                    if (_holesByShape.Count >= 256) _holesByShape.Clear();
+                    if (_holesByShape.Count >= 256)
+                    {
+                        _holesByShape.Clear();
+                    }
                     _holesByShape[key.ToString()] = g;
                 }
                 _holesByLayout.Remove(layout);
@@ -767,8 +1105,14 @@ namespace FastNodes
         /// <summary>The selection drawing as one shared image at <paramref name="scale"/>, like <see cref="DrawAsImage"/>.</summary>
         private (ImageSource, Rect)? SelectionImage(Drawing drawing, double scale, Geometry? holes)
         {
-            if (_selImages.TryGetValue((drawing, scale, holes), out var hit)) return hit;
-            if (_selImages.Count >= 64) _selImages.Clear();
+            if (_selImages.TryGetValue((drawing, scale, holes), out var hit))
+            {
+                return hit;
+            }
+            if (_selImages.Count >= 64)
+            {
+                _selImages.Clear();
+            }
             (ImageSource, Rect)? made = null;
             Rect all = drawing.Bounds;
             if (!all.IsEmpty && all.Width > 0 && all.Height > 0)
@@ -780,14 +1124,22 @@ namespace FastNodes
                 using (var idc = dv.RenderOpen())
                 {
                     idc.PushTransform(new TranslateTransform(-x0, -y0));
-                    if (holes != null) idc.PushClip(holes);
+                    if (holes != null)
+                    {
+                        idc.PushClip(holes);
+                    }
                     idc.DrawDrawing(drawing);
-                    if (holes != null) idc.Pop();
+                    if (holes != null)
+                    {
+                        idc.Pop();
+                    }
                     idc.Pop();
                 }
                 rtb.Render(dv);
                 rtb.Freeze();
-                using (dv.RenderOpen()) { }
+                using (dv.RenderOpen())
+                {
+                }
                 made = (rtb, new Rect(x0, y0, pw / scale, ph / scale));
             }
             _selImages[(drawing, scale, holes)] = made;
@@ -806,9 +1158,15 @@ namespace FastNodes
         {
             var dv = _imageScratch ??= new DrawingVisual();
             var drawing = new DrawingGroup();
-            using (var gdc = drawing.Open()) NodeDrawer!.Draw(gdc, r.Item, ctx);
+            using (var gdc = drawing.Open())
+            {
+                NodeDrawer!.Draw(gdc, r.Item, ctx);
+            }
             Rect all = drawing.Bounds;
-            if (all.IsEmpty || all.Width <= 0 || all.Height <= 0) return;
+            if (all.IsEmpty || all.Width <= 0 || all.Height <= 0)
+            {
+                return;
+            }
             // Snap the bitmap to whole pixels at its own scale so the image maps 1:1 at that zoom.
             double x0 = Math.Floor(all.X * scale) / scale, y0 = Math.Floor(all.Y * scale) / scale;
             int pw = Math.Max(1, (int)Math.Ceiling((all.Right - x0) * scale)), ph = Math.Max(1, (int)Math.Ceiling((all.Bottom - y0) * scale));
@@ -821,16 +1179,25 @@ namespace FastNodes
             }
             rtb.Render(dv);
             rtb.Freeze();
-            using (dv.RenderOpen()) { }
+            using (dv.RenderOpen())
+            {
+            }
             dc.DrawImage(rtb, new Rect(x0, y0, pw / scale, ph / scale));
             Diagnostics.NodeImageDraws++;
         }
 
         private void HideDrawn(NodeRec r)
         {
-            if (!r.Shown) return;
+            if (!r.Shown)
+            {
+                return;
+            }
             r.V?.RenderOpen().Close();
-            if (r.Sel != null) { r.Host?.Children.Remove(r.Sel); r.Sel = null; }
+            if (r.Sel != null)
+            {
+                r.Host?.Children.Remove(r.Sel);
+                r.Sel = null;
+            }
             r.ImageScale = null;
             r.Shown = false;
             _shownCount--;
@@ -841,7 +1208,10 @@ namespace FastNodes
         {
             var c = r.C!;
             double w = c.ActualWidth, h = c.ActualHeight;
-            if (w <= 0 || h <= 0) return false;
+            if (w <= 0 || h <= 0)
+            {
+                return false;
+            }
             var dpi = VisualTreeHelper.GetDpi(this);
             // Capture everything the container paints, sockets overhanging its edges included, snapped out to whole device pixels.
             Rect all = VisualTreeHelper.GetDescendantBounds(c);
@@ -855,13 +1225,19 @@ namespace FastNodes
             // aligns the content's painted bounds (all) to the rect's top-left.
             var dv = new DrawingVisual();
             var brush = new VisualBrush(c) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top };
-            using (var dc = dv.RenderOpen()) dc.DrawRectangle(brush, null, new Rect(all.X - x0, all.Y - y0, all.Width, all.Height));
+            using (var dc = dv.RenderOpen())
+            {
+                dc.DrawRectangle(brush, null, new Rect(all.X - x0, all.Y - y0, all.Width, all.Height));
+            }
             rtb.Render(dv);
             rtb.Freeze();
             var specs = new List<SocketSpec>();
             foreach (var s in c.Sockets)
             {
-                if (!s.Id.HasValue || s.RegisteredItem == null || !c.IsAncestorOf(s)) continue;
+                if (!s.Id.HasValue || s.RegisteredItem == null || !c.IsAncestorOf(s))
+                {
+                    continue;
+                }
                 Point center = s.TransformToAncestor(c).Transform(new Point(s.ActualWidth / 2, s.ActualHeight / 2));
                 specs.Add(new SocketSpec(s.RegisteredItem, s.Direction, center.ToVec(), Math.Max(s.ActualWidth, s.ActualHeight) / 2));
                 _describedSockets.Add(s.Id.Value.Value);

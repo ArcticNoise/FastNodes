@@ -17,12 +17,16 @@ namespace FastNodes.Playground
             vm.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(MainViewModel.Nodes))
+                {
                     Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => Editor.FitToContent()));
+                }
             };
             DataContext = vm;
             vm.LoadStress(500, 5000);
             foreach (var dp in new[] { NodeGraphView.ZoomProperty, NodeGraphView.ViewportOffsetProperty })
+            {
                 DependencyPropertyDescriptor.FromProperty(dp, typeof(NodeGraphView)).AddValueChanged(Editor, (_, _) => UpdateViewInfo());
+            }
             Editor.PreviewMouseMove += (_, e) => { _mouse = e.GetPosition(Editor); UpdateViewInfo(); };
             Loaded += (_, _) => UpdateViewInfo();
         }

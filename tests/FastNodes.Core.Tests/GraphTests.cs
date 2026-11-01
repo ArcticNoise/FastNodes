@@ -101,7 +101,10 @@ public class GraphTests
         var nodes = Enumerable.Range(0, 5).Select(i => g.AddNode(new Box(i * 200, 0, 100, 50))).ToArray();
         var ins = nodes.Select(n => g.AddSocket(n, ESocketDirection.Input, new Vec(0, 25), 5)).ToArray();
         var outs = nodes.Select(n => g.AddSocket(n, ESocketDirection.Output, new Vec(100, 25), 5)).ToArray();
-        for (int i = 0; i < 4; i++) g.Connect(outs[i], ins[i + 1]);
+        for (int i = 0; i < 4; i++)
+        {
+            g.Connect(outs[i], ins[i + 1]);
+        }
         Assert.Equal(EConnectVerdict.WouldCreateCycle, g.CanConnect(outs[4], ins[0], false, out _, out _));
         Assert.Equal(EConnectVerdict.Allowed, g.CanConnect(outs[0], ins[4], false, out _, out _));
     }

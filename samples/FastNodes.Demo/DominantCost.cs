@@ -18,17 +18,26 @@ namespace FastNodes.Demo
         /// <summary>"ablate_nocache_overview_pan" is (nocache, overview_pan). Null when the name is not an ablation.</summary>
         public static (string Removed, string Base)? ParseAblation(string phase)
         {
-            if (!phase.StartsWith(AblationPrefix, StringComparison.Ordinal)) return null;
+            if (!phase.StartsWith(AblationPrefix, StringComparison.Ordinal))
+            {
+                return null;
+            }
             string rest = phase.Substring(AblationPrefix.Length);
             int cut = rest.IndexOf("_", StringComparison.Ordinal);
-            if (cut <= 0 || cut == rest.Length - 1) return null;
+            if (cut <= 0 || cut == rest.Length - 1)
+            {
+                return null;
+            }
             return (rest.Substring(0, cut), rest.Substring(cut + 1));
         }
 
         public static string Line(string preset, IReadOnlyList<PhaseCost> phases)
         {
             var main = phases.Where(p => Array.IndexOf(PerfBudget.FramePhases, p.Phase) >= 0 && p.Frames > 0).ToList();
-            if (main.Count == 0) return ScenarioReport.Line($"DOMINANT {preset}: no measured phases");
+            if (main.Count == 0)
+            {
+                return ScenarioReport.Line($"DOMINANT {preset}: no measured phases");
+            }
             var worst = main.OrderByDescending(p => p.P95Ms).First();
             var c = worst.Counters;
             string thread = worst.OtherPerFrame >= worst.UiPerFrame ? "render thread" : "UI thread";
@@ -47,10 +56,16 @@ namespace FastNodes.Demo
             foreach (var p in phases)
             {
                 var parsed = ParseAblation(p.Phase);
-                if (parsed == null || p.Frames == 0) continue;
+                if (parsed == null || p.Frames == 0)
+                {
+                    continue;
+                }
                 var baseName = parsed.Value.Base;
                 int i = IndexOf(phases, baseName);
-                if (i < 0 || phases[i].Frames == 0) continue;
+                if (i < 0 || phases[i].Frames == 0)
+                {
+                    continue;
+                }
                 var b = phases[i];
                 double saving = b.CpuPerFrame - p.CpuPerFrame;
                 if (saving > bestSaving)
@@ -67,7 +82,13 @@ namespace FastNodes.Demo
 
         private static int IndexOf(IReadOnlyList<PhaseCost> phases, string name)
         {
-            for (int i = 0; i < phases.Count; i++) if (phases[i].Phase == name) return i;
+            for (int i = 0; i < phases.Count; i++)
+            {
+                if (phases[i].Phase == name)
+            {
+                return i;
+            }
+            }
             return -1;
         }
     }

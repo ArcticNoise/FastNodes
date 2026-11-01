@@ -14,7 +14,10 @@ namespace FastNodes.Core
 
         public FrameTimeStats(int capacity = 600)
         {
-            if (capacity < 1) throw new ArgumentOutOfRangeException(nameof(capacity));
+            if (capacity < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(capacity));
+            }
             _ring = new double[capacity];
             _sortScratch = new double[capacity];
         }
@@ -29,10 +32,16 @@ namespace FastNodes.Core
 
         public void Add(double milliseconds)
         {
-            if (double.IsNaN(milliseconds) || milliseconds < 0) throw new ArgumentOutOfRangeException(nameof(milliseconds));
+            if (double.IsNaN(milliseconds) || milliseconds < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(milliseconds));
+            }
             _ring[_next] = milliseconds;
             _next = (_next + 1) % _ring.Length;
-            if (Count < _ring.Length) Count++;
+            if (Count < _ring.Length)
+            {
+                Count++;
+            }
             TotalAdded++;
         }
 
@@ -47,9 +56,15 @@ namespace FastNodes.Core
         {
             get
             {
-                if (Count == 0) return 0;
+                if (Count == 0)
+                {
+                    return 0;
+                }
                 double sum = 0;
-                for (int i = 0; i < Count; i++) sum += _ring[i];
+                for (int i = 0; i < Count; i++)
+                {
+                    sum += _ring[i];
+                }
                 return sum / Count;
             }
         }
@@ -59,7 +74,13 @@ namespace FastNodes.Core
             get
             {
                 double max = 0;
-                for (int i = 0; i < Count; i++) if (_ring[i] > max) max = _ring[i];
+                for (int i = 0; i < Count; i++)
+                {
+                    if (_ring[i] > max)
+                {
+                    max = _ring[i];
+                }
+                }
                 return max;
             }
         }
@@ -70,8 +91,14 @@ namespace FastNodes.Core
         /// <summary>Nearest-rank percentile, <paramref name="p"/> in [0, 100].</summary>
         public double Percentile(double p)
         {
-            if (p < 0 || p > 100 || double.IsNaN(p)) throw new ArgumentOutOfRangeException(nameof(p));
-            if (Count == 0) return 0;
+            if (p < 0 || p > 100 || double.IsNaN(p))
+            {
+                throw new ArgumentOutOfRangeException(nameof(p));
+            }
+            if (Count == 0)
+            {
+                return 0;
+            }
             Array.Copy(_ring, _sortScratch, Count);
             Array.Sort(_sortScratch, 0, Count);
             int rank = (int)Math.Ceiling(p / 100.0 * Count);

@@ -21,7 +21,10 @@ namespace FastNodes.Core
         /// <summary>One cull pass. Returns the soft time when this pass is the first to see every visible node sharp.</summary>
         public double? Frame(double nowMs, bool allSharp)
         {
-            if (!Waiting || !allSharp) return null;
+            if (!Waiting || !allSharp)
+            {
+                return null;
+            }
             double ms = Math.Max(0, nowMs - _since);
             _since = double.NaN;
             return ms;

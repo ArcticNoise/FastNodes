@@ -22,8 +22,14 @@ namespace FastNodes.Demo
         {
             Kind = kind;
             var t = Kinds[kind % Kinds.Length];
-            for (int i = 0; i < SyntheticGraph.SocketsPerSide; i++) In("in " + i.ToString(CultureInfo.CurrentCulture), t);
-            for (int i = 0; i < SyntheticGraph.SocketsPerSide; i++) Out("out " + i.ToString(CultureInfo.CurrentCulture), t);
+            for (int i = 0; i < SyntheticGraph.SocketsPerSide; i++)
+            {
+                In("in " + i.ToString(CultureInfo.CurrentCulture), t);
+            }
+            for (int i = 0; i < SyntheticGraph.SocketsPerSide; i++)
+            {
+                Out("out " + i.ToString(CultureInfo.CurrentCulture), t);
+            }
         }
 
         public int Kind { get; }

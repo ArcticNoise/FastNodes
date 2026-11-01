@@ -66,10 +66,18 @@ namespace FastNodes.Core
             get => _curvature;
             set
             {
-                if (_curvature == value) return;
+                if (_curvature == value)
+                {
+                    return;
+                }
                 _curvature = value;
                 for (int c = 0; c < _conns.HighWater; c++)
-                    if (_conns.IsAlive(c)) RecomputeCurve(c);
+                {
+                    if (_conns.IsAlive(c))
+                    {
+                        RecomputeCurve(c);
+                    }
+                }
                 ConnectionVersion++;
             }
         }
@@ -90,7 +98,10 @@ namespace FastNodes.Core
         public void RemoveNode(NodeId node)
         {
             List<int> sockets = _nodes[node.Value].Sockets;
-            while (sockets.Count > 0) RemoveSocket(new SocketId(sockets[sockets.Count - 1]));
+            while (sockets.Count > 0)
+            {
+                RemoveSocket(new SocketId(sockets[sockets.Count - 1]));
+            }
             _nodeIndex.Remove(node.Value);
             _nodes.Remove(node.Value);
         }
@@ -101,7 +112,10 @@ namespace FastNodes.Core
         public bool SetNodeBounds(NodeId node, Box bounds)
         {
             ref NodeRec n = ref _nodes[node.Value];
-            if (n.Bounds == bounds) return false;
+            if (n.Bounds == bounds)
+            {
+                return false;
+            }
             n.Bounds = bounds;
             _nodeIndex.Set(node.Value, bounds);
             List<int> sockets = n.Sockets;
@@ -115,7 +129,10 @@ namespace FastNodes.Core
                     any = true;
                 }
             }
-            if (any) ConnectionVersion++;
+            if (any)
+            {
+                ConnectionVersion++;
+            }
             return true;
         }
 
@@ -148,7 +165,10 @@ namespace FastNodes.Core
         public void RemoveSocket(SocketId socket)
         {
             ref SocketRec s = ref _sockets[socket.Value];
-            while (s.Connections.Count > 0) Disconnect(new ConnectionId(s.Connections[s.Connections.Count - 1]));
+            while (s.Connections.Count > 0)
+            {
+                Disconnect(new ConnectionId(s.Connections[s.Connections.Count - 1]));
+            }
             _nodes[s.Node].Sockets.Remove(socket.Value);
             _sockets.Remove(socket.Value);
         }
@@ -156,11 +176,20 @@ namespace FastNodes.Core
         public void SetSocketAnchor(SocketId socket, Vec offset, double radius)
         {
             ref SocketRec s = ref _sockets[socket.Value];
-            if (s.Offset == offset && s.Radius == radius) return;
+            if (s.Offset == offset && s.Radius == radius)
+            {
+                return;
+            }
             s.Offset = offset;
             s.Radius = radius;
-            if (s.Connections.Count == 0) return;
-            for (int i = 0; i < s.Connections.Count; i++) RecomputeCurve(s.Connections[i]);
+            if (s.Connections.Count == 0)
+            {
+                return;
+            }
+            for (int i = 0; i < s.Connections.Count; i++)
+            {
+                RecomputeCurve(s.Connections[i]);
+            }
             ConnectionVersion++;
         }
 
@@ -191,11 +220,16 @@ namespace FastNodes.Core
         {
             source = a;
             target = b;
-            if (a == b) return EConnectVerdict.SameSocket;
+            if (a == b)
+            {
+                return EConnectVerdict.SameSocket;
+            }
             SocketRec sa = _sockets[a.Value], sb = _sockets[b.Value];
-            if (sa.Node == sb.Node) return EConnectVerdict.SameNode;
-            if (sa.Direction == ESocketDirection.Input && sb.Direction != ESocketDirection.Input ||
-                sb.Direction == ESocketDirection.Output && sa.Direction != ESocketDirection.Output)
+            if (sa.Node == sb.Node)
+            {
+                return EConnectVerdict.SameNode;
+            }
+            if (sa.Direction == ESocketDirection.Input && sb.Direction != ESocketDirection.Input || sb.Direction == ESocketDirection.Output && sa.Direction != ESocketDirection.Output)
             {
                 source = b;
                 target = a;
@@ -208,21 +242,35 @@ namespace FastNodes.Core
             for (int i = 0; i < existing.Count; i++)
             {
                 ConnRec c = _conns[existing[i]];
-                if (c.Source == source.Value && c.Target == target.Value) return EConnectVerdict.Duplicate;
+                if (c.Source == source.Value && c.Target == target.Value)
+                {
+                    return EConnectVerdict.Duplicate;
+                }
             }
             if (!allowCycles && PathExists(_sockets[target.Value].Node, _sockets[source.Value].Node))
+            {
                 return EConnectVerdict.WouldCreateCycle;
+            }
             return EConnectVerdict.Allowed;
         }
 
         /// <summary>Adds a connection without rule checks: the consumer's collection is the source of truth.</summary>
         public ConnectionId Connect(SocketId source, SocketId target)
         {
-            if (!_sockets.IsAlive(source.Value)) throw new KeyNotFoundException(source.ToString());
-            if (!_sockets.IsAlive(target.Value)) throw new KeyNotFoundException(target.ToString());
+            if (!_sockets.IsAlive(source.Value))
+            {
+                throw new KeyNotFoundException(source.ToString());
+            }
+            if (!_sockets.IsAlive(target.Value))
+            {
+                throw new KeyNotFoundException(target.ToString());
+            }
             int id = _conns.Add(new ConnRec { Source = source.Value, Target = target.Value });
             _sockets[source.Value].Connections.Add(id);
-            if (source != target) _sockets[target.Value].Connections.Add(id);
+            if (source != target)
+            {
+                _sockets[target.Value].Connections.Add(id);
+            }
             RecomputeCurve(id);
             ConnectionVersion++;
             return new ConnectionId(id);
@@ -232,7 +280,10 @@ namespace FastNodes.Core
         {
             ConnRec c = _conns[connection.Value];
             _sockets[c.Source].Connections.Remove(connection.Value);
-            if (c.Target != c.Source) _sockets[c.Target].Connections.Remove(connection.Value);
+            if (c.Target != c.Source)
+            {
+                _sockets[c.Target].Connections.Remove(connection.Value);
+            }
             _connIndex.Remove(connection.Value);
             _conns.Remove(connection.Value);
             ConnectionVersion++;
@@ -259,7 +310,10 @@ namespace FastNodes.Core
         {
             _scratch.Clear();
             _nodeIndex.Query(area, _scratch);
-            for (int i = 0; i < _scratch.Count; i++) results.Add(new NodeId(_scratch[i]));
+            for (int i = 0; i < _scratch.Count; i++)
+            {
+                results.Add(new NodeId(_scratch[i]));
+            }
         }
 
         /// <summary>Appends connections whose curve hull intersects <paramref name="area"/>.</summary>
@@ -267,7 +321,10 @@ namespace FastNodes.Core
         {
             _scratch.Clear();
             _connIndex.Query(area, _scratch);
-            for (int i = 0; i < _scratch.Count; i++) results.Add(new ConnectionId(_scratch[i]));
+            for (int i = 0; i < _scratch.Count; i++)
+            {
+                results.Add(new ConnectionId(_scratch[i]));
+            }
         }
 
         /// <summary>Appends every connection touching any of <paramref name="nodes"/>, each once.</summary>
@@ -279,7 +336,10 @@ namespace FastNodes.Core
                 for (int i = 0; i < sockets.Count; i++)
                 {
                     List<int> conns = _sockets[sockets[i]].Connections;
-                    for (int j = 0; j < conns.Count; j++) results.Add(new ConnectionId(conns[j]));
+                    for (int j = 0; j < conns.Count; j++)
+                    {
+                        results.Add(new ConnectionId(conns[j]));
+                    }
                 }
             }
         }
@@ -316,8 +376,14 @@ namespace FastNodes.Core
                     bestNode = _scratch[i];
                 }
             }
-            if (bestSocket >= 0) return HitResult.OfSocket(new SocketId(bestSocket));
-            if (bestNode >= 0) return HitResult.OfNode(new NodeId(bestNode));
+            if (bestSocket >= 0)
+            {
+                return HitResult.OfSocket(new SocketId(bestSocket));
+            }
+            if (bestNode >= 0)
+            {
+                return HitResult.OfNode(new NodeId(bestNode));
+            }
 
             _scratch.Clear();
             _connIndex.Query(probe, _scratch);
@@ -366,7 +432,10 @@ namespace FastNodes.Core
             Box? acc = null;
             for (int i = 0; i < _nodes.HighWater; i++)
             {
-                if (!_nodes.IsAlive(i)) continue;
+                if (!_nodes.IsAlive(i))
+                {
+                    continue;
+                }
                 Box b = _nodes[i].Bounds;
                 acc = acc.HasValue ? acc.Value.Union(b) : b;
             }
@@ -390,8 +459,14 @@ namespace FastNodes.Core
 
         private bool PathExists(int fromNode, int toNode)
         {
-            if (fromNode == toNode) return true;
-            if (_visitStamp.Length < _nodes.HighWater) Array.Resize(ref _visitStamp, Math.Max(_nodes.HighWater, _visitStamp.Length * 2));
+            if (fromNode == toNode)
+            {
+                return true;
+            }
+            if (_visitStamp.Length < _nodes.HighWater)
+            {
+                Array.Resize(ref _visitStamp, Math.Max(_nodes.HighWater, _visitStamp.Length * 2));
+            }
             int v = ++_visit;
             _bfs.Clear();
             _bfs.Enqueue(fromNode);
@@ -405,10 +480,19 @@ namespace FastNodes.Core
                     for (int j = 0; j < conns.Count; j++)
                     {
                         ConnRec c = _conns[conns[j]];
-                        if (c.Source != sockets[i]) continue;
+                        if (c.Source != sockets[i])
+                        {
+                            continue;
+                        }
                         int next = _sockets[c.Target].Node;
-                        if (next == toNode) return true;
-                        if (_visitStamp[next] == v) continue;
+                        if (next == toNode)
+                        {
+                            return true;
+                        }
+                        if (_visitStamp[next] == v)
+                        {
+                            continue;
+                        }
                         _visitStamp[next] = v;
                         _bfs.Enqueue(next);
                     }

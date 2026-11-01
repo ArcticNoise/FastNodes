@@ -63,7 +63,10 @@ namespace FastNodes.Demo
         {
             File.WriteAllText(Path.Combine(_dir, "scenario.log"), _log.ToString());
             File.WriteAllLines(Path.Combine(_dir, "perf.csv"), _perfRows);
-            if (_frameRows.Count > 1) File.WriteAllLines(Path.Combine(_dir, "frames.csv"), _frameRows);
+            if (_frameRows.Count > 1)
+            {
+                File.WriteAllLines(Path.Combine(_dir, "frames.csv"), _frameRows);
+            }
         }
 
         public async Task<int> RunAsync()
@@ -76,7 +79,9 @@ namespace FastNodes.Demo
             bool rdpHw = AppContext.TryGetSwitch("Switch.System.Windows.Media.EnableHardwareAccelerationInRdp", out bool v) && v;
             Log($"RENDER remote session={SystemParameters.IsRemoteSession} rdp-hw-switch={rdpHw} tier={RenderCapability.Tier >> 16} process-render-mode={RenderOptions.ProcessRenderMode} cpus={Environment.ProcessorCount}");
             if (SystemParameters.IsRemoteSession && !rdpHw)
+            {
                 Log($"WARN remote desktop session without the hardware switch: WPF renders in software, so frame times measure the CPU rasterizer.");
+            }
 
             LogMonitors("start");
             // Quick loops go straight to 500/5000 with culling on.
@@ -90,19 +95,39 @@ namespace FastNodes.Demo
                 await GhostCheck("showcase");
                 return 0; // ghost runs skip the 500/5000 load benchmark (nodes-only load, clear, reload)
             }
-            if (quick) { await StressRun(500, 5000, true); return 0; }
+            if (quick)
+            {
+                await StressRun(500, 5000, true);
+                return 0;
+            }
             await InteractionChecks();
 
             foreach (var (n, l) in new[] { (100, 1000), (500, 5000) })
+            {
                 foreach (bool cull in _video ? new[] { true } : new[] { true, false })
+                {
                     await StressRun(n, l, cull);
+                }
+            }
 
             int checks = _failures - _budgetFailures;
-            if (_video) Log($"BUDGETS not evaluated in the video pass; see the measure pass");
-            else Log($"BUDGETS {(_budgetFailures == 0 ? "PASS" : "FAIL")} ({_budgetFailures} over budget)");
+            if (_video)
+            {
+                Log($"BUDGETS not evaluated in the video pass; see the measure pass");
+            }
+            else
+            {
+                Log($"BUDGETS {(_budgetFailures == 0 ? "PASS" : "FAIL")} ({_budgetFailures} over budget)");
+            }
             LogMonitors("end");
-            if (_failures == 0) Log($"RESULT PASS");
-            else Log($"RESULT FAIL ({checks} failed checks, {_budgetFailures} failed budgets)");
+            if (_failures == 0)
+            {
+                Log($"RESULT PASS");
+            }
+            else
+            {
+                Log($"RESULT FAIL ({checks} failed checks, {_budgetFailures} failed budgets)");
+            }
             return _failures == 0 ? 0 : 1;
         }
 
@@ -148,7 +173,9 @@ namespace FastNodes.Demo
             var b = _vm.NumberB!;
             var band = BandAround(a, b, out var bandFrom, out var bandTo, out var expected);
             if (band == null)
+            {
                 Check($"rubber band precondition: no empty-canvas corner around the number nodes", false);
+            }
             else
             {
                 Log($"BAND from {bandFrom.X:F0},{bandFrom.Y:F0} to {bandTo.X:F0},{bandTo.Y:F0} device px; nodes the band touches: {expected.Count}");
@@ -179,7 +206,11 @@ namespace FastNodes.Demo
             double z0 = _ed.Zoom;
             Native.SetCursorPos((int)c.X, (int)c.Y);
             await Frames(2);
-            for (int i = 0; i < 3; i++) { Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero); await Frames(3); }
+            for (int i = 0; i < 3; i++)
+            {
+                Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero);
+                await Frames(3);
+            }
             var after = _ed.WorldToScreen(anchor);
             Check($"wheel zooms around the cursor (zoom {z0:F2} to {_ed.Zoom:F2}, drift {(after - cursorDip).Length:F2} DIP)", _ed.Zoom > z0 * 1.2 && (after - cursorDip).Length < 1.5);
             await Shot("pan-zoom");
@@ -214,15 +245,28 @@ namespace FastNodes.Demo
             double loadMs = await TimedLoad(preset, cull, "load_first_frame", () => _vm.LoadStress(nodes, links));
             var realize = Stopwatch.StartNew();
             int realizeFrames = 0;
-            while (_ed.PendingNodeCount > 0 && realizeFrames < 3000) { await Frames(1); realizeFrames++; }
+            while (_ed.PendingNodeCount > 0 && realizeFrames < 3000)
+            {
+                await Frames(1);
+                realizeFrames++;
+            }
             double allMs = loadMs + realize.Elapsed.TotalMilliseconds;
             Log($"LOAD {preset} cull={cull} every node realized after {allMs:F0} ms in {realizeFrames} more frames ({_ed.Diagnostics.NodesRealizedLate} late), {_ed.PendingNodeCount} pending.");
-            foreach (var r in PerfBudget.ForRealizeAll(preset, cull, allMs, _ed.PendingNodeCount)) Budget(r);
+            foreach (var r in PerfBudget.ForRealizeAll(preset, cull, allMs, _ed.PendingNodeCount))
+            {
+                Budget(r);
+            }
             await Frames(20);
             Log($"LOAD {preset} cull={cull} first frame after {loadMs:F0} ms. Editor nodes={_ed.NodeCount} connections={_ed.ConnectionCount}.");
             Check($"{preset} all connections resolved", _ed.NodeCount == nodes && _ed.ConnectionCount == links);
-            foreach (var r in PerfBudget.ForLoad(preset, cull, loadMs)) Budget(r);
-            if (Diagnose(cull)) DumpTree(ScenarioReport.Line($"{preset}-after-load"));
+            foreach (var r in PerfBudget.ForLoad(preset, cull, loadMs))
+            {
+                Budget(r);
+            }
+            if (Diagnose(cull))
+            {
+                DumpTree(ScenarioReport.Line($"{preset}-after-load"));
+            }
 
             _ed.FitToContent(20);
             await Frames(20);
@@ -230,7 +274,13 @@ namespace FastNodes.Demo
             if (Environment.GetEnvironmentVariable("FASTNODES_ZOOMFX_ONLY") == "1" && nodes >= 500)
             {
                 await SettleZoom();
-                if (Environment.GetEnvironmentVariable("FASTNODES_ZOOMOUT_ONLY") == "1") await ZoomOutFull(); else await ZoomFx();
+                if (Environment.GetEnvironmentVariable("FASTNODES_ZOOMOUT_ONLY") == "1")
+                {
+                    await ZoomOutFull();
+                } else
+                {
+                    await ZoomFx();
+                }
                 Environment.Exit(0);
             }
             // Quick loop for ghost wires after drags: FASTNODES_GHOST_ONLY=1.
@@ -244,11 +294,17 @@ namespace FastNodes.Demo
             if (Environment.GetEnvironmentVariable("FASTNODES_DRAGSTART_ONLY") == "1" && nodes >= 500)
             {
                 await SettleZoom();
-                for (int i = 0; i < 3; i++) await DragStartLatency(preset, "overview");
+                for (int i = 0; i < 3; i++)
+                {
+                    await DragStartLatency(preset, "overview");
+                }
                 Log($"DRAGSTART-ONLY done");
                 Environment.Exit(0);
             }
-            if (cull) await Shot(ScenarioReport.Line($"stress-{nodes}-overview"));
+            if (cull)
+            {
+                await Shot(ScenarioReport.Line($"stress-{nodes}-overview"));
+            }
             await Measure(preset, cull, "overview_idle", Idle(120));
             await MeasureInstrumentation(preset, cull);
             await Measure(preset, cull, "overview_pan", PanCircle(90, 120));
@@ -256,13 +312,22 @@ namespace FastNodes.Demo
             await SettleZoom();
             await Measure(preset, cull, "overview_zoom_pause", ZoomWithPauses(EditorCenterDevice()));
             await SettleZoom();
-            if (cull) await DragStartLatency(preset, "overview");
+            if (cull)
+            {
+                await DragStartLatency(preset, "overview");
+            }
             // Not measured: the same zoom-in, with a dump and a screen grab mid-gesture and after the settle.
-            if (Diagnose(cull)) await DiagnoseZoom(preset, 6, grab: nodes == 100);
+            if (Diagnose(cull))
+            {
+                await DiagnoseZoom(preset, 6, grab: nodes == 100);
+            }
 
             // Close-up at zoom 1 on the middle of the graph: culling matters here.
             await CloseUp();
-            if (cull) await Shot(ScenarioReport.Line($"stress-{nodes}-closeup"));
+            if (cull)
+            {
+                await Shot(ScenarioReport.Line($"stress-{nodes}-closeup"));
+            }
             await Measure(preset, cull, "closeup_pan", PanCircle(250, 120));
             await DragOne(preset, cull, "closeup_drag_one_node");
             // The drag's connections merge back into the static layer once the editor idles; this shows what that costs.
@@ -298,10 +363,19 @@ namespace FastNodes.Demo
         private async Task DragOne(string preset, bool cull, string? phase, Func<Task>? mid = null)
         {
             var target = NodeNearCenter();
-            if (target == null) return;
+            if (target == null)
+            {
+                return;
+            }
             var h = WorldToDevice(new Point(target.Position.X + 40, target.Position.Y + 12));
-            if (phase != null) await Measure(preset, cull, phase, DragCircle(h, 150, 120));
-            else await DragCircle(h, 150, 120, mid)();
+            if (phase != null)
+            {
+                await Measure(preset, cull, phase, DragCircle(h, 150, 120));
+            }
+            else
+            {
+                await DragCircle(h, 150, 120, mid)();
+            }
         }
 
         /// <summary>
@@ -312,7 +386,10 @@ namespace FastNodes.Demo
         private async Task DragStartLatency(string preset, string where)
         {
             var target = NodeNearCenter();
-            if (target == null) return;
+            if (target == null)
+            {
+                return;
+            }
             var h = WorldToDevice(new Point(target.Position.X + 40, target.Position.Y + 12));
             Native.SetCursorPos((int)h.X, (int)h.Y);
             await Frames(5);
@@ -334,8 +411,15 @@ namespace FastNodes.Demo
                 long now = Stopwatch.GetTimestamp();
                 gaps.Add(((now - last) * 1000.0 / Stopwatch.Frequency).ToString("F0", CultureInfo.InvariantCulture));
                 last = now;
-                if (after < 0 && target.Position != p0) after = 0;
-                if (after >= 0 && ++after >= 2) { ms = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency; break; }
+                if (after < 0 && target.Position != p0)
+                {
+                    after = 0;
+                }
+                if (after >= 0 && ++after >= 2)
+                {
+                    ms = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
+                    break;
+                }
             }
             Log($"{ScenarioReport.Line($"DRAGSTART-COST {preset} {where} frames=[{string.Join(" ", gaps)}]ms editor={d.EditorFrameMs - e0:F1}ms static={d.StaticRenderMs - s0:F1}ms tiles={d.StaticTiles - t0s} content={d.StaticTileContentRenders - tc0} levels={d.StaticTileLevels - tl0} sharp={d.NodeSharpEvents} cull={d.CullMs - c0:F1}ms live={d.LiveRenderMs - l0:F1}ms rigid={d.RigidRenderMs - r0:F1}ms cachemode={d.CacheModeChanges - cm0} visibility={d.VisibilityChanges - v0} z={d.ZIndexChanges - z0} canvas measure={d.CanvasMeasures - m0} arrange={d.CanvasArranges - a0} dirty-by=[{string.Join(" ", d.StaticDirtySources.Where(kv => kv.Value != (src0.TryGetValue(kv.Key, out var o) ? o : 0)).Select(kv => kv.Key))}]")}");
             Native.mouse_event(Native.LeftUp, 0, 0, 0, UIntPtr.Zero);
@@ -354,8 +438,14 @@ namespace FastNodes.Demo
             if (target != null)
             {
                 var h = WorldToDevice(new Point(target.Position.X + 40, target.Position.Y + 12));
-                if (phase != null) await Measure(preset, cull, phase, DragCircle(h, 150, 120));
-                else await DragCircle(h, 150, 120, mid)();
+                if (phase != null)
+                {
+                    await Measure(preset, cull, phase, DragCircle(h, 150, 120));
+                }
+                else
+                {
+                    await DragCircle(h, 150, 120, mid)();
+                }
             }
             _ed.ClearSelection();
             await Frames(5);
@@ -476,7 +566,10 @@ namespace FastNodes.Demo
             Log($"LOADSTAGE {preset} {phase} {c.Summary(1)}");
             Log($"LOADSTAGE {preset} {phase} ops by priority: {_probe.OpsByPriority()} | top: {_probe.TopOps(6)}");
             Log($"LOADSTAGE {preset} {phase} canvas measure={_ed.Diagnostics.CanvasMeasureMs - measure0:F0}ms arrange={_ed.Diagnostics.CanvasArrangeMs - arrange0:F0}ms");
-            foreach (var m in marks) Log($"LOADMARK {preset} cull={ScenarioReport.OnOff(cull)} {phase} {m}");
+            foreach (var m in marks)
+            {
+                Log($"LOADMARK {preset} cull={ScenarioReport.OnOff(cull)} {phase} {m}");
+            }
             return ms;
         }
         /// <summary>
@@ -494,8 +587,14 @@ namespace FastNodes.Demo
                 _w.Frames.Reset();
                 _w.ConnectionRender.Reset();
                 bool probe = (inst & EInstrumentation.Dispatcher) != 0;
-                if (probe) _probe.Start();
-                using (FrameTimeline(preset, cull, phase, inst)) await action();
+                if (probe)
+                {
+                    _probe.Start();
+                }
+                using (FrameTimeline(preset, cull, phase, inst))
+                {
+                    await action();
+                }
                 var c = probe ? _probe.Stop() : null;
                 var f = _w.Frames;
                 var r = _w.ConnectionRender;
@@ -511,9 +610,15 @@ namespace FastNodes.Demo
                 _perfRows.Add(ScenarioReport.PerfRow(preset, cull, phase, f, r, _ed.DrawnConnectionCount, _ed.VisibleNodeCount, Environment.WorkingSet / 1048576, c));
                 Log($"{ScenarioReport.PerfLine(preset, cull, phase, f, r, _ed.DrawnConnectionCount, _ed.VisibleNodeCount)}");
                 Log($"COST {preset} cull={ScenarioReport.OnOff(cull)} {phase}: {c.Summary(f.Count)}");
-                if (cull) _costs.Add(new PhaseCost(phase, f.Count, f.Percentile(95), c));
+                if (cull)
+                {
+                    _costs.Add(new PhaseCost(phase, f.Count, f.Percentile(95), c));
+                }
                 _idle[(preset, cull, phase)] = (f.Percentile(95), f.Mean);
-                foreach (var res in PerfBudget.ForPhase(preset, cull, phase, f, c)) Budget(res);
+                foreach (var res in PerfBudget.ForPhase(preset, cull, phase, f, c))
+                {
+                    Budget(res);
+                }
             }
             finally { _w.HudEnabled = hud; }
         }
@@ -537,15 +642,26 @@ namespace FastNodes.Demo
 
         private void LogMonitors(string when)
         {
-            foreach (string line in DisplayTiming.Monitors(new WindowInteropHelper(_w).Handle)) Log($"{line} at={when}");
+            foreach (string line in DisplayTiming.Monitors(new WindowInteropHelper(_w).Handle))
+            {
+                Log($"{line} at={when}");
+            }
         }
 
         private void Budget(BudgetResult r)
         {
             // The video pass runs with ffmpeg recording, so its timings are not budgets. They are logged under another tag so
             // no summary or grep for BUDGET picks them up.
-            if (_video) { Log($"VIDEO-TIMING (recorder running, not a budget) {r}"); return; }
-            if (!r.Ok) { _failures++; _budgetFailures++; }
+            if (_video)
+            {
+                Log($"VIDEO-TIMING (recorder running, not a budget) {r}");
+                return;
+            }
+            if (!r.Ok)
+            {
+                _failures++;
+                _budgetFailures++;
+            }
             Log($"BUDGET {r}");
         }
 
@@ -572,8 +688,16 @@ namespace FastNodes.Demo
         {
             Native.SetCursorPos((int)at.X, (int)at.Y);
             await Frames(2);
-            for (int i = 0; i < notches; i++) { Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero); await Frames(4); }
-            for (int i = 0; i < notches; i++) { Native.mouse_event(Native.Wheel, 0, 0, -120, UIntPtr.Zero); await Frames(4); }
+            for (int i = 0; i < notches; i++)
+            {
+                Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero);
+                await Frames(4);
+            }
+            for (int i = 0; i < notches; i++)
+            {
+                Native.mouse_event(Native.Wheel, 0, 0, -120, UIntPtr.Zero);
+                await Frames(4);
+            }
         };
 
         /// <summary>
@@ -585,11 +709,23 @@ namespace FastNodes.Demo
             Native.SetCursorPos((int)at.X, (int)at.Y);
             await Frames(2);
             int pause = (int)Math.Ceiling((NodeGraphView.ZoomSettleDelay.TotalMilliseconds + 150) / 16.7);
-            for (int i = 0; i < 3; i++) { Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero); await Frames(4); }
+            for (int i = 0; i < 3; i++)
+            {
+                Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero);
+                await Frames(4);
+            }
             await Frames(pause);
-            for (int i = 0; i < 3; i++) { Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero); await Frames(4); }
+            for (int i = 0; i < 3; i++)
+            {
+                Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero);
+                await Frames(4);
+            }
             await Frames(pause);
-            for (int i = 0; i < 6; i++) { Native.mouse_event(Native.Wheel, 0, 0, -120, UIntPtr.Zero); await Frames(4); }
+            for (int i = 0; i < 6; i++)
+            {
+                Native.mouse_event(Native.Wheel, 0, 0, -120, UIntPtr.Zero);
+                await Frames(4);
+            }
             await Frames(pause);
         };
 
@@ -611,7 +747,10 @@ namespace FastNodes.Demo
                 double t = 2 * Math.PI * i / steps;
                 Native.SetCursorPos((int)(start.X + radius * Math.Sin(t)), (int)(start.Y + radius * (1 - Math.Cos(t)) * 0.5));
                 await Frames(1);
-                if (mid != null && i == steps / 2) await mid();
+                if (mid != null && i == steps / 2)
+                {
+                    await mid();
+                }
             }
             Native.mouse_event(Native.LeftUp, 0, 0, 0, UIntPtr.Zero);
             await Frames(3);
@@ -635,7 +774,10 @@ namespace FastNodes.Demo
                 await Frames(1);
             }
             await Frames(3);
-            if (midShot != null) await Shot(midShot);
+            if (midShot != null)
+            {
+                await Shot(midShot);
+            }
             Native.mouse_event(up, 0, 0, 0, UIntPtr.Zero);
             await Frames(4);
         }
@@ -673,7 +815,10 @@ namespace FastNodes.Demo
         private void Select(params NodeViewModel[] nodes)
         {
             _ed.ClearSelection();
-            foreach (var n in nodes) n.IsSelected = true;
+            foreach (var n in nodes)
+            {
+                n.IsSelected = true;
+            }
         }
 
         /// <summary>Editor-space rectangle of a node's container as drawn now.</summary>
@@ -697,7 +842,10 @@ namespace FastNodes.Demo
             for (int i = 0; i < 4; i++)
             {
                 Point start = corners[i], end = corners[3 - i];
-                if (!bounds.Contains(start) || !bounds.Contains(end) || !OnEmptyCanvas(start)) continue;
+                if (!bounds.Contains(start) || !bounds.Contains(end) || !OnEmptyCanvas(start))
+                {
+                    continue;
+                }
                 from = _ed.PointToScreen(start);
                 to = _ed.PointToScreen(end);
                 return band;
@@ -709,7 +857,12 @@ namespace FastNodes.Demo
         private bool OnEmptyCanvas(Point editorPoint)
         {
             for (DependencyObject? d = _ed.InputHitTest(editorPoint) as DependencyObject; d != null && d != _ed; d = VisualTreeHelper.GetParent(d))
-                if (d is NodeContainer) return false;
+            {
+                if (d is NodeContainer)
+                {
+                    return false;
+                }
+            }
             return _ed.InputHitTest(editorPoint) != null;
         }
 
@@ -727,7 +880,10 @@ namespace FastNodes.Demo
             int left = count;
             void Handler()
             {
-                if (--left > 0) return;
+                if (--left > 0)
+                {
+                    return;
+                }
                 _w.FrameRendered -= Handler;
                 // Continue after the frame has been presented and input has been processed.
                 _w.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() => tcs.TrySetResult(true)));
@@ -738,7 +894,10 @@ namespace FastNodes.Demo
 
         private void Check(FormattableString what, bool ok)
         {
-            if (!ok) _failures++;
+            if (!ok)
+            {
+                _failures++;
+            }
             Log($"{(ok ? "PASS" : "FAIL")} {ScenarioReport.Line(what)}");
         }
 
@@ -759,14 +918,21 @@ namespace FastNodes.Demo
                 bool deep = variant.StartsWith("deep", StringComparison.Ordinal);
                 bool left = deep || variant.StartsWith("left", StringComparison.Ordinal);
                 var first = left ? _vm.Nodes.OrderBy(n => n.Position.X).FirstOrDefault() : NodeNearCenter();
-                if (first == null) return;
+                if (first == null)
+                {
+                    return;
+                }
                 if (deep)
                 {
                     _ed.FitToContent(120);
                     await Frames(30);
                     var c = WorldToDevice(new Point(first.Position.X + 40, first.Position.Y + 12));
                     Native.SetCursorPos((int)c.X, (int)c.Y);
-                    for (int n = 0; n < 12; n++) { Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero); await Frames(2); }
+                    for (int n = 0; n < 12; n++)
+                    {
+                        Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero);
+                        await Frames(2);
+                    }
                     await Task.Delay(1500);
                     await Frames(60);
                     Log($"{ScenarioReport.Line($"GHOST-ZOOM {preset} {variant} zoom={_ed.Zoom}")}");
@@ -775,7 +941,11 @@ namespace FastNodes.Demo
                 {
                     var c = WorldToDevice(new Point(first.Position.X + 40, first.Position.Y + 12));
                     Native.SetCursorPos((int)c.X, (int)c.Y);
-                    for (int n = 0; n < 2; n++) { Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero); await Frames(2); }
+                    for (int n = 0; n < 2; n++)
+                    {
+                        Native.mouse_event(Native.Wheel, 0, 0, 120, UIntPtr.Zero);
+                        await Frames(2);
+                    }
                 }
                 var targets = left ? _vm.Nodes.OrderBy(n => n.Position.X).Take(2).ToArray()
                     : variant == "double"
@@ -791,7 +961,11 @@ namespace FastNodes.Demo
                     Native.mouse_event(Native.LeftDown, 0, 0, 0, UIntPtr.Zero);
                     await Frames(2);
                     var p0 = target.Position;
-                    for (int i = 1; i <= steps; i++) { Native.SetCursorPos((int)h.X + sx * i * 96 * dist / steps, (int)h.Y + i * 60 * dist / steps); await Frames(1); }
+                    for (int i = 1; i <= steps; i++)
+                    {
+                        Native.SetCursorPos((int)h.X + sx * i * 96 * dist / steps, (int)h.Y + i * 60 * dist / steps);
+                        await Frames(1);
+                    }
                     Native.mouse_event(Native.LeftUp, 0, 0, 0, UIntPtr.Zero);
                     Log($"{ScenarioReport.Line($"GHOST-DRAG {preset} {variant} moved={target.Position - p0}")}");
                 }
@@ -812,7 +986,12 @@ namespace FastNodes.Demo
                 {
                     int diff = 0;
                     for (int i = 0; i < px.Length; i += 4)
-                        if (Math.Abs(px[i] - fresh[i]) + Math.Abs(px[i + 1] - fresh[i + 1]) + Math.Abs(px[i + 2] - fresh[i + 2]) > 48) diff++;
+                    {
+                        if (Math.Abs(px[i] - fresh[i]) + Math.Abs(px[i + 1] - fresh[i + 1]) + Math.Abs(px[i + 2] - fresh[i + 2]) > 48)
+                        {
+                            diff++;
+                        }
+                    }
                     Log($"{ScenarioReport.Line($"GHOST {preset} {variant} {when} differing-pixels={diff} of {px.Length / 4}")}");
                 }
             }
@@ -841,7 +1020,10 @@ namespace FastNodes.Demo
             var enc = new PngBitmapEncoder();
             enc.Frames.Add(BitmapFrame.Create(bgra));
             string file = ArtifactPath.For(_dir, ++_shot, name, ".png");
-            using (var fs = File.Create(file)) enc.Save(fs);
+            using (var fs = File.Create(file))
+            {
+                enc.Save(fs);
+            }
             Log($"SCREEN {file}");
             return px;
         }
@@ -858,7 +1040,10 @@ namespace FastNodes.Demo
             var enc = new PngBitmapEncoder();
             enc.Frames.Add(BitmapFrame.Create(bmp));
             string file = ArtifactPath.For(_dir, ++_shot, name, ".png");
-            using (var fs = File.Create(file)) enc.Save(fs);
+            using (var fs = File.Create(file))
+            {
+                enc.Save(fs);
+            }
             Log($"SHOT {file}");
         }
 

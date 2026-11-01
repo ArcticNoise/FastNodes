@@ -29,7 +29,10 @@ namespace FastNodes.Playground
 
         protected override void OnRender(DrawingContext dc)
         {
-            if (_node == null) return;
+            if (_node == null)
+            {
+                return;
+            }
             double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             _title ??= Title(_node, dip);
             Draw(dc, _node, _title, dip);
@@ -54,7 +57,10 @@ namespace FastNodes.Playground
 
         private static FormattedText Label(string s, double dip)
         {
-            if (!Labels.TryGetValue((s, dip), out var t)) Labels[(s, dip)] = t = Text(s, Muted, FontWeights.Normal, dip);
+            if (!Labels.TryGetValue((s, dip), out var t))
+            {
+                Labels[(s, dip)] = t = Text(s, Muted, FontWeights.Normal, dip);
+            }
             return t;
         }
 

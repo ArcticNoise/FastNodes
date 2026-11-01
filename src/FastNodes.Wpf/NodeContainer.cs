@@ -93,7 +93,10 @@ namespace FastNodes
 
         protected override Size ArrangeOverride(Size arrangeBounds)
         {
-            if (Editor != null) Editor.Diagnostics.ContainerArranges++;
+            if (Editor != null)
+            {
+                Editor.Diagnostics.ContainerArranges++;
+            }
             _inArrange = true;
             Size size = base.ArrangeOverride(arrangeBounds);
             _inArrange = false;
@@ -108,7 +111,10 @@ namespace FastNodes
                 if (_socketsDirty)
                 {
                     _socketsDirty = false;
-                    foreach (var s in Sockets) Editor.UpdateSocketAnchor(this, s);
+                    foreach (var s in Sockets)
+                    {
+                        Editor.UpdateSocketAnchor(this, s);
+                    }
                 }
             }
             return size;
@@ -116,13 +122,22 @@ namespace FastNodes
 
         internal void OnSocketArranged(Socket socket)
         {
-            if (_inArrange) _socketsDirty = true;
-            else if (Editor != null && Id.HasValue) Editor.UpdateSocketAnchor(this, socket);
+            if (_inArrange)
+            {
+                _socketsDirty = true;
+            }
+            else if (Editor != null && Id.HasValue)
+            {
+                Editor.UpdateSocketAnchor(this, socket);
+            }
         }
 
         internal void AddSocket(Socket socket)
         {
-            if (Sockets.Contains(socket)) return;
+            if (Sockets.Contains(socket))
+            {
+                return;
+            }
             Sockets.Add(socket);
             _socketsDirty = true;
             Editor?.RegisterSocket(this, socket);
@@ -130,7 +145,10 @@ namespace FastNodes
 
         internal void RemoveSocket(Socket socket)
         {
-            if (!Sockets.Remove(socket)) return;
+            if (!Sockets.Remove(socket))
+            {
+                return;
+            }
             Editor?.UnregisterSocket(socket);
         }
 
@@ -138,8 +156,14 @@ namespace FastNodes
         {
             // No AffectsParentArrange: that would re-arrange every node on each move. Arrange only this one.
             var parent = System.Windows.Media.VisualTreeHelper.GetParent(this);
-            if (parent is NodeCanvas canvas) canvas.Place(this, Editor?.Diagnostics);
-            else (parent as UIElement)?.InvalidateArrange();
+            if (parent is NodeCanvas canvas)
+            {
+                canvas.Place(this, Editor?.Diagnostics);
+            }
+            else
+            {
+                (parent as UIElement)?.InvalidateArrange();
+            }
             Editor?.OnContainerLocationChanged(this);
         }
 

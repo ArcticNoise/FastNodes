@@ -51,7 +51,10 @@ namespace FastNodes.Core
 
         public void SetViewport(Viewport viewport)
         {
-            if (viewport == Viewport) return;
+            if (viewport == Viewport)
+            {
+                return;
+            }
             Viewport = viewport;
             _host.OnViewportChanged();
         }
@@ -63,17 +66,26 @@ namespace FastNodes.Core
 
         public void SetSelected(NodeId node, bool selected)
         {
-            if (selected ? _selectedNodes.Add(node) : _selectedNodes.Remove(node)) _host.OnSelectionChanged();
+            if (selected ? _selectedNodes.Add(node) : _selectedNodes.Remove(node))
+            {
+                _host.OnSelectionChanged();
+            }
         }
 
         public void SetSelected(ConnectionId connection, bool selected)
         {
-            if (selected ? _selectedConnections.Add(connection) : _selectedConnections.Remove(connection)) _host.OnSelectionChanged();
+            if (selected ? _selectedConnections.Add(connection) : _selectedConnections.Remove(connection))
+            {
+                _host.OnSelectionChanged();
+            }
         }
 
         public void ClearSelection()
         {
-            if (_selectedNodes.Count == 0 && _selectedConnections.Count == 0) return;
+            if (_selectedNodes.Count == 0 && _selectedConnections.Count == 0)
+            {
+                return;
+            }
             _selectedNodes.Clear();
             _selectedConnections.Clear();
             _host.OnSelectionChanged();
@@ -82,12 +94,18 @@ namespace FastNodes.Core
         /// <summary>Drops handles the graph no longer contains, e.g. after the consumer removed items.</summary>
         public void Forget(NodeId node)
         {
-            if (_selectedNodes.Remove(node)) _host.OnSelectionChanged();
+            if (_selectedNodes.Remove(node))
+            {
+                _host.OnSelectionChanged();
+            }
         }
 
         public void Forget(ConnectionId connection)
         {
-            if (_selectedConnections.Remove(connection)) _host.OnSelectionChanged();
+            if (_selectedConnections.Remove(connection))
+            {
+                _host.OnSelectionChanged();
+            }
         }
 
         // ---- input ----
@@ -95,7 +113,10 @@ namespace FastNodes.Core
         /// <returns>True when the editor consumed the press and should capture the pointer.</returns>
         public bool PointerDown(Vec screen, EPointerButton button, EInputModifiers mods)
         {
-            if (_mode != EInteractionMode.Idle) return true;
+            if (_mode != EInteractionMode.Idle)
+            {
+                return true;
+            }
             _activeButton = button;
             _pressScreen = screen;
             _pressWorld = Viewport.ScreenToWorld(screen);
@@ -113,7 +134,10 @@ namespace FastNodes.Core
                     if ((mods & EInputModifiers.Alt) != 0)
                     {
                         var conns = new List<int>(_graph.ConnectionsOfSocketRaw(hit.Socket));
-                        foreach (int c in conns) _host.OnDisconnectRequested(new ConnectionId(c));
+                        foreach (int c in conns)
+                        {
+                            _host.OnDisconnectRequested(new ConnectionId(c));
+                        }
                         return true;
                     }
                     BeginConnecting(hit.Socket);
@@ -164,7 +188,10 @@ namespace FastNodes.Core
 
         public void PointerUp(Vec screen, EPointerButton button)
         {
-            if (_mode == EInteractionMode.Idle || button != _activeButton) return;
+            if (_mode == EInteractionMode.Idle || button != _activeButton)
+            {
+                return;
+            }
             PointerMove(screen);
             switch (_mode)
             {
@@ -197,21 +224,36 @@ namespace FastNodes.Core
                 case EEditorKey.Escape:
                     return Cancel();
                 case EEditorKey.SelectAll:
-                    if (_mode != EInteractionMode.Idle) return false;
+                    if (_mode != EInteractionMode.Idle)
+                    {
+                        return false;
+                    }
                     Box? all = _graph.ContentBounds();
-                    if (!all.HasValue) return false;
+                    if (!all.HasValue)
+                    {
+                        return false;
+                    }
                     _queryScratch.Clear();
                     _graph.QueryNodes(all.Value, _queryScratch);
                     int before = _selectedNodes.Count;
                     _selectedNodes.UnionWith(_queryScratch);
-                    if (_selectedNodes.Count != before) _host.OnSelectionChanged();
+                    if (_selectedNodes.Count != before)
+                    {
+                        _host.OnSelectionChanged();
+                    }
                     return true;
                 case EEditorKey.Delete:
-                    if (_mode != EInteractionMode.Idle) return false;
+                    if (_mode != EInteractionMode.Idle)
+                    {
+                        return false;
+                    }
                     bool any = false;
                     if (_selectedConnections.Count > 0)
                     {
-                        foreach (var c in new List<ConnectionId>(_selectedConnections)) _host.OnDisconnectRequested(c);
+                        foreach (var c in new List<ConnectionId>(_selectedConnections))
+                        {
+                            _host.OnDisconnectRequested(c);
+                        }
                         any = true;
                     }
                     if (_selectedNodes.Count > 0)
@@ -232,7 +274,10 @@ namespace FastNodes.Core
                 case EInteractionMode.Idle:
                     return false;
                 case EInteractionMode.DraggingNodes:
-                    for (int i = 0; i < _dragNodes.Count; i++) _graph.MoveNode(_dragNodes[i], _dragStart[i]);
+                    for (int i = 0; i < _dragNodes.Count; i++)
+                    {
+                        _graph.MoveNode(_dragNodes[i], _dragStart[i]);
+                    }
                     _host.OnNodesMoved(_dragNodes);
                     break;
                 case EInteractionMode.Panning:
@@ -260,7 +305,10 @@ namespace FastNodes.Core
             bool add = (mods & EInputModifiers.Shift) != 0;
             if (toggle)
             {
-                if (!_selectedNodes.Remove(node)) _selectedNodes.Add(node);
+                if (!_selectedNodes.Remove(node))
+                {
+                    _selectedNodes.Add(node);
+                }
                 _host.OnSelectionChanged();
             }
             else if (!_selectedNodes.Contains(node))
@@ -305,15 +353,24 @@ namespace FastNodes.Core
                 delta = snapped - _dragStart[0];
             }
             bool moved = false;
-            for (int i = 0; i < _dragNodes.Count; i++) moved |= _graph.MoveNode(_dragNodes[i], _dragStart[i] + delta);
-            if (moved) _host.OnNodesMoved(_dragNodes);
+            for (int i = 0; i < _dragNodes.Count; i++)
+            {
+                moved |= _graph.MoveNode(_dragNodes[i], _dragStart[i] + delta);
+            }
+            if (moved)
+            {
+                _host.OnNodesMoved(_dragNodes);
+            }
         }
 
         private void PressConnection(ConnectionId connection, EInputModifiers mods)
         {
             if ((mods & EInputModifiers.Control) != 0)
             {
-                if (!_selectedConnections.Remove(connection)) _selectedConnections.Add(connection);
+                if (!_selectedConnections.Remove(connection))
+                {
+                    _selectedConnections.Add(connection);
+                }
             }
             else
             {
@@ -331,8 +388,14 @@ namespace FastNodes.Core
         private void BeginSelecting(EInputModifiers mods)
         {
             _selectionBaseline.Clear();
-            if ((mods & (EInputModifiers.Shift | EInputModifiers.Control)) != 0) _selectionBaseline.UnionWith(_selectedNodes);
-            else ClearSelection();
+            if ((mods & (EInputModifiers.Shift | EInputModifiers.Control)) != 0)
+            {
+                _selectionBaseline.UnionWith(_selectedNodes);
+            }
+            else
+            {
+                ClearSelection();
+            }
             _mode = EInteractionMode.Selecting;
         }
 
@@ -363,14 +426,20 @@ namespace FastNodes.Core
         private void UpdatePending(Vec world)
         {
             SocketId? target = _graph.SocketAt(world, WorldTolerance);
-            if (target == _origin) target = null;
+            if (target == _origin)
+            {
+                target = null;
+            }
             EConnectVerdict verdict = EConnectVerdict.Allowed;
             Vec end = world;
             bool originIsInput = _graph.GetSocketDirection(_origin) == ESocketDirection.Input;
             if (target.HasValue)
             {
                 verdict = _graph.CanConnect(_origin, target.Value, Options.AllowCycles, out var s, out var t);
-                if (verdict == EConnectVerdict.Allowed && !_host.CanConnect(s, t)) verdict = EConnectVerdict.RejectedByHost;
+                if (verdict == EConnectVerdict.Allowed && !_host.CanConnect(s, t))
+                {
+                    verdict = EConnectVerdict.RejectedByHost;
+                }
                 end = _graph.GetSocketPosition(target.Value);
                 originIsInput = t == _origin;
             }

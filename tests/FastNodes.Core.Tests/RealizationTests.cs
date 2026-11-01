@@ -122,7 +122,10 @@ public class RealizationTests
         });
         var n = g.AddNode(new Box(10, 20, layout.Size.X, layout.Size.Y));
         var ids = new List<SocketId>();
-        foreach (var s in layout.Sockets) ids.Add(g.AddSocket(n, s.Direction, s.Center, s.Radius));
+        foreach (var s in layout.Sockets)
+        {
+            ids.Add(g.AddSocket(n, s.Direction, s.Center, s.Radius));
+        }
         Assert.Equal(new Vec(130, 60), g.GetSocketPosition(ids[1]));
         Assert.Equal(EHitKind.Socket, g.HitTest(new Vec(12, 61), 0).Kind);
     }

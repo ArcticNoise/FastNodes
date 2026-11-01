@@ -36,7 +36,10 @@ public class CubicBezierTests
     {
         var c = CubicBezier.Connection(new Vec(300, 40), new Vec(-50, 260));
         var b = c.Bounds;
-        for (int i = 0; i <= 100; i++) Assert.True(b.Contains(c.PointAt(i / 100.0)), FormattableString.Invariant($"t={i / 100.0}"));
+        for (int i = 0; i <= 100; i++)
+        {
+            Assert.True(b.Contains(c.PointAt(i / 100.0)), FormattableString.Invariant($"t={i / 100.0}"));
+        }
     }
 
     [Fact]

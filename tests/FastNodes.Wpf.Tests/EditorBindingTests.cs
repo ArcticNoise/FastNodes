@@ -44,7 +44,10 @@ namespace FastNodes.Wpf.Tests
             public Fixture(int nodeCount)
             {
                 var res = (ResourceDictionary)XamlReader.Parse(Xaml);
-                for (int i = 0; i < nodeCount; i++) Nodes.Add(new TNode { Position = new Point(i * 200, 0) });
+                for (int i = 0; i < nodeCount; i++)
+                {
+                    Nodes.Add(new TNode { Position = new Point(i * 200, 0) });
+                }
                 Editor = new NodeGraphView
                 {
                     ItemTemplate = (DataTemplate)res["Node"],
@@ -84,7 +87,10 @@ namespace FastNodes.Wpf.Tests
             t.SetApartmentState(ApartmentState.STA);
             t.Start();
             t.Join();
-            if (error != null) ExceptionDispatchInfo.Capture(error).Throw();
+            if (error != null)
+            {
+                ExceptionDispatchInfo.Capture(error).Throw();
+            }
         }
 
         private static void Pump()
@@ -95,8 +101,14 @@ namespace FastNodes.Wpf.Tests
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
             {
                 var c = VisualTreeHelper.GetChild(root, i);
-                if (c is T t) yield return t;
-                foreach (var d in Descendants<T>(c)) yield return d;
+                if (c is T t)
+                {
+                    yield return t;
+                }
+                foreach (var d in Descendants<T>(c))
+                {
+                    yield return d;
+                }
             }
         }
 
@@ -195,7 +207,10 @@ namespace FastNodes.Wpf.Tests
             f.Editor.FitToContent(10);
             Pump();
             var view = f.Editor.VisibleWorld;
-            foreach (var n in f.Nodes) Assert.True(view.Contains(n.Position));
+            foreach (var n in f.Nodes)
+            {
+                Assert.True(view.Contains(n.Position));
+            }
         });
 
         [Fact]
@@ -226,7 +241,10 @@ namespace FastNodes.Wpf.Tests
         {
             int left = n;
             var frame = new DispatcherFrame();
-            EventHandler onFrame = (_, __) => { if (--left <= 0) frame.Continue = false; };
+            EventHandler onFrame = (_, __) => { if (--left <= 0)
+            {
+                frame.Continue = false;
+            } };
             CompositionTarget.Rendering += onFrame;
             var timeout = new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Normal, (_, __) => frame.Continue = false, Dispatcher.CurrentDispatcher);
             Dispatcher.PushFrame(frame);
@@ -299,7 +317,10 @@ namespace FastNodes.Wpf.Tests
             double dpi = VisualTreeHelper.GetDpi(f.Editor).DpiScaleX;
             f.Editor.Zoom = f.Editor.Zoom * 1.5; // under the mid-gesture sharpen stretch, so only the settle redraws
             var until = DateTime.UtcNow + NodeGraphView.ZoomSettleDelay + TimeSpan.FromMilliseconds(700);
-            while (DateTime.UtcNow < until) Frames(1);
+            while (DateTime.UtcNow < until)
+            {
+                Frames(1);
+            }
             Frames(10);
             double want = f.Editor.Zoom * dpi;
             var scales = Descendants<DrawingVisual>(f.Editor)

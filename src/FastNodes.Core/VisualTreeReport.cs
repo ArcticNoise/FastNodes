@@ -10,7 +10,10 @@ namespace FastNodes.Core
     {
         public static VisualTreeSummary Summarize(IReadOnlyList<VisualRecord> records)
         {
-            if (records == null) throw new ArgumentNullException(nameof(records));
+            if (records == null)
+            {
+                throw new ArgumentNullException(nameof(records));
+            }
             var counts = new Dictionary<string, int>(StringComparer.Ordinal);
             var stack = new List<string>();
             string[] deepest = Array.Empty<string>();
@@ -20,23 +23,44 @@ namespace FastNodes.Core
             for (int i = 0; i < records.Count; i++)
             {
                 var r = records[i];
-                if (r.Depth > stack.Count) throw new ArgumentException(FormattableString.Invariant($"Record {i} skips from depth {stack.Count - 1} to {r.Depth}."), nameof(records));
+                if (r.Depth > stack.Count)
+                {
+                    throw new ArgumentException(FormattableString.Invariant($"Record {i} skips from depth {stack.Count - 1} to {r.Depth}."), nameof(records));
+                }
                 stack.RemoveRange(r.Depth, stack.Count - r.Depth);
                 stack.Add(r.Name is { Length: > 0 } ? r.Type + "#" + r.Name : r.Type);
-                if (r.Depth > maxDepth) { maxDepth = r.Depth; deepest = stack.ToArray(); }
+                if (r.Depth > maxDepth)
+                {
+                    maxDepth = r.Depth;
+                    deepest = stack.ToArray();
+                }
                 counts.TryGetValue(r.Type, out int n);
                 counts[r.Type] = n + 1;
                 bool visible = r.Visibility == null || string.Equals(r.Visibility, "Visible", StringComparison.Ordinal);
-                if (!visible) notVisible++;
-                if (r.Clip) clipped++;
-                if (r.HasDrawing) { drawings++; geometries += r.Geometries; }
+                if (!visible)
+                {
+                    notVisible++;
+                }
+                if (r.Clip)
+                {
+                    clipped++;
+                }
+                if (r.HasDrawing)
+                {
+                    drawings++;
+                    geometries += r.Geometries;
+                }
                 if (r.Cache != null)
                 {
                     cached++;
                     if (visible && r.CacheScale > 0)
                     {
                         double w = r.Width, h = r.Height;
-                        if (w * h == 0 && r.HasDrawing) { w = r.DrawingBounds.Width; h = r.DrawingBounds.Height; }
+                        if (w * h == 0 && r.HasDrawing)
+                        {
+                            w = r.DrawingBounds.Width;
+                            h = r.DrawingBounds.Height;
+                        }
                         cachedPixels += w * h * r.CacheScale * r.CacheScale;
                     }
                 }
@@ -57,11 +81,17 @@ namespace FastNodes.Core
             sb.Append("# visual tree: ").Append(title).Append('\n');
             sb.Append(FormattableString.Invariant($"# total={s.Total} max_depth={s.MaxDepth} not_visible={s.NotVisible} cached={s.Cached} cached_mpx={s.CachedPixels / 1e6:0.##} clipped={s.Clipped} drawings={s.Drawings} geometries={s.Geometries}\n"));
             sb.Append("# by type:");
-            foreach (var kv in s.ByType) sb.Append(' ').Append(kv.Key).Append('=').Append(I(kv.Value));
+            foreach (var kv in s.ByType)
+            {
+                sb.Append(' ').Append(kv.Key).Append('=').Append(I(kv.Value));
+            }
             sb.Append('\n');
             sb.Append("# deepest: ").Append(string.Join(" > ", s.DeepestPath)).Append('\n');
             sb.Append("# columns: type[#name] c=children at=x,y size=WxH vis op cache=Type@RenderAtScale tf=transform clip drawing=[x, y, w x h] geo=drawings/geometries\n");
-            foreach (var r in records) AppendLine(sb, r);
+            foreach (var r in records)
+            {
+                AppendLine(sb, r);
+            }
             return sb.ToString();
         }
 
@@ -69,20 +99,50 @@ namespace FastNodes.Core
         {
             sb.Append(' ', r.Depth);
             sb.Append(r.Type);
-            if (r.Name is { Length: > 0 }) sb.Append('#').Append(r.Name);
-            if (r.Children > 0) sb.Append(" c=").Append(I(r.Children));
-            if (r.X != 0 || r.Y != 0) sb.Append(" at=").Append(N(r.X)).Append(',').Append(N(r.Y));
-            if (r.Width != 0 || r.Height != 0) sb.Append(" size=").Append(N(r.Width)).Append('x').Append(N(r.Height));
-            if (r.Visibility != null && !string.Equals(r.Visibility, "Visible", StringComparison.Ordinal)) sb.Append(" vis=").Append(r.Visibility);
-            if (r.Opacity != 1) sb.Append(" op=").Append(N(r.Opacity));
+            if (r.Name is { Length: > 0 })
+            {
+                sb.Append('#').Append(r.Name);
+            }
+            if (r.Children > 0)
+            {
+                sb.Append(" c=").Append(I(r.Children));
+            }
+            if (r.X != 0 || r.Y != 0)
+            {
+                sb.Append(" at=").Append(N(r.X)).Append(',').Append(N(r.Y));
+            }
+            if (r.Width != 0 || r.Height != 0)
+            {
+                sb.Append(" size=").Append(N(r.Width)).Append('x').Append(N(r.Height));
+            }
+            if (r.Visibility != null && !string.Equals(r.Visibility, "Visible", StringComparison.Ordinal))
+            {
+                sb.Append(" vis=").Append(r.Visibility);
+            }
+            if (r.Opacity != 1)
+            {
+                sb.Append(" op=").Append(N(r.Opacity));
+            }
             if (r.Cache != null)
             {
                 sb.Append(" cache=").Append(r.Cache);
-                if (r.CacheScale > 0) sb.Append('@').Append(N(r.CacheScale));
+                if (r.CacheScale > 0)
+                {
+                    sb.Append('@').Append(N(r.CacheScale));
+                }
             }
-            if (r.Transform != null) sb.Append(" tf=").Append(r.Transform);
-            if (r.Clip) sb.Append(" clip");
-            if (r.HasDrawing) sb.Append(" drawing=").Append(r.DrawingBounds.ToString()).Append(" geo=").Append(I(r.GeometryDrawings)).Append('/').Append(I(r.Geometries));
+            if (r.Transform != null)
+            {
+                sb.Append(" tf=").Append(r.Transform);
+            }
+            if (r.Clip)
+            {
+                sb.Append(" clip");
+            }
+            if (r.HasDrawing)
+            {
+                sb.Append(" drawing=").Append(r.DrawingBounds.ToString()).Append(" geo=").Append(I(r.GeometryDrawings)).Append('/').Append(I(r.Geometries));
+            }
             sb.Append('\n');
         }
 
@@ -91,7 +151,10 @@ namespace FastNodes.Core
         {
             if (m12 == 0 && m21 == 0 && m11 == m22)
             {
-                if (m11 == 1) return ox == 0 && oy == 0 ? null : "T(" + N(ox) + "," + N(oy) + ")";
+                if (m11 == 1)
+                {
+                    return ox == 0 && oy == 0 ? null : "T(" + N(ox) + "," + N(oy) + ")";
+                }
                 return "S(" + N(m11) + ") T(" + N(ox) + "," + N(oy) + ")";
             }
             return "M(" + N(m11) + "," + N(m12) + "," + N(m21) + "," + N(m22) + "," + N(ox) + "," + N(oy) + ")";

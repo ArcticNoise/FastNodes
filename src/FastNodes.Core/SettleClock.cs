@@ -23,8 +23,14 @@ namespace FastNodes.Core
         /// </param>
         public SettleClock(double delayMs, int framesToShow = 2)
         {
-            if (!(delayMs >= 0) || double.IsInfinity(delayMs)) throw new ArgumentOutOfRangeException(nameof(delayMs));
-            if (framesToShow < 0) throw new ArgumentOutOfRangeException(nameof(framesToShow));
+            if (!(delayMs >= 0) || double.IsInfinity(delayMs))
+            {
+                throw new ArgumentOutOfRangeException(nameof(delayMs));
+            }
+            if (framesToShow < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(framesToShow));
+            }
             _delayMs = delayMs;
             _framesToShow = framesToShow;
         }
@@ -46,7 +52,10 @@ namespace FastNodes.Core
         /// <summary>A frame started at <paramref name="now"/>.</summary>
         public void Frame(double now)
         {
-            if (_framesLeft <= 0) return;
+            if (_framesLeft <= 0)
+            {
+                return;
+            }
             _framesLeft--;
             _quietSince = now;
         }
@@ -54,15 +63,24 @@ namespace FastNodes.Core
         /// <summary>Milliseconds until <see cref="TrySettle"/> can succeed; 0 when it can now, infinity while frames are pending.</summary>
         public double Remaining(double now)
         {
-            if (!Settling) return 0;
-            if (_framesLeft > 0) return double.PositiveInfinity;
+            if (!Settling)
+            {
+                return 0;
+            }
+            if (_framesLeft > 0)
+            {
+                return double.PositiveInfinity;
+            }
             return Math.Max(0, _delayMs - (now - _quietSince));
         }
 
         /// <summary>Ends the gesture if it has been quiet long enough. Returns true once per gesture, when it settles.</summary>
         public bool TrySettle(double now)
         {
-            if (!Settling || _framesLeft > 0 || now - _quietSince < _delayMs) return false;
+            if (!Settling || _framesLeft > 0 || now - _quietSince < _delayMs)
+            {
+                return false;
+            }
             Settling = false;
             return true;
         }

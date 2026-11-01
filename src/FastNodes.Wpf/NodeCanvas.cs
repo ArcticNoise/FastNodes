@@ -27,14 +27,23 @@ namespace FastNodes
             if (editor != null)
             {
                 editor.NodesHost = this;
-                if (editor.RealizesAllNodes) RealizeAll(editor.Items.Count);
+                if (editor.RealizesAllNodes)
+                {
+                    RealizeAll(editor.Items.Count);
+                }
             }
             _inLayout = true;
             foreach (UIElement child in children)
+            {
                 child?.Measure(Infinite);
+            }
             _inLayout = false;
             var d = Diagnostics;
-            if (d != null) { d.CanvasMeasures++; d.CanvasMeasureMs += EditorDiagnostics.Since(t); }
+            if (d != null)
+            {
+                d.CanvasMeasures++;
+                d.CanvasMeasureMs += EditorDiagnostics.Since(t);
+            }
             return default;
         }
 
@@ -44,31 +53,56 @@ namespace FastNodes
             _inLayout = true;
             foreach (UIElement child in InternalChildren)
             {
-                if (child == null) continue;
+                if (child == null)
+                {
+                    continue;
+                }
                 Point at = child is NodeContainer c ? c.Location : default;
                 child.Arrange(new Rect(at, child.DesiredSize));
             }
             _inLayout = false;
             var d = Diagnostics;
-            if (d != null) { d.CanvasArranges++; d.CanvasArrangeMs += EditorDiagnostics.Since(t); }
+            if (d != null)
+            {
+                d.CanvasArranges++;
+                d.CanvasArrangeMs += EditorDiagnostics.Since(t);
+            }
             return finalSize;
         }
 
         private void RealizeAll(int count)
         {
-            if (InternalChildren.Count >= count) return;
+            if (InternalChildren.Count >= count)
+            {
+                return;
+            }
             var gen = ItemContainerGenerator;
-            if (gen == null) return;
+            if (gen == null)
+            {
+                return;
+            }
             // Every item before index i is realized by the time i is reached, so i is also the child index.
             using (gen.StartAt(gen.GeneratorPositionFromIndex(0), GeneratorDirection.Forward, true))
             {
                 for (int i = 0; i < count; i++)
                 {
                     var child = gen.GenerateNext(out bool isNew) as UIElement;
-                    if (child == null) break;
-                    if (!isNew) continue;
-                    if (i >= InternalChildren.Count) AddInternalChild(child);
-                    else InsertInternalChild(i, child);
+                    if (child == null)
+                    {
+                        break;
+                    }
+                    if (!isNew)
+                    {
+                        continue;
+                    }
+                    if (i >= InternalChildren.Count)
+                    {
+                        AddInternalChild(child);
+                    }
+                    else
+                    {
+                        InsertInternalChild(i, child);
+                    }
                     gen.PrepareItemContainer(child);
                 }
             }
@@ -79,15 +113,27 @@ namespace FastNodes
         {
             var children = InternalChildren;
             var gen = ItemContainerGenerator;
-            if (gen == null) return null;
+            if (gen == null)
+            {
+                return null;
+            }
             GeneratorPosition pos = gen.GeneratorPositionFromIndex(index);
             int childIndex = pos.Offset == 0 ? pos.Index : pos.Index + 1;
             using (gen.StartAt(pos, GeneratorDirection.Forward, true))
             {
                 var child = gen.GenerateNext(out bool isNew) as UIElement;
-                if (child == null || !isNew) return child;
-                if (childIndex >= children.Count) AddInternalChild(child);
-                else InsertInternalChild(childIndex, child);
+                if (child == null || !isNew)
+                {
+                    return child;
+                }
+                if (childIndex >= children.Count)
+                {
+                    AddInternalChild(child);
+                }
+                else
+                {
+                    InsertInternalChild(childIndex, child);
+                }
                 gen.PrepareItemContainer(child);
                 return child;
             }
@@ -97,7 +143,10 @@ namespace FastNodes
         internal void Derealize(UIElement child)
         {
             int i = InternalChildren.IndexOf(child);
-            if (i < 0) return;
+            if (i < 0)
+            {
+                return;
+            }
             ItemContainerGenerator.Remove(new GeneratorPosition(i, 0), 1);
             RemoveInternalChildRange(i, 1);
         }
@@ -109,10 +158,16 @@ namespace FastNodes
                 case System.Collections.Specialized.NotifyCollectionChangedAction.Remove:
                 case System.Collections.Specialized.NotifyCollectionChangedAction.Replace:
                 case System.Collections.Specialized.NotifyCollectionChangedAction.Move:
-                    if (args.ItemUICount > 0) RemoveInternalChildRange(args.Position.Index, args.ItemUICount);
+                    if (args.ItemUICount > 0)
+                    {
+                        RemoveInternalChildRange(args.Position.Index, args.ItemUICount);
+                    }
                     break;
                 case System.Collections.Specialized.NotifyCollectionChangedAction.Reset:
-                    if (InternalChildren.Count > 0) RemoveInternalChildRange(0, InternalChildren.Count);
+                    if (InternalChildren.Count > 0)
+                    {
+                        RemoveInternalChildRange(0, InternalChildren.Count);
+                    }
                     break;
             }
             base.OnItemsChanged(sender, args);
@@ -128,9 +183,15 @@ namespace FastNodes
             if (!_inLayout && IsArrangeValid && IsMeasureValid && child.IsMeasureValid && child.IsArrangeValid)
             {
                 child.Arrange(new Rect(child.Location, child.DesiredSize));
-                if (diagnostics != null) diagnostics.DirectArranges++;
+                if (diagnostics != null)
+                {
+                    diagnostics.DirectArranges++;
+                }
             }
-            else InvalidateArrange();
+            else
+            {
+                InvalidateArrange();
+            }
         }
     }
 }

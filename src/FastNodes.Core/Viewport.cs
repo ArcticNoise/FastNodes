@@ -13,7 +13,10 @@ namespace FastNodes.Core
 
         public Viewport(double zoom, Vec offset)
         {
-            if (!(zoom > 0) || double.IsInfinity(zoom)) throw new ArgumentOutOfRangeException(nameof(zoom), zoom, "Zoom must be a positive finite number.");
+            if (!(zoom > 0) || double.IsInfinity(zoom))
+            {
+                throw new ArgumentOutOfRangeException(nameof(zoom), zoom, "Zoom must be a positive finite number.");
+            }
             Zoom = zoom;
             Offset = offset;
         }

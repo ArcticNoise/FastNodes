@@ -9,7 +9,10 @@ public class PerfBudgetTests
     private static FrameTimeStats Frames(double each, int count = 100, double spike = 0, int spikes = 0)
     {
         var s = new FrameTimeStats(count);
-        for (int i = 0; i < count; i++) s.Add(i < spikes ? spike : each);
+        for (int i = 0; i < count; i++)
+        {
+            s.Add(i < spikes ? spike : each);
+        }
         return s;
     }
 

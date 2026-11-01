@@ -31,7 +31,10 @@ public class IndexBench
     {
         _hits.Clear();
         _graph.QueryConnections(_viewport, _hits);
-        if (_hits.Count == 0) throw new InvalidOperationException("viewport query found nothing");
+        if (_hits.Count == 0)
+        {
+            throw new InvalidOperationException("viewport query found nothing");
+        }
         return _hits.Count;
     }
 

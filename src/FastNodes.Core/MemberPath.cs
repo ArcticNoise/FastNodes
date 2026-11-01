@@ -18,14 +18,20 @@ namespace FastNodes.Core
 
         public MemberPath(string path)
         {
-            if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("Path must not be empty.", nameof(path));
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                throw new ArgumentException("Path must not be empty.", nameof(path));
+            }
             Path = path;
             string[] names = path.Split('.');
             _segments = new Segment[names.Length];
             for (int i = 0; i < names.Length; i++)
             {
                 string name = names[i].Trim();
-                if (name.Length == 0) throw new ArgumentException($"Path '{path}' has an empty segment.", nameof(path));
+                if (name.Length == 0)
+                {
+                    throw new ArgumentException($"Path '{path}' has an empty segment.", nameof(path));
+                }
                 _segments[i] = new Segment(name);
             }
         }
@@ -36,7 +42,9 @@ namespace FastNodes.Core
         {
             object? current = source;
             for (int i = 0; i < _segments.Length && current != null; i++)
+            {
                 current = _segments[i].Read(current);
+            }
             return current;
         }
 
@@ -46,8 +54,13 @@ namespace FastNodes.Core
         {
             object? current = source;
             for (int i = 0; i < _segments.Length - 1 && current != null; i++)
+            {
                 current = _segments[i].Read(current);
-            if (current == null) return false;
+            }
+            if (current == null)
+            {
+                return false;
+            }
             _segments[_segments.Length - 1].Write(current, value);
             return true;
         }
@@ -75,7 +88,9 @@ namespace FastNodes.Core
                 {
                     PropertyInfo? prop = type.GetProperty(_name, BindingFlags.Public | BindingFlags.Instance);
                     if (prop == null || !prop.CanWrite || prop.GetSetMethod() == null || prop.GetIndexParameters().Length != 0)
+                    {
                         throw new InvalidOperationException($"Type '{type.FullName}' has no writable public property '{_name}'.");
+                    }
                     var o = Expression.Parameter(typeof(object), "o");
                     var v = Expression.Parameter(typeof(object), "v");
                     var body = Expression.Assign(Expression.Property(Expression.Convert(o, type), prop), Expression.Convert(v, prop.PropertyType));
@@ -105,7 +120,9 @@ namespace FastNodes.Core
             {
                 PropertyInfo? prop = type.GetProperty(_name, BindingFlags.Public | BindingFlags.Instance);
                 if (prop == null || !prop.CanRead || prop.GetIndexParameters().Length != 0)
+                {
                     throw new InvalidOperationException($"Type '{type.FullName}' has no readable public property '{_name}'.");
+                }
                 var p = Expression.Parameter(typeof(object), "o");
                 var body = Expression.Convert(Expression.Property(Expression.Convert(p, type), prop), typeof(object));
                 return Expression.Lambda<Func<object, object?>>(body, p).Compile();

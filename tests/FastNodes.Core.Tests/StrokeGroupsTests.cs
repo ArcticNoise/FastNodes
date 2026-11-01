@@ -22,7 +22,10 @@ public class StrokeGroupsTests
     public void Without_batching_every_item_is_its_own_group()
     {
         var g = new StrokeGroups<string> { Batch = false };
-        for (int i = 0; i < 5; i++) Assert.Equal(i, g.Add("red", out _));
+        for (int i = 0; i < 5; i++)
+        {
+            Assert.Equal(i, g.Add("red", out _));
+        }
         Assert.Equal(5, g.Count);
         g.Clear();
         Assert.Equal(0, g.Count);

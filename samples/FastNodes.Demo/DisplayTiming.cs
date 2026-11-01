@@ -19,7 +19,11 @@ namespace FastNodes.Demo
             MonitorEnumProc proc = (IntPtr monitor, IntPtr dc, ref NativeRect rect, IntPtr data) =>
             {
                 var info = new MonitorInfoEx { Size = Marshal.SizeOf<MonitorInfoEx>() };
-                if (!GetMonitorInfo(monitor, ref info)) { lines.Add(ScenarioReport.Line($"MONITOR #{index++} info unavailable")); return true; }
+                if (!GetMonitorInfo(monitor, ref info))
+                {
+                    lines.Add(ScenarioReport.Line($"MONITOR #{index++} info unavailable"));
+                    return true;
+                }
                 var mode = new DevMode { dmSize = (ushort)Marshal.SizeOf<DevMode>() };
                 bool hasMode = EnumDisplaySettings(info.Device, EnumCurrentSettings, ref mode);
                 uint dpiX = 0, dpiY = 0;
@@ -37,9 +41,14 @@ namespace FastNodes.Demo
             EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, proc, IntPtr.Zero);
             GC.KeepAlive(proc);
             if (Dwm(out var t))
+            {
                 lines.Add(ScenarioReport.Line(
                     $"DWM refresh={t.RateRefreshNum}/{t.RateRefreshDen} period={PeriodMs(t):F3}ms compose={t.RateComposeNum}/{t.RateComposeDen} struct={Marshal.SizeOf<DwmTimingInfo>()}B"));
-            else lines.Add(ScenarioReport.Line($"DWM timing unavailable struct={Marshal.SizeOf<DwmTimingInfo>()}B"));
+            }
+            else
+            {
+                lines.Add(ScenarioReport.Line($"DWM timing unavailable struct={Marshal.SizeOf<DwmTimingInfo>()}B"));
+            }
             return lines;
         }
 

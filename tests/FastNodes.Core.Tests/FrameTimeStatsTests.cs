@@ -9,7 +9,10 @@ public class FrameTimeStatsTests
     public void Summaries_match_hand_computed_values()
     {
         var s = new FrameTimeStats(100);
-        for (int i = 1; i <= 100; i++) s.Add(i);
+        for (int i = 1; i <= 100; i++)
+        {
+            s.Add(i);
+        }
         Assert.Equal(50.5, s.Mean, 9);
         Assert.Equal(50, s.Percentile(50));
         Assert.Equal(95, s.Percentile(95));
@@ -24,7 +27,10 @@ public class FrameTimeStatsTests
     public void Ring_keeps_only_the_latest_samples()
     {
         var s = new FrameTimeStats(3);
-        foreach (var v in new double[] { 100, 1, 2, 3 }) s.Add(v);
+        foreach (var v in new double[] { 100, 1, 2, 3 })
+        {
+            s.Add(v);
+        }
         Assert.Equal(3, s.Count);
         Assert.Equal(4, s.TotalAdded);
         Assert.Equal(3, s.Max);

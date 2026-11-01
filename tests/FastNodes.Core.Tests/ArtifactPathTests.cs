@@ -11,8 +11,14 @@ public class ArtifactPathTests
 {
     public static IEnumerable<object[]> WindowsInvalidChars()
     {
-        foreach (char c in "<>:\"/\\|?*") yield return new object[] { c };
-        for (int c = 0; c < 32; c++) yield return new object[] { (char)c };
+        foreach (char c in "<>:\"/\\|?*")
+        {
+            yield return new object[] { c };
+        }
+        for (int c = 0; c < 32; c++)
+        {
+            yield return new object[] { (char)c };
+        }
     }
 
     [Theory]
@@ -50,7 +56,10 @@ public class ArtifactPathTests
         }
         finally
         {
-            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
         }
     }
 
@@ -65,12 +74,21 @@ public class ArtifactPathTests
         var bad = new List<string>();
         foreach (string file in Directory.EnumerateFiles(demo, "*.cs", SearchOption.AllDirectories))
         {
-            if (file.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal)) continue;
+            if (file.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                continue;
+            }
             string[] lines = File.ReadAllLines(file);
             for (int i = 0; i < lines.Length; i++)
+            {
                 foreach (string args in CombineArguments(lines[i]))
+                {
                     if (args.Contains("$\"", StringComparison.Ordinal) || args.Contains('+', StringComparison.Ordinal))
+                    {
                         bad.Add(FormattableString.Invariant($"{Path.GetFileName(file)}:{i + 1}: {lines[i].Trim()}"));
+                    }
+                }
+            }
         }
         Assert.True(bad.Count == 0, "Build artifact names with ArtifactPath.For, not Path.Combine:\n" + string.Join("\n", bad));
     }
@@ -84,8 +102,14 @@ public class ArtifactPathTests
             int start = at + call.Length, depth = 1, j = start;
             for (; j < line.Length && depth > 0; j++)
             {
-                if (line[j] == '(') depth++;
-                else if (line[j] == ')') depth--;
+                if (line[j] == '(')
+                {
+                    depth++;
+                }
+                else if (line[j] == ')')
+                {
+                    depth--;
+                }
             }
             yield return line.Substring(start, Math.Max(0, j - 1 - start));
         }
@@ -94,7 +118,10 @@ public class ArtifactPathTests
     private static string RepoRoot()
     {
         var d = new DirectoryInfo(AppContext.BaseDirectory);
-        while (d != null && !File.Exists(Path.Combine(d.FullName, "Directory.Build.props"))) d = d.Parent;
+        while (d != null && !File.Exists(Path.Combine(d.FullName, "Directory.Build.props")))
+        {
+            d = d.Parent;
+        }
         return d?.FullName ?? throw new InvalidOperationException("repo root not found");
     }
 }

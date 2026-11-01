@@ -41,7 +41,10 @@ namespace FastNodes.Demo
         public LoadTimeline(NodeGraphView editor)
         {
             _ed = editor;
-            if (_registered) return;
+            if (_registered)
+            {
+                return;
+            }
             _registered = true;
             EventManager.RegisterClassHandler(typeof(FrameworkElement), FrameworkElement.LoadedEvent, new RoutedEventHandler((s, e) => _active?.OnLoaded()), true);
         }
@@ -106,11 +109,17 @@ namespace FastNodes.Demo
             int checkedNodes = 0, withPeer = 0;
             foreach (var item in _ed.Items)
             {
-                if (checkedNodes >= 50) break;
+                if (checkedNodes >= 50)
+                {
+                    break;
+                }
                 if (_ed.ItemContainerGenerator.ContainerFromItem(item) is UIElement c)
                 {
                     checkedNodes++;
-                    if (UIElementAutomationPeer.FromElement(c) != null) withPeer++;
+                    if (UIElementAutomationPeer.FromElement(c) != null)
+                    {
+                        withPeer++;
+                    }
                 }
             }
             return string.Create(CultureInfo.InvariantCulture,
@@ -135,34 +144,56 @@ namespace FastNodes.Demo
         private void OnStatus(object? sender, EventArgs e)
         {
             var status = _ed.ItemContainerGenerator.Status;
-            if (status == GeneratorStatus.GeneratingContainers && !_genStarted) { _genStarted = true; Mark("generate_start"); }
-            else if (status == GeneratorStatus.ContainersGenerated && _genStarted) Mark("generate_end");
+            if (status == GeneratorStatus.GeneratingContainers && !_genStarted)
+            {
+                _genStarted = true;
+                Mark("generate_start");
+            }
+            else if (status == GeneratorStatus.ContainersGenerated && _genStarted)
+            {
+                Mark("generate_end");
+            }
         }
 
         private void OnLayout(object? sender, EventArgs e)
         {
-            if (++_layouts <= MaxLayoutMarks) Mark(string.Create(CultureInfo.InvariantCulture, $"layout_updated#{_layouts}"));
+            if (++_layouts <= MaxLayoutMarks)
+            {
+                Mark(string.Create(CultureInfo.InvariantCulture, $"layout_updated#{_layouts}"));
+            }
         }
 
         private void OnRendering(object? sender, EventArgs e)
         {
             // Rendering can fire more than once per frame; RenderingTime only advances on real frames.
             var t = ((RenderingEventArgs)e).RenderingTime;
-            if (t == _lastRenderingTime) return;
+            if (t == _lastRenderingTime)
+            {
+                return;
+            }
             _lastRenderingTime = t;
-            if (++_renders <= MaxRenderMarks) Mark(string.Create(CultureInfo.InvariantCulture, $"rendering#{_renders}"));
+            if (++_renders <= MaxRenderMarks)
+            {
+                Mark(string.Create(CultureInfo.InvariantCulture, $"rendering#{_renders}"));
+            }
         }
 
         private void OnLoaded()
         {
-            if (_loaded++ == 0) Mark("loaded_first");
+            if (_loaded++ == 0)
+            {
+                Mark("loaded_first");
+            }
             _loadedLastT = Ms();
         }
 
         /// <summary>The last Loaded event of a run so far, as a note: a marker per event would cost more than the events.</summary>
         private void ReportLoaded()
         {
-            if (_loaded == _loadedReported) return;
+            if (_loaded == _loadedReported)
+            {
+                return;
+            }
             _loadedReported = _loaded;
             _marks.Add(string.Create(CultureInfo.InvariantCulture, $"loaded_last t={_loadedLastT:F1}ms events={_loaded}"));
         }
@@ -172,10 +203,16 @@ namespace FastNodes.Demo
 
         private void OnOpEnded(object? sender, DispatcherHookEventArgs e)
         {
-            if (!_ops.TryGetValue(e.Operation, out var start)) return;
+            if (!_ops.TryGetValue(e.Operation, out var start))
+            {
+                return;
+            }
             _ops.Remove(e.Operation);
             double dur = Ms() - start.T;
-            if (dur < LongOpMs) return;
+            if (dur < LongOpMs)
+            {
+                return;
+            }
             ReportLoaded();
             Mark(string.Create(CultureInfo.InvariantCulture,
                 $"op_end[{e.Operation.Priority}] began={start.T:F1}ms ran={dur:F1}ms op_alloc={(GC.GetAllocatedBytesForCurrentThread() - start.Alloc) / 1048576.0:F1}MB"));

@@ -23,7 +23,10 @@ namespace FastNodes.Playground
 
         public NodeLayout? Describe(object item)
         {
-            if (!(item is StressNode n)) return null;
+            if (!(item is StressNode n))
+            {
+                return null;
+            }
             var specs = new SocketSpec[8];
             for (int i = 0; i < 4; i++)
             {
@@ -72,7 +75,10 @@ namespace FastNodes.Playground
         private static void DrawSocket(DrawingContext dc, SocketViewModel s, Point center, NodeDrawContext context)
         {
             var brush = s.Brush;
-            if (!SocketPens.TryGetValue(brush, out var pen)) SocketPens[brush] = pen = FrozenPen(brush, SocketBorder);
+            if (!SocketPens.TryGetValue(brush, out var pen))
+            {
+                SocketPens[brush] = pen = FrozenPen(brush, SocketBorder);
+            }
             double r = (SocketSize - SocketBorder) / 2;
             dc.DrawEllipse(context.IsConnected(s) ? brush : SocketFill, pen, center, r, r);
         }

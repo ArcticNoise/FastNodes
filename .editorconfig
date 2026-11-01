@@ -18,3 +18,9 @@ dotnet_diagnostic.MA0076.severity = error   # implicit culture-sensitive ToStrin
 MA0011.exclude_tostring_methods = false
 MA0075.exclude_tostring_methods = false
 MA0076.exclude_tostring_methods = false
+
+# Control-statement bodies (if, else, for, foreach, while, do, using, lock, fixed) are always braced blocks on their own lines.
+# EnforceCodeStyleInBuild in Directory.Build.props makes the build report IDE0011.
+csharp_prefer_braces = true:warning
+dotnet_diagnostic.IDE0011.severity = warning
+csharp_new_line_before_open_brace = all

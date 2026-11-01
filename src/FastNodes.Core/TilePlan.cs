@@ -69,12 +69,19 @@ namespace FastNodes.Core
         /// <summary>Appends every tile that intersects <paramref name="area"/>, row by row.</summary>
         public static void Enumerate(Box area, double worldSize, List<TileKey> into)
         {
-            if (!(worldSize > 0)) throw new ArgumentOutOfRangeException(nameof(worldSize), worldSize, "Tile size must be positive.");
+            if (!(worldSize > 0))
+            {
+                throw new ArgumentOutOfRangeException(nameof(worldSize), worldSize, "Tile size must be positive.");
+            }
             int x0 = (int)Math.Floor(area.X / worldSize), x1 = (int)Math.Ceiling(area.Right / worldSize) - 1;
             int y0 = (int)Math.Floor(area.Y / worldSize), y1 = (int)Math.Ceiling(area.Bottom / worldSize) - 1;
             for (int y = y0; y <= Math.Max(y0, y1); y++)
+            {
                 for (int x = x0; x <= Math.Max(x0, x1); x++)
+                {
                     into.Add(new TileKey(x, y));
+                }
+            }
         }
 
         /// <summary>Sorts tiles nearest the view centre first; tiles that intersect the view come before margin tiles.</summary>
@@ -84,7 +91,10 @@ namespace FastNodes.Core
             keys.Sort((a, b) =>
             {
                 bool va = TileBox(a, worldSize).Intersects(view), vb = TileBox(b, worldSize).Intersects(view);
-                if (va != vb) return va ? -1 : 1;
+                if (va != vb)
+                {
+                    return va ? -1 : 1;
+                }
                 return Distance2(a, c, worldSize).CompareTo(Distance2(b, c, worldSize));
             });
         }
@@ -109,13 +119,22 @@ namespace FastNodes.Core
         /// </summary>
         public static double ChooseScale(double drawn, double wanted, bool settled, bool building = false)
         {
-            if (!(drawn > 0)) return wanted;
+            if (!(drawn > 0))
+            {
+                return wanted;
+            }
             double r = wanted / drawn;
             // Pinned for the whole gesture. Giving way past BuildingStretch (Task F) started a coarse level mid-gesture whose
             // dense 512 px tiles rasterized on the render thread during the zoom (Task I: zoom-out p95 +10 ms, 170 ms frames).
             // The settle still keeps whichever level shows more of the view (KeepsBuildingLevel), which fixed V's wires.
-            if (building && !settled) return drawn;
-            if (settled) return LayerCache.ScaleDiffers(drawn, wanted) ? wanted : drawn;
+            if (building && !settled)
+            {
+                return drawn;
+            }
+            if (settled)
+            {
+                return LayerCache.ScaleDiffers(drawn, wanted) ? wanted : drawn;
+            }
             return r >= LayerCache.SharpenStretch || r <= 1 / LayerCache.SharpenStretch ? wanted : drawn;
         }
     }

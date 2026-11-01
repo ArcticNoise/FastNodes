@@ -353,9 +353,15 @@ public class InteractionTests
         _c.Wheel(cursor, 120);
         Assert.True(_c.Viewport.Zoom > 1);
         Assert.Equal(before.X, _c.Viewport.ScreenToWorld(cursor).X, 9);
-        for (int i = 0; i < 100; i++) _c.Wheel(cursor, 120);
+        for (int i = 0; i < 100; i++)
+        {
+            _c.Wheel(cursor, 120);
+        }
         Assert.Equal(_c.Options.MaxZoom, _c.Viewport.Zoom);
-        for (int i = 0; i < 200; i++) _c.Wheel(cursor, -120);
+        for (int i = 0; i < 200; i++)
+        {
+            _c.Wheel(cursor, -120);
+        }
         Assert.Equal(_c.Options.MinZoom, _c.Viewport.Zoom);
     }
 

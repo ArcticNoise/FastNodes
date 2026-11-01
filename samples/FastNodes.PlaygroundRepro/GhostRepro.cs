@@ -24,7 +24,11 @@ namespace FastNodes.Playground
         internal static void Init()
         {
             EventManager.RegisterClassHandler(typeof(MainWindow), FrameworkElement.LoadedEvent,
-                new RoutedEventHandler((s, e) => { var w = (MainWindow)s; if (!_started) { _started = true; _ = Run(w); } }));
+                new RoutedEventHandler((s, e) => { var w = (MainWindow)s; if (!_started)
+                {
+                    _started = true;
+                    _ = Run(w);
+                } }));
         }
 
         private static bool _started;
@@ -62,11 +66,22 @@ namespace FastNodes.Playground
                 w.Activate(); await Frames(3);
                 Log("before-drag " + State(ed));
                 var hwnd = new WindowInteropHelper(w).Handle;
-                if (GetForegroundWindow() != hwnd) { w.WindowState = WindowState.Minimized; await Frames(5); w.WindowState = WindowState.Normal; w.Activate(); await Frames(10); }
+                if (GetForegroundWindow() != hwnd)
+                {
+                    w.WindowState = WindowState.Minimized;
+                    await Frames(5);
+                    w.WindowState = WindowState.Normal;
+                    w.Activate();
+                    await Frames(10);
+                }
                 // Topmost: a click at the grip lands in our own window even if another one keeps the focus.
                 bool ours = GetAncestor(WindowFromPoint(new POINT { X = (int)grip.X, Y = (int)grip.Y }), 2) == hwnd;
                 Log(F($"foreground={GetForegroundWindow() == hwnd} under-cursor-ours={ours}"));
-                if (!ours) { Log("ABORT grip not over our window"); return; }
+                if (!ours)
+                {
+                    Log("ABORT grip not over our window");
+                    return;
+                }
                 // Crop around the node's start: wires drawn there at the old position are the ghost.
                 var c0 = ed.WorldToScreen(new Point(node.Position.X, node.Position.Y));
                 double dpi = PresentationSource.FromVisual(ed)!.CompositionTarget!.TransformToDevice.M11;
@@ -78,13 +93,21 @@ namespace FastNodes.Playground
                 await Frames(5);
                 CompositionTarget.Rendering += FrameGrab;
                 SetCursorPos((int)grip.X - 3, (int)grip.Y - 3); await Frames(3);
-                for (int i = 1; i <= 12; i++) { SetCursorPos((int)grip.X - i * 60 / 12, (int)grip.Y - i * 160 / 12); await Frames(2); }
+                for (int i = 1; i <= 12; i++)
+                {
+                    SetCursorPos((int)grip.X - i * 60 / 12, (int)grip.Y - i * 160 / 12);
+                    await Frames(2);
+                }
                 int moveFrames = frames.Count;
                 await Frames(60); // hold still: every later frame should equal the settled picture
                 CompositionTarget.Rendering -= FrameGrab;
                 mouse_event(LeftUp, 0, 0, 0, UIntPtr.Zero);
                 Log(F($"moved to {node.Position} move-frames={moveFrames}"));
-                if (node.Position == new Point(0, 0)) { Log("ABORT drag did not move the node"); return; }
+                if (node.Position == new Point(0, 0))
+                {
+                    Log("ABORT drag did not move the node");
+                    return;
+                }
                 var shots = new (string, byte[])[4];
                 shots[0] = ("release", Grab(ed, "01-release"));
                 await Task.Delay(250); await Frames(2);
@@ -100,7 +123,9 @@ namespace FastNodes.Playground
                 await Task.Delay(1500); await Frames(90);
                 var fresh = Grab(ed, "05-fresh");
                 foreach (var (when, px) in shots)
+                {
                     Log(F($"GHOST {when} differing-pixels={Diff(px, fresh)} of {px.Length / 4}"));
+                }
                 var freshCrop = Crop(fresh, (int)Math.Round(ed.ActualWidth * dpi));
                 for (int i = 0; i < frames.Count; i++)
                 {
@@ -121,7 +146,10 @@ namespace FastNodes.Playground
             int left = n;
             void H(object? s, EventArgs e)
             {
-                if (--left > 0) return;
+                if (--left > 0)
+                {
+                    return;
+                }
                 CompositionTarget.Rendering -= H;
                 Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() => tcs.TrySetResult(true)));
             }
@@ -147,7 +175,20 @@ namespace FastNodes.Playground
                 var dr = VisualTreeHelper.GetDrawing(v);
                 sb.Append(F($" L{i}[own={(dr == null ? "none" : dr.Bounds.ToString(CultureInfo.InvariantCulture))} cache={v.CacheMode != null} kids={v.Children.Count}"));
                 foreach (Visual k in v.Children)
-                    if (k is ContainerVisual cv) { int hid = 0; foreach (Visual t in cv.Children) if (((DrawingVisual)t).Opacity == 0) hid++; sb.Append(F($" root:{cv.Children.Count}/hidden{hid}")); }
+                {
+                    if (k is ContainerVisual cv)
+                    {
+                        int hid = 0;
+                        foreach (Visual t in cv.Children)
+                    {
+                        if (((DrawingVisual)t).Opacity == 0)
+                    {
+                        hid++;
+                    }
+                    }
+                        sb.Append(F($" root:{cv.Children.Count}/hidden{hid}"));
+                    }
+                }
                 sb.Append(']');
             }
             return sb.ToString();
@@ -175,7 +216,10 @@ namespace FastNodes.Playground
             bgra.CopyPixels(px, w * 4, 0);
             var enc = new PngBitmapEncoder();
             enc.Frames.Add(BitmapFrame.Create(bgra));
-            using (var fs = File.Create(Path.Combine(_dir, name + ".png"))) enc.Save(fs);
+            using (var fs = File.Create(Path.Combine(_dir, name + ".png")))
+            {
+                enc.Save(fs);
+            }
             return px;
         }
 
@@ -185,14 +229,22 @@ namespace FastNodes.Playground
         {
             int diff = 0;
             for (int i = 0; i < a.Length && i < b.Length; i += 4)
-                if (Math.Abs(a[i] - b[i]) + Math.Abs(a[i + 1] - b[i + 1]) + Math.Abs(a[i + 2] - b[i + 2]) > 48) diff++;
+            {
+                if (Math.Abs(a[i] - b[i]) + Math.Abs(a[i + 1] - b[i + 1]) + Math.Abs(a[i + 2] - b[i + 2]) > 48)
+                {
+                    diff++;
+                }
+            }
             return diff;
         }
 
         private static byte[] Crop(byte[] full, int width)
         {
             var o = new byte[_crop.Width * _crop.Height * 4];
-            for (int y = 0; y < _crop.Height; y++) Buffer.BlockCopy(full, ((_crop.Y + y) * width + _crop.X) * 4, o, y * _crop.Width * 4, _crop.Width * 4);
+            for (int y = 0; y < _crop.Height; y++)
+            {
+                Buffer.BlockCopy(full, ((_crop.Y + y) * width + _crop.X) * 4, o, y * _crop.Width * 4, _crop.Width * 4);
+            }
             return o;
         }
 

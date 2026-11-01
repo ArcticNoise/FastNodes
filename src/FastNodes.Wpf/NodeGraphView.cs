@@ -496,7 +496,10 @@ namespace FastNodes
                 _settleTimer.Tick += (_, __) => OnSettleTimer();
             }
             // A new gesture picks up a changed ZoomSettleDelay.
-            if (_settle == null || !_settle.Settling) _settle = new SettleClock(ZoomSettleDelay.TotalMilliseconds);
+            if (_settle == null || !_settle.Settling)
+            {
+                _settle = new SettleClock(ZoomSettleDelay.TotalMilliseconds);
+            }
             _settleTimer.Stop();
             double now = NowMs();
             _settle.Step(now);
@@ -515,11 +518,20 @@ namespace FastNodes
         /// <summary>Called at the start of each frame: a frame after a zoom step restarts the settle countdown.</summary>
         private void OnSettleFrame()
         {
-            if (_settle == null || !_settle.WaitingForFrames) return;
+            if (_settle == null || !_settle.WaitingForFrames)
+            {
+                return;
+            }
             double now = NowMs();
             _settle.Frame(now);
-            if (_settle.WaitingForFrames) Schedule();
-            else StartSettleTimer(_settle.Remaining(now));
+            if (_settle.WaitingForFrames)
+            {
+                Schedule();
+            }
+            else
+            {
+                StartSettleTimer(_settle.Remaining(now));
+            }
         }
 
         private void StartSettleTimer(double ms)
@@ -532,10 +544,19 @@ namespace FastNodes
         private void OnSettleTimer()
         {
             _settleTimer!.Stop();
-            if (_settle == null || !_settle.Settling || _settle.WaitingForFrames) return;
+            if (_settle == null || !_settle.Settling || _settle.WaitingForFrames)
+            {
+                return;
+            }
             double now = NowMs();
-            if (_settle.TrySettle(now)) OnZoomSettled();
-            else StartSettleTimer(_settle.Remaining(now));
+            if (_settle.TrySettle(now))
+            {
+                OnZoomSettled();
+            }
+            else
+            {
+                StartSettleTimer(_settle.Remaining(now));
+            }
         }
 
         private void OnZoomSettled()
@@ -547,7 +568,10 @@ namespace FastNodes
                 Diagnostics.CacheScaleRefreshes++;
             }
             _cullDirty = true; // resumes a cache rollout the gesture paused
-            if (_staticPlanThin) _staticDirty = true;
+            if (_staticPlanThin)
+            {
+                _staticDirty = true;
+            }
             MarkStaticIfViewEscapes();
             Schedule();
         }
@@ -584,7 +608,10 @@ namespace FastNodes
         {
             UpdateLayout();
             Box? content = _graph.ContentBounds();
-            if (!content.HasValue || ActualWidth <= 0 || ActualHeight <= 0) return;
+            if (!content.HasValue || ActualWidth <= 0 || ActualHeight <= 0)
+            {
+                return;
+            }
             _ctl.SetViewport(Viewport.FitTo(content.Value, ActualWidth, ActualHeight, padding, MinZoom, MaxZoom));
         }
 
@@ -600,7 +627,9 @@ namespace FastNodes
         public Point? GetSocketPosition(object socketItem)
         {
             if (socketItem != null && _socketIdByItem.TryGetValue(socketItem, out var s))
+            {
                 return _graph.GetSocketPosition(s).ToPoint();
+            }
             return null;
         }
 
@@ -619,7 +648,10 @@ namespace FastNodes
             _connLayer = GetTemplateChild(PartConnections) as DrawingLayer;
             _overlay = GetTemplateChild(PartOverlay) as DrawingLayer;
             SetNodeLayer(GetTemplateChild(PartNodes) as NodeDrawingLayer);
-            if (_world != null) _world.RenderTransform = _view;
+            if (_world != null)
+            {
+                _world.RenderTransform = _view;
+            }
             _staticDirty = _overlayDirty = true;
             Schedule();
         }
@@ -641,10 +673,24 @@ namespace FastNodes
             rec.DropFrame = -1;
             c.Id = id;
             SetAt(_nodes, id.Value, c);
-            foreach (var s in c.Sockets) RegisterSocket(c, s);
-            if (c.IsSelected) OnContainerSelectionChanged(c);
-            else if (rec.Layout != null && _ctl.IsSelected(id)) { _syncSelection = true; c.IsSelected = true; _syncSelection = false; }
-            if (rec.Layout == null) DeferIfLoadIsLarge(c);
+            foreach (var s in c.Sockets)
+            {
+                RegisterSocket(c, s);
+            }
+            if (c.IsSelected)
+            {
+                OnContainerSelectionChanged(c);
+            }
+            else if (rec.Layout != null && _ctl.IsSelected(id))
+            {
+                _syncSelection = true;
+                c.IsSelected = true;
+                _syncSelection = false;
+            }
+            if (rec.Layout == null)
+            {
+                DeferIfLoadIsLarge(c);
+            }
             _cullDirty = true;
             Schedule();
             Diagnostics.ContainersPrepared++;
@@ -655,15 +701,29 @@ namespace FastNodes
         {
             var c = (NodeContainer)element;
             c.SizedFrame = -1;
-            if (c.Pending) { c.Pending = false; _unrealized.Remove(c); c.Visibility = Visibility.Visible; }
+            if (c.Pending)
+            {
+                c.Pending = false;
+                _unrealized.Remove(c);
+                c.Visibility = Visibility.Visible;
+            }
             if (c.Id.HasValue)
             {
-                foreach (var s in c.Sockets) UnregisterSocket(s);
+                foreach (var s in c.Sockets)
+                {
+                    UnregisterSocket(s);
+                }
                 var id = c.Id.Value;
                 _nodes[id.Value] = null;
                 var rec = RecOf(id);
-                if (rec != null) rec.C = null;
-                if (!_derealizing) RemoveRec(rec, id);
+                if (rec != null)
+                {
+                    rec.C = null;
+                }
+                if (!_derealizing)
+                {
+                    RemoveRec(rec, id);
+                }
             }
             c.Id = null;
             c.Editor = null;
@@ -671,14 +731,20 @@ namespace FastNodes
             // A node going back to its drawing keeps its wires: its described sockets restore their anchors, and an anchor
             // that moves bumps ConnectionVersion, which redraws the static wires. A full static redraw here cost band select
             // two 300 ms frames each time the band's linger dropped controls (Task H: 45 tiles, 9000 wire draws a redraw).
-            if (!_derealizing) _staticDirty = true;
+            if (!_derealizing)
+            {
+                _staticDirty = true;
+            }
             Schedule();
             base.ClearContainerForItemOverride(element, item);
         }
 
         internal void OnContainerLocationChanged(NodeContainer c)
         {
-            if (_syncLocation || !c.Id.HasValue) return;
+            if (_syncLocation || !c.Id.HasValue)
+            {
+                return;
+            }
             if (_graph.MoveNode(c.Id.Value, c.Location.ToVec()))
             {
                 _cullDirty = true;
@@ -688,18 +754,27 @@ namespace FastNodes
 
         internal void OnContainerSizeChanged(NodeContainer c, Size size)
         {
-            if (!c.Id.HasValue) return;
+            if (!c.Id.HasValue)
+            {
+                return;
+            }
             var id = c.Id.Value;
             var b = _graph.GetNodeBounds(id);
             _graph.SetNodeBounds(id, new Box(b.X, b.Y, size.Width, size.Height));
-            if (c.SizedFrame < 0) c.SizedFrame = _frame;
+            if (c.SizedFrame < 0)
+            {
+                c.SizedFrame = _frame;
+            }
             _cullDirty = true;
             Schedule();
         }
 
         internal void OnContainerSelectionChanged(NodeContainer c)
         {
-            if (_syncSelection || !c.Id.HasValue) return;
+            if (_syncSelection || !c.Id.HasValue)
+            {
+                return;
+            }
             _ctl.SetSelected(c.Id.Value, c.IsSelected);
         }
 
@@ -709,12 +784,17 @@ namespace FastNodes
 
         internal void RegisterSocket(NodeContainer c, Socket s)
         {
-            if (!c.Id.HasValue || s.Id.HasValue) return;
+            if (!c.Id.HasValue || s.Id.HasValue)
+            {
+                return;
+            }
             object? item = s.Identity;
-            if (item == null) return;
+            if (item == null)
+            {
+                return;
+            }
             long t0 = EditorDiagnostics.Now();
-            if (_socketIdByItem.TryGetValue(item, out var described) && _graph.GetSocketNode(described) == c.Id.Value
-                && _sockets[described.Value] == null && IsDescribedSocket(described))
+            if (_socketIdByItem.TryGetValue(item, out var described) && _graph.GetSocketNode(described) == c.Id.Value && _sockets[described.Value] == null && IsDescribedSocket(described))
             {
                 // The drawn node already has this socket and its connections: the element only takes it over.
                 s.Id = described;
@@ -739,10 +819,16 @@ namespace FastNodes
 
         internal void UnregisterSocket(Socket s)
         {
-            if (!s.Id.HasValue) return;
+            if (!s.Id.HasValue)
+            {
+                return;
+            }
             var id = s.Id.Value;
             var item = s.RegisteredItem!;
-            if (_dropTarget == s) _dropTarget = null;
+            if (_dropTarget == s)
+            {
+                _dropTarget = null;
+            }
             if (IsDescribedSocket(id) && _derealizing)
             {
                 _sockets[id.Value] = null;
@@ -766,7 +852,12 @@ namespace FastNodes
             {
                 _waiting.Remove(item);
                 foreach (var conn in list)
-                    if (_unresolved.Remove(conn)) TryResolve(conn);
+                {
+                    if (_unresolved.Remove(conn))
+                    {
+                        TryResolve(conn);
+                    }
+                }
             }
         }
 
@@ -787,13 +878,19 @@ namespace FastNodes
             _graph.RemoveSocket(id);
             _sockets[id.Value] = null;
             _socketItems[id.Value] = null;
-            if (_socketIdByItem.TryGetValue(item, out var cur) && cur == id) _socketIdByItem.Remove(item);
+            if (_socketIdByItem.TryGetValue(item, out var cur) && cur == id)
+            {
+                _socketIdByItem.Remove(item);
+            }
             MarkAllConnectionsDirty();
         }
 
         internal void UpdateSocketAnchor(NodeContainer c, Socket s)
         {
-            if (!s.Id.HasValue || !c.IsAncestorOf(s)) return;
+            if (!s.Id.HasValue || !c.IsAncestorOf(s))
+            {
+                return;
+            }
             Diagnostics.SocketAnchorUpdates++;
             Point center = s.TransformToAncestor(c).Transform(new Point(s.ActualWidth / 2, s.ActualHeight / 2));
             var id = s.Id.Value;
@@ -808,10 +905,16 @@ namespace FastNodes
             // The old place is collected first and marked stale only if the anchor really moved: a no-op left stale tiles with
             // no tile pass queued, and they blocked the select-all drag ride.
             _tileStaleOld.Clear();
-            if (local) StaleTilesUnder(_graph.ConnectionsOfSocketRaw(id), _tileStaleOld);
+            if (local)
+            {
+                StaleTilesUnder(_graph.ConnectionsOfSocketRaw(id), _tileStaleOld);
+            }
             int before = _graph.ConnectionVersion;
             _graph.SetSocketAnchor(id, center.ToVec(), Math.Max(s.ActualWidth, s.ActualHeight) / 2);
-            if (_graph.ConnectionVersion == before) return;
+            if (_graph.ConnectionVersion == before)
+            {
+                return;
+            }
             if (local)
             {
                 _tileStale.UnionWith(_tileStaleOld);
@@ -820,19 +923,31 @@ namespace FastNodes
                 _tileWork = true;
                 Schedule();
             }
-            else MarkAllConnectionsDirty();
+            else
+            {
+                MarkAllConnectionsDirty();
+            }
         }
 
         internal void OnSocketDirectionChanged(Socket s)
         {
-            if (s.Id.HasValue) _graph.SetSocketDirection(s.Id.Value, s.Direction);
+            if (s.Id.HasValue)
+            {
+                _graph.SetSocketDirection(s.Id.Value, s.Direction);
+            }
         }
 
         private void RefreshConnected(SocketId id)
         {
-            if (!_graph.Contains(id)) return;
+            if (!_graph.Contains(id))
+            {
+                return;
+            }
             var s = _sockets[id.Value];
-            if (s != null) s.IsConnected = _graph.ConnectionCountOf(id) > 0;
+            if (s != null)
+            {
+                s.IsConnected = _graph.ConnectionCountOf(id) > 0;
+            }
             OnDrawnStateChanged(_graph.GetSocketNode(id));
         }
 
@@ -850,8 +965,14 @@ namespace FastNodes
 
         private void OnConnectionsSourceChanged(IEnumerable? oldValue, IEnumerable? newValue)
         {
-            if (oldValue is INotifyCollectionChanged o) CollectionChangedEventManager.RemoveHandler(o, OnConnectionsCollectionChanged);
-            if (newValue is INotifyCollectionChanged n) CollectionChangedEventManager.AddHandler(n, OnConnectionsCollectionChanged);
+            if (oldValue is INotifyCollectionChanged o)
+            {
+                CollectionChangedEventManager.RemoveHandler(o, OnConnectionsCollectionChanged);
+            }
+            if (newValue is INotifyCollectionChanged n)
+            {
+                CollectionChangedEventManager.AddHandler(n, OnConnectionsCollectionChanged);
+            }
             ReloadConnections();
         }
 
@@ -860,14 +981,26 @@ namespace FastNodes
             switch (e.Action)
             {
                 case NotifyCollectionChangedAction.Add:
-                    foreach (var item in e.NewItems!) AddConnectionItem(item);
+                    foreach (var item in e.NewItems!)
+                    {
+                        AddConnectionItem(item);
+                    }
                     break;
                 case NotifyCollectionChangedAction.Remove:
-                    foreach (var item in e.OldItems!) RemoveConnectionItem(item);
+                    foreach (var item in e.OldItems!)
+                    {
+                        RemoveConnectionItem(item);
+                    }
                     break;
                 case NotifyCollectionChangedAction.Replace:
-                    foreach (var item in e.OldItems!) RemoveConnectionItem(item);
-                    foreach (var item in e.NewItems!) AddConnectionItem(item);
+                    foreach (var item in e.OldItems!)
+                    {
+                        RemoveConnectionItem(item);
+                    }
+                    foreach (var item in e.NewItems!)
+                    {
+                        AddConnectionItem(item);
+                    }
                     break;
                 case NotifyCollectionChangedAction.Move:
                     break;
@@ -891,19 +1024,30 @@ namespace FastNodes
             _waiting.Clear();
             var source = ConnectionsSource;
             if (source != null)
-                foreach (var item in source) AddConnectionItem(item);
+            {
+                foreach (var item in source)
+                {
+                    AddConnectionItem(item);
+                }
+            }
             MarkAllConnectionsDirty();
         }
 
         private void AddConnectionItem(object? item)
         {
-            if (item == null || _connByItem.ContainsKey(item) || _unresolved.Contains(item)) return;
+            if (item == null || _connByItem.ContainsKey(item) || _unresolved.Contains(item))
+            {
+                return;
+            }
             TryResolve(item);
         }
 
         private void RemoveConnectionItem(object? item)
         {
-            if (item == null) return;
+            if (item == null)
+            {
+                return;
+            }
             if (_connByItem.TryGetValue(item, out var cid))
             {
                 var src = _graph.GetSource(cid);
@@ -912,7 +1056,10 @@ namespace FastNodes
                 RefreshConnected(src);
                 RefreshConnected(dst);
             }
-            else _unresolved.Remove(item);
+            else
+            {
+                _unresolved.Remove(item);
+            }
         }
 
         private bool TryResolve(object item)
@@ -924,8 +1071,14 @@ namespace FastNodes
             if (!okA || !okB)
             {
                 _unresolved.Add(item);
-                if (!okA && a != null) Wait(a, item);
-                if (!okB && b != null) Wait(b, item);
+                if (!okA && a != null)
+                {
+                    Wait(a, item);
+                }
+                if (!okB && b != null)
+                {
+                    Wait(b, item);
+                }
                 return false;
             }
             SocketId src = sa, dst = sb;
@@ -945,7 +1098,10 @@ namespace FastNodes
 
         private void Wait(object socketItem, object connItem)
         {
-            if (!_waiting.TryGetValue(socketItem, out var list)) _waiting[socketItem] = list = new List<object>();
+            if (!_waiting.TryGetValue(socketItem, out var list))
+            {
+                _waiting[socketItem] = list = new List<object>();
+            }
             list.Add(connItem);
         }
 
@@ -974,7 +1130,10 @@ namespace FastNodes
             }
             finally { _syncViewport = false; }
             _view.Matrix = new Matrix(vp.Zoom, 0, 0, vp.Zoom, vp.Offset.X, vp.Offset.Y);
-            if (!double.IsNaN(_lastZoom) && vp.Zoom != _lastZoom) OnZoomStep();
+            if (!double.IsNaN(_lastZoom) && vp.Zoom != _lastZoom)
+            {
+                OnZoomStep();
+            }
             _lastZoom = vp.Zoom;
             _cullDirty = true;
             MarkStaticIfViewEscapes();
@@ -989,25 +1148,46 @@ namespace FastNodes
                 for (int i = 0; i < nodes.Count; i++)
                 {
                     var c = ContainerOf(nodes[i]);
-                    if (c == null) { MoveDrawn(nodes[i]); continue; }
+                    if (c == null)
+                    {
+                        MoveDrawn(nodes[i]);
+                        continue;
+                    }
                     var b = _graph.GetNodeBounds(nodes[i]);
                     c.Location = new Point(b.X, b.Y);
                     int z = _graph.GetZ(nodes[i]);
-                    if (Panel.GetZIndex(c) != z) { Panel.SetZIndex(c, z); Diagnostics.ZIndexChanges++; }
+                    if (Panel.GetZIndex(c) != z)
+                    {
+                        Panel.SetZIndex(c, z);
+                        Diagnostics.ZIndexChanges++;
+                    }
                 }
             }
             finally { _syncLocation = false; }
 
             if (_ctl.Mode == EInteractionMode.DraggingNodes && Has(EConnectionRenderFeatures.LiveDragLayer))
             {
-                if (_dragHeld) ReleaseDrag(); // a new drag: merge the last one into the static render this starts anyway
+                if (_dragHeld)
+                {
+                    ReleaseDrag(); // a new drag: merge the last one into the static render this starts anyway
+                }
                 if (!_drag.Active)
                 {
                     // Split once per drag: the static layer drops every attached connection, the rigid layer takes the ones
                     // with both ends moving, and the live layer redraws the rest each step.
                     _drag.Begin(_graph, nodes, Has(EConnectionRenderFeatures.RigidDrag));
-                    for (int i = 0; i < nodes.Count; i++) { var c = ContainerOf(nodes[i]); if (c != null) c.IsDragging = true; }
-                    if (CanRideStatic() && _drag.Rebase(_ctl.DragStartPositions)) BeginRide(); // tiles show the pre-drag places
+                    for (int i = 0; i < nodes.Count; i++)
+                    {
+                        var c = ContainerOf(nodes[i]);
+                        if (c != null)
+                    {
+                        c.IsDragging = true;
+                    }
+                    }
+                    if (CanRideStatic() && _drag.Rebase(_ctl.DragStartPositions))
+                    {
+                        BeginRide(); // tiles show the pre-drag places
+                    }
                     else
                     {
                         StaticSplitChanged(_drag.All);
@@ -1019,7 +1199,16 @@ namespace FastNodes
             else
             {
                 if (_ctl.Mode == EInteractionMode.DraggingNodes)
-                    for (int i = 0; i < nodes.Count; i++) { var c = ContainerOf(nodes[i]); if (c != null && !c.IsDragging) c.IsDragging = true; }
+                {
+                    for (int i = 0; i < nodes.Count; i++)
+                    {
+                        var c = ContainerOf(nodes[i]);
+                        if (c != null && !c.IsDragging)
+                    {
+                        c.IsDragging = true;
+                    }
+                    }
+                }
                 _staticDirty = true;
             }
             _cullDirty = true;
@@ -1032,16 +1221,26 @@ namespace FastNodes
             try
             {
                 foreach (var c in _nodes)
+                {
                     if (c != null && c.Id.HasValue)
                     {
                         bool sel = _ctl.IsSelected(c.Id.Value);
-                        if (c.IsSelected != sel) c.IsSelected = sel;
+                        if (c.IsSelected != sel)
+                        {
+                            c.IsSelected = sel;
+                        }
                     }
+                }
             }
             finally { _syncSelection = false; }
             OnDrawnSelectionChanged();
             int selConns = _ctl.SelectedConnections.Count;
-            if (selConns > 0 || _lastSelectedConnectionCount > 0) { _staticDirty = true; _liveDirty = _rigidDirty = _drag.Active; Schedule(); }
+            if (selConns > 0 || _lastSelectedConnectionCount > 0)
+            {
+                _staticDirty = true;
+                _liveDirty = _rigidDirty = _drag.Active;
+                Schedule();
+            }
             _lastSelectedConnectionCount = selConns;
         }
 
@@ -1056,33 +1255,57 @@ namespace FastNodes
         {
             var cmd = ConnectCommand;
             var req = MakeRequest(source, target);
-            if (cmd != null && req != null && cmd.CanExecute(req)) cmd.Execute(req);
+            if (cmd != null && req != null && cmd.CanExecute(req))
+            {
+                cmd.Execute(req);
+            }
         }
 
         void IInteractionHost.OnDisconnectRequested(ConnectionId connection)
         {
             var item = connection.Value < _connItems.Count ? _connItems[connection.Value] : null;
             var cmd = DisconnectCommand;
-            if (item != null && cmd != null && cmd.CanExecute(item)) cmd.Execute(item);
+            if (item != null && cmd != null && cmd.CanExecute(item))
+            {
+                cmd.Execute(item);
+            }
         }
 
         void IInteractionHost.OnDeleteNodesRequested(IReadOnlyList<NodeId> nodes)
         {
             var cmd = DeleteNodesCommand;
-            if (cmd == null) return;
+            if (cmd == null)
+            {
+                return;
+            }
             var items = new List<object>();
-            foreach (var n in nodes) { var item = RecOf(n)?.Item; if (item != null) items.Add(item); }
-            if (items.Count > 0 && cmd.CanExecute(items)) cmd.Execute(items);
+            foreach (var n in nodes)
+            {
+                var item = RecOf(n)?.Item;
+                if (item != null)
+            {
+                items.Add(item);
+            }
+            }
+            if (items.Count > 0 && cmd.CanExecute(items))
+            {
+                cmd.Execute(items);
+            }
         }
 
         void IInteractionHost.OnPendingConnectionChanged(PendingConnection? pending)
         {
             _pending = pending;
             Socket? target = pending?.Target is SocketId t ? _sockets[t.Value] : null;
-            if (_dropTarget != null && _dropTarget != target) _dropTarget.DropState = ESocketDropState.None;
+            if (_dropTarget != null && _dropTarget != target)
+            {
+                _dropTarget.DropState = ESocketDropState.None;
+            }
             _dropTarget = target;
             if (target != null)
+            {
                 target.DropState = pending!.Value.CanDrop ? ESocketDropState.Allowed : ESocketDropState.Rejected;
+            }
             _overlayDirty = true;
             Schedule();
         }
@@ -1098,7 +1321,10 @@ namespace FastNodes
         {
             object? s = source.Value < _socketItems.Count ? _socketItems[source.Value] : null;
             object? t = target.Value < _socketItems.Count ? _socketItems[target.Value] : null;
-            if (s == null || t == null) return null;
+            if (s == null || t == null)
+            {
+                return null;
+            }
             return new ConnectionRequest(s, t, RecOf(_graph.GetSocketNode(source))?.Item, RecOf(_graph.GetSocketNode(target))?.Item);
         }
 
@@ -1109,12 +1335,24 @@ namespace FastNodes
         protected override void OnMouseDown(MouseButtonEventArgs e)
         {
             base.OnMouseDown(e);
-            if (e.Handled) return;
+            if (e.Handled)
+            {
+                return;
+            }
             var button = Conv.Button(e.ChangedButton);
-            if (!button.HasValue) return;
+            if (!button.HasValue)
+            {
+                return;
+            }
             _lastPointer = e.GetPosition(this);
-            if (!_activeButton.HasValue) UpdateHover(_lastPointer);
-            if (!_activeButton.HasValue && !IsKeyboardFocusWithin) Focus();
+            if (!_activeButton.HasValue)
+            {
+                UpdateHover(_lastPointer);
+            }
+            if (!_activeButton.HasValue && !IsKeyboardFocusWithin)
+            {
+                Focus();
+            }
             if (_ctl.PointerDown(_lastPointer.ToVec(), button.Value, Conv.Modifiers()))
             {
                 e.Handled = true;
@@ -1130,7 +1368,11 @@ namespace FastNodes
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            if (!_activeButton.HasValue) { UpdateHover(e.GetPosition(this)); return; }
+            if (!_activeButton.HasValue)
+            {
+                UpdateHover(e.GetPosition(this));
+                return;
+            }
             _lastPointer = e.GetPosition(this);
             _ctl.PointerMove(_lastPointer.ToVec());
             e.Handled = true;
@@ -1140,7 +1382,10 @@ namespace FastNodes
         {
             base.OnMouseUp(e);
             var button = Conv.Button(e.ChangedButton);
-            if (!button.HasValue || button != _activeButton) return;
+            if (!button.HasValue || button != _activeButton)
+            {
+                return;
+            }
             _lastPointer = e.GetPosition(this);
             _ctl.PointerUp(_lastPointer.ToVec(), button.Value);
             e.Handled = true;
@@ -1155,7 +1400,10 @@ namespace FastNodes
         protected override void OnLostMouseCapture(MouseEventArgs e)
         {
             base.OnLostMouseCapture(e);
-            if (!_activeButton.HasValue) return;
+            if (!_activeButton.HasValue)
+            {
+                return;
+            }
             var button = _activeButton.Value;
             _activeButton = null;
             _ctl.PointerUp(_lastPointer.ToVec(), button);
@@ -1165,7 +1413,10 @@ namespace FastNodes
         protected override void OnMouseWheel(MouseWheelEventArgs e)
         {
             base.OnMouseWheel(e);
-            if (e.Handled) return;
+            if (e.Handled)
+            {
+                return;
+            }
             _ctl.Wheel(e.GetPosition(this).ToVec(), e.Delta);
             e.Handled = true;
         }
@@ -1173,7 +1424,10 @@ namespace FastNodes
         protected override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e);
-            if (e.Handled) return;
+            if (e.Handled)
+            {
+                return;
+            }
             bool handled = false;
             switch (e.Key)
             {
@@ -1183,28 +1437,48 @@ namespace FastNodes
                     break;
                 case Key.Escape:
                     handled = _ctl.KeyDown(EEditorKey.Escape);
-                    if (handled && _activeButton.HasValue) { _activeButton = null; ReleaseMouseCapture(); }
+                    if (handled && _activeButton.HasValue)
+                    {
+                        _activeButton = null;
+                        ReleaseMouseCapture();
+                    }
                     break;
                 case Key.A when (Keyboard.Modifiers & ModifierKeys.Control) != 0:
                     handled = _ctl.KeyDown(EEditorKey.SelectAll);
                     break;
             }
-            if (handled) e.Handled = true;
+            if (handled)
+            {
+                e.Handled = true;
+            }
             AfterGesture();
         }
 
         private void AfterGesture()
         {
-            if (_ctl.Mode == EInteractionMode.DraggingNodes) return;
+            if (_ctl.Mode == EInteractionMode.DraggingNodes)
+            {
+                return;
+            }
             bool wasDragging = false;
-            foreach (var c in _nodes) if (c != null && c.IsDragging) { c.IsDragging = false; wasDragging = true; }
+            foreach (var c in _nodes)
+            {
+                if (c != null && c.IsDragging)
+            {
+                c.IsDragging = false;
+                wasDragging = true;
+            }
+            }
             if (_drag.Active && !_dragHeld)
             {
                 // The live and rigid layers already show the dropped nodes' connections where they ended. Merging them back
                 // into the static layer re-rasterizes all of it on the render thread (run 5: a frame of about 200 ms after
                 // each drag), so that waits for the editor to go idle.
                 _dragHeld = true;
-                if (_staticRides && TryRebaseRide()) return; // cheap: no wait for idle
+                if (_staticRides && TryRebaseRide())
+                {
+                    return; // cheap: no wait for idle
+                }
                 StartMergeTimer();
                 return;
             }
@@ -1230,10 +1504,23 @@ namespace FastNodes
                 _mergeTimer.Tick += (_, __) =>
                 {
                     _mergeTimer.Stop();
-                    if (!_dragHeld) return;
-                    if (_ctl.Mode != EInteractionMode.Idle || ZoomSettling) { _mergeTimer.Start(); return; }
-                    if (_staticRides && TryRebaseRide()) return;
-                    if (TryMergeLocally()) return;
+                    if (!_dragHeld)
+                    {
+                        return;
+                    }
+                    if (_ctl.Mode != EInteractionMode.Idle || ZoomSettling)
+                    {
+                        _mergeTimer.Start();
+                        return;
+                    }
+                    if (_staticRides && TryRebaseRide())
+                    {
+                        return;
+                    }
+                    if (TryMergeLocally())
+                    {
+                        return;
+                    }
                     _staticDirty = true; // the static render merges the held drag first
                     Schedule();
                 };
@@ -1248,7 +1535,10 @@ namespace FastNodes
         {
             _dragHeld = false;
             _mergeTimer?.Stop();
-            if (!_drag.Active) return;
+            if (!_drag.Active)
+            {
+                return;
+            }
             if (_staticRides)
             {
                 EndRide();
@@ -1291,7 +1581,13 @@ namespace FastNodes
         /// <summary>Stale tiles off screen wait to redraw until they come into view; a ride may start or go on until one would.</summary>
         private bool StaleIn(Box view)
         {
-            foreach (var k in _tileStale) if (_tileCur!.WorldBox(k).Intersects(view)) return true;
+            foreach (var k in _tileStale)
+            {
+                if (_tileCur!.WorldBox(k).Intersects(view))
+            {
+                return true;
+            }
+            }
             return false;
         }
 
@@ -1302,7 +1598,10 @@ namespace FastNodes
             _staticRides = true;
             _staticShift.X = _staticShift.Y = 0;
             var host = _connLayer!.Host(1);
-            if (!ReferenceEquals(host.Transform, _staticShift)) host.Transform = _staticShift;
+            if (!ReferenceEquals(host.Transform, _staticShift))
+            {
+                host.Transform = _staticShift;
+            }
             Diagnostics.StaticRides++;
         }
 
@@ -1330,8 +1629,14 @@ namespace FastNodes
         /// </summary>
         private bool TryMergeLocally()
         {
-            if (!_dragHeld || _staticRides || !_drag.Active) return false;
-            if (!(UseTiles && _tilesShown && _tileCur != null && _tilePrev == null && !_staticDirty && !_tileRefresh)) return false;
+            if (!_dragHeld || _staticRides || !_drag.Active)
+            {
+                return false;
+            }
+            if (!(UseTiles && _tilesShown && _tileCur != null && _tilePrev == null && !_staticDirty && !_tileRefresh))
+            {
+                return false;
+            }
             ReleaseDrag(); // stales the tiles under the split wires and queues the tile pass
             _drawnConnVersion = _graph.ConnectionVersion;
             Diagnostics.LocalMerges++;
@@ -1342,10 +1647,16 @@ namespace FastNodes
         private bool TryRebaseRide()
         {
             var cur = _tileCur;
-            if (cur == null || _tilePrev != null || _staticDirty || _tileRefresh || _drag.Rigid.Count != _graph.ConnectionCount || _drag.Boundary.Count != 0) return false;
+            if (cur == null || _tilePrev != null || _staticDirty || _tileRefresh || _drag.Rigid.Count != _graph.ConnectionCount || _drag.Boundary.Count != 0)
+            {
+                return false;
+            }
             // The tiles show the wires where the ride began, so any offset the nodes still share is right, not only the shift
             // last shown: a pointer-up away from the last move lands the nodes there in the same call.
-            if (!_drag.TryCommonOffset(_graph, out var shift)) return false;
+            if (!_drag.TryCommonOffset(_graph, out var shift))
+            {
+                return false;
+            }
             // The shifted tiles show at once, but their grid sits off the one a fresh level has, so wires crossing tile edges
             // differ from a full redraw (run C: 0.65% of the screen; rounding the shift to device pixels or texels left 0.46%).
             // A fresh level at the same scale replaces them over frames, the shifted one shown until it covers the view.
@@ -1368,18 +1679,39 @@ namespace FastNodes
         /// <summary>Before any tile or rigid render: a ride cannot take either, so it turns back into a plain split.</summary>
         private void EndRideIfNeeded()
         {
-            if (!_staticRides) return;
-            if (!(_staticDirty || _tileWork || _tileRefresh || _rigidDirty || _tilePrev != null || !UseTiles)) return;
-            if (_dragHeld) { ReleaseDrag(); return; }
+            if (!_staticRides)
+            {
+                return;
+            }
+            if (!(_staticDirty || _tileWork || _tileRefresh || _rigidDirty || _tilePrev != null || !UseTiles))
+            {
+                return;
+            }
+            if (_dragHeld)
+            {
+                ReleaseDrag();
+                return;
+            }
             EndRide();
             _rigidDirty = _liveDirty = true;
         }
 
         private void StaticSplitChanged(IEnumerable<ConnectionId> connections)
         {
-            if (UseTiles && _tilesShown && _tileCur != null && _tilePrev == null) { StaleTilesUnder(connections); _tileWork = true; }
-            else if (UseTiles && _tilesShown) { _tileRefresh = true; _tileWork = true; }
-            else _staticDirty = true;
+            if (UseTiles && _tilesShown && _tileCur != null && _tilePrev == null)
+            {
+                StaleTilesUnder(connections);
+                _tileWork = true;
+            }
+            else if (UseTiles && _tilesShown)
+            {
+                _tileRefresh = true;
+                _tileWork = true;
+            }
+            else
+            {
+                _staticDirty = true;
+            }
         }
 
         #endregion
@@ -1388,7 +1720,10 @@ namespace FastNodes
 
         private void OnViewportDpChanged()
         {
-            if (_syncViewport) return;
+            if (_syncViewport)
+            {
+                return;
+            }
             _ctl.SetViewport(new Viewport(Zoom, ViewportOffset.ToVec()));
         }
 
@@ -1402,8 +1737,14 @@ namespace FastNodes
 
         private void MarkAllConnectionsDirty()
         {
-            if (_drag.Active && !_dragHeld) _liveDirty = _rigidDirty = true;
-            else _staticDirty = true;
+            if (_drag.Active && !_dragHeld)
+            {
+                _liveDirty = _rigidDirty = true;
+            }
+            else
+            {
+                _staticDirty = true;
+            }
             Schedule();
         }
 
@@ -1412,10 +1753,21 @@ namespace FastNodes
 
         private void MarkStaticIfViewEscapes()
         {
-            if (UseTiles) { _tileWork = true; return; }
-            if (!_hasStaticPlan) { _staticDirty = true; return; }
+            if (UseTiles)
+            {
+                _tileWork = true;
+                return;
+            }
+            if (!_hasStaticPlan)
+            {
+                _staticDirty = true;
+                return;
+            }
             // Mid-zoom the bitmap stretches; it is redrawn only if the view leaves it. Once settled, a new scale redraws it sharp.
-            if (LayerCache.NeedsRedraw(_staticPlan, ViewWorld(), DeviceScalePerWorld, !ZoomSettling)) _staticDirty = true;
+            if (LayerCache.NeedsRedraw(_staticPlan, ViewWorld(), DeviceScalePerWorld, !ZoomSettling))
+            {
+                _staticDirty = true;
+            }
         }
 
         private long _frame;
@@ -1423,14 +1775,20 @@ namespace FastNodes
 
         private void Schedule()
         {
-            if (_hooked) return;
+            if (_hooked)
+            {
+                return;
+            }
             _hooked = true;
             CompositionTarget.Rendering += _onRendering;
         }
 
         private void Unhook()
         {
-            if (!_hooked) return;
+            if (!_hooked)
+            {
+                return;
+            }
             _hooked = false;
             CompositionTarget.Rendering -= _onRendering;
         }
@@ -1441,22 +1799,46 @@ namespace FastNodes
             // Rendering can fire more than once per frame; RenderingTime only advances on real frames.
             if (e is RenderingEventArgs r && r.RenderingTime != _lastRenderingTime)
             {
-                if (_lastRenderingTime != TimeSpan.MinValue) _lastFrameGapMs = (r.RenderingTime - _lastRenderingTime).TotalMilliseconds;
+                if (_lastRenderingTime != TimeSpan.MinValue)
+                {
+                    _lastFrameGapMs = (r.RenderingTime - _lastRenderingTime).TotalMilliseconds;
+                }
                 _lastRenderingTime = r.RenderingTime;
                 _frame++;
             }
-            if (!IsLoaded) return;
+            if (!IsLoaded)
+            {
+                return;
+            }
             OnSettleFrame();
             long t0 = EditorDiagnostics.Now();
             var d = Diagnostics;
-            if (_dragHeld && _staticRides) TryRebaseRide();
-            if (_graph.ConnectionVersion != _drawnConnVersion && (!_drag.Active || _dragHeld)) _staticDirty = true;
+            if (_dragHeld && _staticRides)
+            {
+                TryRebaseRide();
+            }
+            if (_graph.ConnectionVersion != _drawnConnVersion && (!_drag.Active || _dragHeld))
+            {
+                _staticDirty = true;
+            }
             EndRideIfNeeded();
-            if (_staticDirty && _dragHeld) ReleaseDrag(); // any static render merges a held drag: it costs the same
-            if (_drag.Active && !_rigidDirty) TrackRigid();
+            if (_staticDirty && _dragHeld)
+            {
+                ReleaseDrag(); // any static render merges a held drag: it costs the same
+            }
+            if (_drag.Active && !_rigidDirty)
+            {
+                TrackRigid();
+            }
             EndRideIfNeeded();
-            if (_unrealized.Count > 0) RealizePending();
-            if (_realizeDirty || _cullDirty) ApplyRealization();
+            if (_unrealized.Count > 0)
+            {
+                RealizePending();
+            }
+            if (_realizeDirty || _cullDirty)
+            {
+                ApplyRealization();
+            }
             if (_cullDirty)
             {
                 _cullDirty = false;
@@ -1474,12 +1856,18 @@ namespace FastNodes
                 // While a load realizes nodes, each batch resolves connections; wires draw once the view's nodes are in, then
                 // once at the end.
                 bool holdStatic = RealizationPacer.HoldWires(_unrealized.Count, WaitingInView(), _inViewWiresDrawn);
-                if (holdStatic && (_staticDirty || _tileWork)) Schedule();
+                if (holdStatic && (_staticDirty || _tileWork))
+                {
+                    Schedule();
+                }
                 if (!holdStatic && (UseTiles || _tilesShown) && (_staticDirty || _tileWork))
                 {
                     bool content = _staticDirty;
                     _staticDirty = _tileWork = false;
-                    if (content && _unrealized.Count > 0) _inViewWiresDrawn = true;
+                    if (content && _unrealized.Count > 0)
+                    {
+                        _inViewWiresDrawn = true;
+                    }
                     long ts = EditorDiagnostics.Now();
                     if (RenderTiles(content))
                     {
@@ -1492,12 +1880,21 @@ namespace FastNodes
                 // Tile work RenderTiles deferred to a later frame (margin tiles, or a settle redraw held behind a node cache
                 // rollout) stays pending. Clearing it here dropped the settle redraw: after a zoom-in the wires stayed stretched
                 // until the next pan. Only the single-bitmap path has no use for the flag.
-                if (!(UseTiles || _tilesShown)) _tileWork = false;
-                if (_staticDirty && _tilesShown) Schedule(); // changed during the tile pass: the next tile pass takes it
+                if (!(UseTiles || _tilesShown))
+                {
+                    _tileWork = false;
+                }
+                if (_staticDirty && _tilesShown)
+                {
+                    Schedule(); // changed during the tile pass: the next tile pass takes it
+                }
                 if (TilePlan.SingleBitmapMayDraw(_staticDirty, holdStatic, _tilesShown))
                 {
                     _staticDirty = false;
-                    if (_unrealized.Count > 0) _inViewWiresDrawn = true;
+                    if (_unrealized.Count > 0)
+                    {
+                        _inViewWiresDrawn = true;
+                    }
                     long ts = EditorDiagnostics.Now();
                     RenderStatic();
                     d.StaticRenders++;
@@ -1526,7 +1923,11 @@ namespace FastNodes
                 _renderWatch.Stop();
                 LastConnectionRenderMilliseconds = _renderWatch.Elapsed.TotalMilliseconds;
             }
-            if (_overlayDirty) { _overlayDirty = false; RenderOverlay(); }
+            if (_overlayDirty)
+            {
+                _overlayDirty = false;
+                RenderOverlay();
+            }
             d.EditorFrames++;
             d.EditorFrameMs += EditorDiagnostics.Since(t0);
         }
@@ -1561,13 +1962,26 @@ namespace FastNodes
 
         private void DeferIfLoadIsLarge(NodeContainer c)
         {
-            if (_prepareFrame != _frame) { _prepareFrame = _frame; _preparedThisFrame = 0; }
-            if (++_preparedThisFrame <= RealizationPacer.FirstBatch || !PaceLoad) return;
+            if (_prepareFrame != _frame)
+            {
+                _prepareFrame = _frame;
+                _preparedThisFrame = 0;
+            }
+            if (++_preparedThisFrame <= RealizationPacer.FirstBatch || !PaceLoad)
+            {
+                return;
+            }
             // A collapsed container skips its template, measure and arrange until it is shown. Its sockets register then,
             // and its connections resolve with them.
             c.Pending = true;
             c.Visibility = Visibility.Collapsed;
-            if (_unrealized.Count == 0) { _pacer.Reset(); _lastRealizeMs = 0; _inViewWiresDrawn = false; _pendingInView = 1; }
+            if (_unrealized.Count == 0)
+            {
+                _pacer.Reset();
+                _lastRealizeMs = 0;
+                _inViewWiresDrawn = false;
+                _pendingInView = 1;
+            }
             _unrealized.Add(c);
         }
 
@@ -1584,18 +1998,34 @@ namespace FastNodes
                 for (int i = 0; i < _unrealized.Count && n > 0; i++)
                 {
                     var c = _unrealized[i];
-                    if (pass == 0 && !keep.Contains(c.Location.ToVec())) continue;
+                    if (pass == 0 && !keep.Contains(c.Location.ToVec()))
+                    {
+                        continue;
+                    }
                     c.Pending = false;
                     c.Visibility = Visibility.Visible;
                     _unrealized.RemoveAt(i--);
-                    if (pass == 0) _inViewLoading.Add(c);
+                    if (pass == 0)
+                    {
+                        _inViewLoading.Add(c);
+                    }
                     n--;
                     Diagnostics.NodesRealizedLate++;
                 }
             }
             _pendingInView = 0;
-            foreach (var c in _unrealized) if (keep.Contains(c.Location.ToVec())) _pendingInView++;
-            if (_unrealized.Count == 0) { _staticDirty = true; _inViewLoading.Clear(); }
+            foreach (var c in _unrealized)
+            {
+                if (keep.Contains(c.Location.ToVec()))
+            {
+                _pendingInView++;
+            }
+            }
+            if (_unrealized.Count == 0)
+            {
+                _staticDirty = true;
+                _inViewLoading.Clear();
+            }
             _cullDirty = true;
             Schedule();
         }
@@ -1610,15 +2040,25 @@ namespace FastNodes
             int visible = 0;
             foreach (var c in _nodes)
             {
-                if (c == null || !c.Id.HasValue || c.Pending) continue;
+                if (c == null || !c.Id.HasValue || c.Pending)
+                {
+                    continue;
+                }
                 Box b = _graph.GetNodeBounds(c.Id.Value);
                 // Nodes not measured yet have no size; keep them visible so they can measure.
                 // Dragged nodes are culled like the rest. Forcing them visible showed every node at a select-all drag start
                 // and set off a bitmap cache rollout over all of them (run 5, 500/5000: 390 visibility changes in one frame).
                 bool show = !cull || b.Width == 0 || keep.Intersects(b);
                 var want = show ? Visibility.Visible : Visibility.Hidden;
-                if (c.Visibility != want) { c.Visibility = want; Diagnostics.VisibilityChanges++; }
-                if (show) visible++;
+                if (c.Visibility != want)
+                {
+                    c.Visibility = want;
+                    Diagnostics.VisibilityChanges++;
+                }
+                if (show)
+                {
+                    visible++;
+                }
             }
             visible += VisibleDrawnCount();
             VisibleNodeCount = visible;
@@ -1638,7 +2078,9 @@ namespace FastNodes
             // Mcycles, every frame on vsync, sharp 306 ms) and overran it on big ones (100/1000: 50 ms frames). So the budget
             // follows the frame cadence: after a cache frame that kept vsync it grows a quarter, after one that missed it shrinks.
             if (_lastNodeCacheFrame == _frame - 1 && _lastFrameGapMs > 0)
+            {
                 _nodeCacheGain = NodeCachePolicy.NextGain(_nodeCacheGain, _lastFrameGapMs, NodeCacheGainMin, NodeCacheGainMax);
+            }
             double budget = NodeCacheChangesPerFrame * 1.5 * _nodeCacheGain;
             bool deferred = false;
             int changed = 0;
@@ -1649,18 +2091,41 @@ namespace FastNodes
             {
                 foreach (var c in _nodes)
                 {
-                    if (c == null || ReferenceEquals(c.CacheMode, cache)) continue;
-                    if (c.CacheMode != null && !ReferenceEquals(c.CacheMode, c.EditorCache)) continue; // the app's own cache
+                    if (c == null || ReferenceEquals(c.CacheMode, cache))
+                    {
+                        continue;
+                    }
+                    if (c.CacheMode != null && !ReferenceEquals(c.CacheMode, c.EditorCache))
+                    {
+                        continue; // the app's own cache
+                    }
                     bool visibleNode = c.Visibility == Visibility.Visible;
                     if (cache != null)
                     {
-                        if (!visibleNode) continue;
-                        if (pass == 0 && NodeCachePolicy.IsSharp((c.CacheMode as BitmapCache)?.RenderAtScale, scale)) continue;
+                        if (!visibleNode)
+                        {
+                            continue;
+                        }
+                        if (pass == 0 && NodeCachePolicy.IsSharp((c.CacheMode as BitmapCache)?.RenderAtScale, scale))
+                        {
+                            continue;
+                        }
                         // A node's first frame draws it live. Caching it in that frame would rasterize it twice on the render
                         // thread. A node with no size yet is skipped; getting a size marks the cull dirty again.
-                        if (c.SizedFrame < 0) continue;
-                        if (_frame - c.SizedFrame < 2) { deferred = true; continue; }
-                        if (budget <= 0) { deferred = true; continue; }
+                        if (c.SizedFrame < 0)
+                        {
+                            continue;
+                        }
+                        if (_frame - c.SizedFrame < 2)
+                        {
+                            deferred = true;
+                            continue;
+                        }
+                        if (budget <= 0)
+                        {
+                            deferred = true;
+                            continue;
+                        }
                         double px = c.ActualWidth * c.ActualHeight * scale * scale;
                         budget -= 1 + px / NodeCachePixelUnit;
                         changed++;
@@ -1672,8 +2137,15 @@ namespace FastNodes
                 }
             }
             CacheDrawn(cache, scale, ref budget, ref deferred, ref changed);
-            if (changed > 0) _lastNodeCacheFrame = _frame;
-            if (deferred) { _cullDirty = true; Schedule(); }
+            if (changed > 0)
+            {
+                _lastNodeCacheFrame = _frame;
+            }
+            if (deferred)
+            {
+                _cullDirty = true;
+                Schedule();
+            }
             if (_nodeSharp.Waiting && _nodeSharp.Frame(NowMs(), VisibleNodesSharp(scale)) is double softMs)
             {
                 Diagnostics.NodeSharpEvents++;
@@ -1693,12 +2165,26 @@ namespace FastNodes
         {
             foreach (var c in _nodes)
             {
-                if (c == null || c.Visibility != Visibility.Visible) continue;
-                if (!ReferenceEquals(c.CacheMode, c.EditorCache)) continue; // the app's own cache is the app's choice
-                if (!NodeCachePolicy.IsSharp((c.CacheMode as BitmapCache)?.RenderAtScale, scale)) return false;
+                if (c == null || c.Visibility != Visibility.Visible)
+                {
+                    continue;
+                }
+                if (!ReferenceEquals(c.CacheMode, c.EditorCache))
+                {
+                    continue; // the app's own cache is the app's choice
+                }
+                if (!NodeCachePolicy.IsSharp((c.CacheMode as BitmapCache)?.RenderAtScale, scale))
+                {
+                    return false;
+                }
             }
             foreach (var id in _viewNodes)
-                if (RecOf(id) is { Shown: true } r && !NodeCachePolicy.IsSharp(r.ImageScale, scale)) return false;
+            {
+                if (RecOf(id) is { Shown: true } r && !NodeCachePolicy.IsSharp(r.ImageScale, scale))
+                {
+                    return false;
+                }
+            }
             return true;
         }
 
@@ -1720,7 +2206,10 @@ namespace FastNodes
 
         private void RenderStatic()
         {
-            if (_connLayer == null) return;
+            if (_connLayer == null)
+            {
+                return;
+            }
             Box view = ViewWorld();
             // A drag start keeps the drawn region when it still covers the view at this scale, so the bitmap keeps its size.
             // Run 5 switched to a thinner margin there and a frame of about 200 ms followed; whether a resized bitmap is the
@@ -1743,7 +2232,10 @@ namespace FastNodes
             for (int i = 0; i < _query.Count; i++)
             {
                 var id = _query[i];
-                if (_drag.Active && _drag.All.Contains(id)) continue;
+                if (_drag.Active && _drag.All.Contains(id))
+                {
+                    continue;
+                }
                 AddCurve(id);
                 drawn++;
             }
@@ -1760,14 +2252,21 @@ namespace FastNodes
             var visual = _connLayer![0];
             if (!use)
             {
-                if (_hasGridPlan) { _hasGridPlan = false; Present(visual, null, grid: false, batches: false); }
+                if (_hasGridPlan)
+                {
+                    _hasGridPlan = false;
+                    Present(visual, null, grid: false, batches: false);
+                }
                 return;
             }
             var tile = GridTile(out bool tileChanged);
             Box view = ViewWorld();
             bool dirty = _gridDirty;
             _gridDirty = false;
-            if (_hasGridPlan && !dirty && !tileChanged && !LayerCache.NeedsRedraw(_gridPlan, view, DeviceScalePerWorld, !ZoomSettling)) return;
+            if (_hasGridPlan && !dirty && !tileChanged && !LayerCache.NeedsRedraw(_gridPlan, view, DeviceScalePerWorld, !ZoomSettling))
+            {
+                return;
+            }
             _gridPlan = PlanLayer(view);
             _hasGridPlan = true;
             Present(visual, _gridPlan, grid: tile != null, batches: false);
@@ -1777,17 +2276,28 @@ namespace FastNodes
         /// <summary>Connections with both ends on the dragged nodes: drawn once at the current positions, then moved by a transform.</summary>
         private void RenderRigid()
         {
-            if (_connLayer == null) return;
+            if (_connLayer == null)
+            {
+                return;
+            }
             var visual = _connLayer[2];
             var host = _connLayer.Host(2);
             _rigidShift.X = _rigidShift.Y = 0;
-            if (!ReferenceEquals(host.Transform, _rigidShift)) host.Transform = _rigidShift;
+            if (!ReferenceEquals(host.Transform, _rigidShift))
+            {
+                host.Transform = _rigidShift;
+            }
             if (_drag.Active && _drag.Rigid.Count > 0)
             {
                 _rigidPlan = PlanLayer(ViewWorld());
                 BeginBatches(_rigidPlan.Cached);
                 for (int i = 0; i < _drag.Rigid.Count; i++)
-                    if (_rigidPlan.Region.Intersects(_graph.GetCurve(_drag.Rigid[i]).Bounds)) AddCurve(_drag.Rigid[i]);
+                {
+                    if (_rigidPlan.Region.Intersects(_graph.GetCurve(_drag.Rigid[i]).Bounds))
+                    {
+                        AddCurve(_drag.Rigid[i]);
+                    }
+                }
                 _drag.Rebase(_graph);
                 Present(visual, _rigidPlan, grid: false);
             }
@@ -1804,7 +2314,10 @@ namespace FastNodes
         /// </summary>
         private void TrackRigid()
         {
-            if (_drag.Rigid.Count == 0) return;
+            if (_drag.Rigid.Count == 0)
+            {
+                return;
+            }
             if (_staticRides)
             {
                 if (_drag.TryCommonOffset(_graph, out var shift) && !StaleIn(ShiftedView(-shift.X, -shift.Y)))
@@ -1812,13 +2325,22 @@ namespace FastNodes
                     FillRideTiles(shift); // tiles the shifted view reaches draw under the ride
                     if (Covers(_tileCur!, ShiftedView(-shift.X, -shift.Y)))
                     {
-                        if (_staticShift.X != shift.X || _staticShift.Y != shift.Y) { _staticShift.X = shift.X; _staticShift.Y = shift.Y; Diagnostics.RigidMoves++; }
+                        if (_staticShift.X != shift.X || _staticShift.Y != shift.Y)
+                        {
+                            _staticShift.X = shift.X;
+                            _staticShift.Y = shift.Y;
+                            Diagnostics.RigidMoves++;
+                        }
                         return;
                     }
                 }
                 EndRide(); // the tiles do not cover the shifted view, or the nodes stopped moving together: split
                 _rigidDirty = _liveDirty = true;
-                if (_dragHeld) { ReleaseDrag(); return; }
+                if (_dragHeld)
+                {
+                    ReleaseDrag();
+                    return;
+                }
             }
             if (!_drag.TryCommonOffset(_graph, out var offset))
             {
@@ -1828,7 +2350,11 @@ namespace FastNodes
             }
             Box view = ViewWorld();
             var local = new Box(view.X - offset.X, view.Y - offset.Y, view.Width, view.Height);
-            if (LayerCache.NeedsRedraw(_rigidPlan, local, DeviceScalePerWorld, !ZoomSettling)) { _rigidDirty = true; return; }
+            if (LayerCache.NeedsRedraw(_rigidPlan, local, DeviceScalePerWorld, !ZoomSettling))
+            {
+                _rigidDirty = true;
+                return;
+            }
             if (_rigidShift.X != offset.X || _rigidShift.Y != offset.Y)
             {
                 _rigidShift.X = offset.X;
@@ -1839,10 +2365,18 @@ namespace FastNodes
 
         private void RenderLive()
         {
-            if (_connLayer == null) return;
+            if (_connLayer == null)
+            {
+                return;
+            }
             BeginBatches(split: true);
             if (_drag.Active)
-                for (int i = 0; i < _drag.Boundary.Count; i++) AddCurve(_drag.Boundary[i]);
+            {
+                for (int i = 0; i < _drag.Boundary.Count; i++)
+                {
+                    AddCurve(_drag.Boundary[i]);
+                }
+            }
             Present(_connLayer[3], null, grid: false);
         }
 
@@ -1861,17 +2395,29 @@ namespace FastNodes
                     clip.Freeze();
                     dc.PushClip(clip);
                 }
-                if (grid && plan.HasValue) DrawGrid(dc, plan.Value.Region);
+                if (grid && plan.HasValue)
+                {
+                    DrawGrid(dc, plan.Value.Region);
+                }
                 // Geometry is in world space; a tile level's grid sits at shift, so its tiles draw at world minus shift.
                 bool moved = shift.X != 0 || shift.Y != 0;
-                if (moved) dc.PushTransform(new TranslateTransform(-shift.X, -shift.Y));
+                if (moved)
+                {
+                    dc.PushTransform(new TranslateTransform(-shift.X, -shift.Y));
+                }
                 if (batches)
                 {
                     _lastGeometries = _groups.Count;
                     FlushBatches(dc);
                 }
-                if (moved) dc.Pop();
-                if (cached) dc.Pop();
+                if (moved)
+                {
+                    dc.Pop();
+                }
+                if (cached)
+                {
+                    dc.Pop();
+                }
             }
             if (cached)
             {
@@ -1883,13 +2429,19 @@ namespace FastNodes
                     visual.CacheMode = cache;
                 }
             }
-            else if (visual.CacheMode != null) visual.CacheMode = null;
+            else if (visual.CacheMode != null)
+            {
+                visual.CacheMode = null;
+            }
         }
 
         private void DrawGrid(DrawingContext dc, Box region)
         {
             var tile = GridTile(out _);
-            if (tile != null) dc.DrawRectangle(tile, null, region.ToRect());
+            if (tile != null)
+            {
+                dc.DrawRectangle(tile, null, region.ToRect());
+            }
         }
 
         /// <summary>The grid tile for the current zoom, or null without a grid. <paramref name="changed"/> is true when it was rebuilt.</summary>
@@ -1934,7 +2486,10 @@ namespace FastNodes
 
         private void RenderOverlay()
         {
-            if (_overlay == null) return;
+            if (_overlay == null)
+            {
+                return;
+            }
             using (var dc = _overlay[0].RenderOpen())
             {
                 if (_pending.HasValue)
@@ -1982,14 +2537,29 @@ namespace FastNodes
         private void AddCurve(ConnectionId id)
         {
             Brush? brush;
-            if (_ctl.IsSelected(id)) brush = SelectedConnectionStroke;
-            else if (_strokePath != null) brush = _strokePath.GetValue(_connItems[id.Value]) as Brush ?? ConnectionStroke;
-            else brush = ConnectionStroke;
+            if (_ctl.IsSelected(id))
+            {
+                brush = SelectedConnectionStroke;
+            }
+            else if (_strokePath != null)
+            {
+                brush = _strokePath.GetValue(_connItems[id.Value]) as Brush ?? ConnectionStroke;
+            }
+            else
+            {
+                brush = ConnectionStroke;
+            }
             var pen = _pens.Get(brush);
-            if (pen == null) return;
+            if (pen == null)
+            {
+                return;
+            }
 
             int g = _groups.Add(pen, out bool created);
-            if (g == _batches.Count) _batches.Add(new GeometryBatch());
+            if (g == _batches.Count)
+            {
+                _batches.Add(new GeometryBatch());
+            }
             var batch = _batches[g];
             if (created)
             {
@@ -2014,7 +2584,10 @@ namespace FastNodes
             }
             _groups.Clear();
             // Without batching there is one entry per connection; do not keep thousands of empty holders around.
-            if (_batches.Count > 64) _batches.RemoveRange(64, _batches.Count - 64);
+            if (_batches.Count > 64)
+            {
+                _batches.RemoveRange(64, _batches.Count - 64);
+            }
         }
 
         #endregion
@@ -2032,7 +2605,10 @@ namespace FastNodes
 
         private static void SetAt<T>(List<T?> list, int index, T? value) where T : class
         {
-            while (list.Count <= index) list.Add(null);
+            while (list.Count <= index)
+            {
+                list.Add(null);
+            }
             list[index] = value;
         }
     }

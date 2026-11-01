@@ -59,7 +59,10 @@ namespace FastNodes.Core
             {
                 Vec next = PointAt((double)i / HitSegments);
                 double d = SegmentDistanceSquared(p, prev, next);
-                if (d < best) best = d;
+                if (d < best)
+                {
+                    best = d;
+                }
                 prev = next;
             }
             return best;
@@ -67,7 +70,10 @@ namespace FastNodes.Core
 
         public bool HitTest(Vec p, double tolerance)
         {
-            if (!Bounds.Inflate(tolerance).Contains(p)) return false;
+            if (!Bounds.Inflate(tolerance).Contains(p))
+            {
+                return false;
+            }
             return DistanceSquaredTo(p) <= tolerance * tolerance;
         }
 
@@ -76,7 +82,13 @@ namespace FastNodes.Core
             Vec ab = b - a;
             double len2 = ab.LengthSquared;
             double t = len2 == 0 ? 0 : ((p.X - a.X) * ab.X + (p.Y - a.Y) * ab.Y) / len2;
-            if (t < 0) t = 0; else if (t > 1) t = 1;
+            if (t < 0)
+            {
+                t = 0;
+            } else if (t > 1)
+            {
+                t = 1;
+            }
             Vec closest = new Vec(a.X + ab.X * t, a.Y + ab.Y * t);
             return (p - closest).LengthSquared;
         }

@@ -26,7 +26,10 @@ namespace FastNodes.Core
 
         public static SyntheticGraph Generate(int nodeCount, int linkCount, int seed = 42, int kinds = 4)
         {
-            if (nodeCount < 2 && linkCount > 0) throw new ArgumentException("Links need at least two nodes.", nameof(linkCount));
+            if (nodeCount < 2 && linkCount > 0)
+            {
+                throw new ArgumentException("Links need at least two nodes.", nameof(linkCount));
+            }
             var g = new SyntheticGraph();
             var rng = new Random(seed);
             int cols = Math.Max(2, (int)Math.Ceiling(Math.Sqrt(nodeCount * 1.6)));
@@ -37,26 +40,41 @@ namespace FastNodes.Core
                 g.Nodes.Add(new NodeSpec(new Box(col * ColumnSpacing, row * RowSpacing, NodeWidth, NodeHeight), i % kinds));
             }
             int maxLinks = nodeCount * SocketsPerSide * SocketsPerSide * 3;
-            if (linkCount > maxLinks) throw new ArgumentOutOfRangeException(nameof(linkCount), FormattableString.Invariant($"At most {maxLinks} links fit {nodeCount} nodes."));
+            if (linkCount > maxLinks)
+            {
+                throw new ArgumentOutOfRangeException(nameof(linkCount), FormattableString.Invariant($"At most {maxLinks} links fit {nodeCount} nodes."));
+            }
             var seen = new HashSet<long>();
             int guard = 0;
             while (g.Links.Count < linkCount && guard++ < linkCount * 50)
             {
                 int src = rng.Next(nodeCount);
                 int srcCol = src % cols;
-                if (srcCol == cols - 1) continue;
+                if (srcCol == cols - 1)
+                {
+                    continue;
+                }
                 int dstCol = Math.Min(cols - 1, srcCol + 1 + rng.Next(Math.Min(3, cols - 1 - srcCol)));
                 int rows = (nodeCount + cols - 1) / cols;
                 int srcRow = src / cols;
                 int dstRow = Math.Max(0, Math.Min(rows - 1, srcRow + rng.Next(-3, 4)));
                 int dst = dstRow * cols + dstCol;
-                if (dst >= nodeCount) continue;
+                if (dst >= nodeCount)
+                {
+                    continue;
+                }
                 int so = rng.Next(SocketsPerSide), ti = rng.Next(SocketsPerSide);
                 long key = ((long)src * SocketsPerSide + so) * 1_000_000L + dst * SocketsPerSide + ti;
-                if (!seen.Add(key)) continue;
+                if (!seen.Add(key))
+                {
+                    continue;
+                }
                 g.Links.Add(new LinkSpec(src, so, dst, ti));
             }
-            if (g.Links.Count < linkCount) throw new InvalidOperationException(FormattableString.Invariant($"Generated {g.Links.Count} of {linkCount} links."));
+            if (g.Links.Count < linkCount)
+            {
+                throw new InvalidOperationException(FormattableString.Invariant($"Generated {g.Links.Count} of {linkCount} links."));
+            }
             return g;
         }
 
@@ -76,7 +94,9 @@ namespace FastNodes.Core
                 }
             }
             foreach (var l in Links)
+            {
                 graph.Connect(outputs[l.SourceNode * SocketsPerSide + l.SourceSocket], inputs[l.TargetNode * SocketsPerSide + l.TargetSocket]);
+            }
             return nodes;
         }
     }

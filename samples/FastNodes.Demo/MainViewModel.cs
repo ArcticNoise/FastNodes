@@ -56,15 +56,24 @@ namespace FastNodes.Demo
             var source = (SocketViewModel)r.Source;
             var target = (SocketViewModel)r.Target;
             // An input takes one connection; a new one replaces the old.
-            foreach (var old in Connections.Where(c => c.Target == target).ToList()) Connections.Remove(old);
+            foreach (var old in Connections.Where(c => c.Target == target).ToList())
+            {
+                Connections.Remove(old);
+            }
             Connections.Add(new ConnectionViewModel(source, target));
         }
 
         private void DeleteNodes(IReadOnlyCollection<NodeViewModel> nodes)
         {
             var set = new HashSet<NodeViewModel>(nodes);
-            foreach (var c in Connections.Where(c => set.Contains(c.Source.Node) || set.Contains(c.Target.Node)).ToList()) Connections.Remove(c);
-            foreach (var n in nodes) Nodes.Remove(n);
+            foreach (var c in Connections.Where(c => set.Contains(c.Source.Node) || set.Contains(c.Target.Node)).ToList())
+            {
+                Connections.Remove(c);
+            }
+            foreach (var n in nodes)
+            {
+                Nodes.Remove(n);
+            }
         }
 
         public void LoadShowcase()
@@ -109,7 +118,9 @@ namespace FastNodes.Demo
             }
             var conns = new List<ConnectionViewModel>(linkCount);
             foreach (var l in spec.Links)
+            {
                 conns.Add(new ConnectionViewModel(nodes[l.SourceNode].Outputs[l.SourceSocket], nodes[l.TargetNode].Inputs[l.TargetSocket]));
+            }
             NumberA = NumberB = null; Math = null; Color = null; Output = null; Note = null;
             Nodes = new ObservableCollection<NodeViewModel>(nodes);
             Connections = new ObservableCollection<ConnectionViewModel>(conns);

@@ -36,7 +36,10 @@ namespace FastNodes
         /// </summary>
         public static Drawing Outline(Geometry shape, Pen pen, Brush? fill = null)
         {
-            if (shape == null) throw new ArgumentNullException(nameof(shape));
+            if (shape == null)
+            {
+                throw new ArgumentNullException(nameof(shape));
+            }
             var d = new GeometryDrawing(fill, pen, shape);
             d.Freeze();
             return d;
@@ -44,7 +47,10 @@ namespace FastNodes
 
         private static Func<object, Drawing?> Frozen(Drawing selection)
         {
-            if (selection == null) throw new ArgumentNullException(nameof(selection));
+            if (selection == null)
+            {
+                throw new ArgumentNullException(nameof(selection));
+            }
             var d = selection.IsFrozen || !selection.CanFreeze ? selection : (Drawing)selection.GetCurrentValueAsFrozen();
             return _ => d;
         }

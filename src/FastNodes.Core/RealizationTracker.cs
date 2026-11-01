@@ -27,11 +27,23 @@ namespace FastNodes.Core
         public void Set(NodeId node, ERealizeReason reason, bool on, double nowMs)
         {
             bool exists = _entries.TryGetValue(node.Value, out var e);
-            if (!exists && !on) return;
+            if (!exists && !on)
+            {
+                return;
+            }
             var next = on ? e.Reasons | reason : e.Reasons & ~reason;
-            if (exists && next == e.Reasons) return;
-            if (e.Reasons != ERealizeReason.None && next == ERealizeReason.None) e.ReleasedMs = nowMs;
-            else if (!exists) e.ReleasedMs = double.NegativeInfinity;
+            if (exists && next == e.Reasons)
+            {
+                return;
+            }
+            if (e.Reasons != ERealizeReason.None && next == ERealizeReason.None)
+            {
+                e.ReleasedMs = nowMs;
+            }
+            else if (!exists)
+            {
+                e.ReleasedMs = double.NegativeInfinity;
+            }
             e.Reasons = next;
             _entries[node.Value] = e;
         }
@@ -40,8 +52,17 @@ namespace FastNodes.Core
         public void ClearReason(ERealizeReason reason, double nowMs)
         {
             _scratch.Clear();
-            foreach (var kv in _entries) if ((kv.Value.Reasons & reason) != 0) _scratch.Add(kv.Key);
-            foreach (int id in _scratch) Set(new NodeId(id), reason, false, nowMs);
+            foreach (var kv in _entries)
+            {
+                if ((kv.Value.Reasons & reason) != 0)
+            {
+                _scratch.Add(kv.Key);
+            }
+            }
+            foreach (int id in _scratch)
+            {
+                Set(new NodeId(id), reason, false, nowMs);
+            }
         }
 
         public void Forget(NodeId node) => _entries.Remove(node.Value);
@@ -58,16 +79,26 @@ namespace FastNodes.Core
             foreach (var kv in _entries)
             {
                 var e = kv.Value;
-                if (e.Reasons != ERealizeReason.None) { wanted.Add(new NodeId(kv.Key)); continue; }
+                if (e.Reasons != ERealizeReason.None)
+                {
+                    wanted.Add(new NodeId(kv.Key));
+                    continue;
+                }
                 double end = e.ReleasedMs + LingerMs;
                 if (nowMs < end)
                 {
                     wanted.Add(new NodeId(kv.Key));
                     next = next.HasValue ? Math.Min(next.Value, end) : end;
                 }
-                else _scratch.Add(kv.Key);
+                else
+                {
+                    _scratch.Add(kv.Key);
+                }
             }
-            foreach (int id in _scratch) _entries.Remove(id);
+            foreach (int id in _scratch)
+            {
+                _entries.Remove(id);
+            }
             return next;
         }
     }

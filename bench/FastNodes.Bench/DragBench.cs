@@ -27,7 +27,10 @@ public class DragBench
     public int DragFrame()
     {
         double d = (++_frame % 50) * 3;
-        for (int i = 0; i < _selected.Length; i++) _graph.MoveNode(_selected[i], _start[i].Location + new Vec(d, d));
+        for (int i = 0; i < _selected.Length; i++)
+        {
+            _graph.MoveNode(_selected[i], _start[i].Location + new Vec(d, d));
+        }
         return _graph.ConnectionVersion;
     }
 }

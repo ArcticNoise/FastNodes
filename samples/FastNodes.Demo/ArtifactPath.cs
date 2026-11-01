@@ -21,10 +21,18 @@ namespace FastNodes.Demo
         {
             var chars = (label ?? "").ToCharArray();
             for (int i = 0; i < chars.Length; i++)
-                if (chars[i] < ' ' || WindowsInvalid.Contains(chars[i], StringComparison.Ordinal)) chars[i] = '_';
+            {
+                if (chars[i] < ' ' || WindowsInvalid.Contains(chars[i], StringComparison.Ordinal))
+                {
+                    chars[i] = '_';
+                }
+            }
             // Windows drops trailing dots and spaces, which would silently rename the file.
             int end = chars.Length;
-            while (end > 0 && (chars[end - 1] == '.' || chars[end - 1] == ' ')) chars[--end] = '_';
+            while (end > 0 && (chars[end - 1] == '.' || chars[end - 1] == ' '))
+            {
+                chars[--end] = '_';
+            }
             return chars.Length == 0 ? "_" : new string(chars);
         }
 

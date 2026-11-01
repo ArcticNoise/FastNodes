@@ -16,16 +16,32 @@ namespace FastNodes
         public double Thickness
         {
             get => _thickness;
-            set { if (value != _thickness) { _thickness = value; _pens.Clear(); } }
+            set { if (value != _thickness)
+            {
+                _thickness = value;
+                _pens.Clear();
+            } }
         }
 
         public Pen? Get(Brush? brush)
         {
-            if (brush == null) return null;
-            if (_pens.TryGetValue(brush, out var pen)) return pen;
+            if (brush == null)
+            {
+                return null;
+            }
+            if (_pens.TryGetValue(brush, out var pen))
+            {
+                return pen;
+            }
             pen = new Pen(brush, _thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-            if (brush.IsFrozen) pen.Freeze();
-            if (_pens.Count > 256) _pens.Clear();
+            if (brush.IsFrozen)
+            {
+                pen.Freeze();
+            }
+            if (_pens.Count > 256)
+            {
+                _pens.Clear();
+            }
             _pens[brush] = pen;
             return pen;
         }

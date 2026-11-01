@@ -11,7 +11,10 @@ public class RealizationPacerTests
         var p = new RealizationPacer();
         Assert.Equal(20, p.Next(16.7));
         Assert.Equal(25, p.Next(16.7));
-        for (int i = 0; i < 50; i++) p.Next(16.7);
+        for (int i = 0; i < 50; i++)
+        {
+            p.Next(16.7);
+        }
         Assert.Equal(RealizationPacer.MaxBatch, p.Batch);
     }
 
@@ -19,10 +22,16 @@ public class RealizationPacerTests
     public void A_slow_frame_halves_the_batch_down_to_the_min()
     {
         var p = new RealizationPacer();
-        for (int i = 0; i < 10; i++) p.Next(16.7);
+        for (int i = 0; i < 10; i++)
+        {
+            p.Next(16.7);
+        }
         int grown = p.Batch;
         Assert.Equal(grown / 2, p.Next(RealizationPacer.TargetFrameMs + 1));
-        for (int i = 0; i < 20; i++) p.Next(500);
+        for (int i = 0; i < 20; i++)
+        {
+            p.Next(500);
+        }
         Assert.Equal(RealizationPacer.MinBatch, p.Batch);
     }
 
@@ -46,9 +55,15 @@ public class RealizationPacerTests
         var drawsAt = new System.Collections.Generic.List<int>();
         for (int f = 0; f < frames.Length; f++)
         {
-            if (RealizationPacer.HoldWires(frames[f].pending, frames[f].inView, drawn)) continue;
+            if (RealizationPacer.HoldWires(frames[f].pending, frames[f].inView, drawn))
+            {
+                continue;
+            }
             drawsAt.Add(f);
-            if (frames[f].pending > 0) drawn = true;
+            if (frames[f].pending > 0)
+            {
+                drawn = true;
+            }
         }
         Assert.Equal(new[] { 3, 6 }, drawsAt);
     }

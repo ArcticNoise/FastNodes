@@ -59,7 +59,10 @@ namespace FastNodes.Demo
 
         public static string Csv(PhaseCounters? c)
         {
-            if (c == null) return string.Join(",", Enumerable.Repeat("", CsvColumns.Split(',').Length));
+            if (c == null)
+            {
+                return string.Join(",", Enumerable.Repeat("", CsvColumns.Split(',').Length));
+            }
             string F(double v) => ScenarioReport.F(v);
             string I(long v) => ScenarioReport.I(v);
             return string.Join(",", F(c.WallMs), F(c.UiCpuMs), F(c.OtherCpuMs), I(c.Gc0), I(c.Gc1), I(c.Gc2), F(c.GcPauseMs),
