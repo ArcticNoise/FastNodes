@@ -14,9 +14,13 @@
     <MeziantouAnalysisMode>None</MeziantouAnalysisMode>
     <Version>0.1.7</Version>
     <Authors>FastNodes contributors</Authors>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
+  <!-- Ship the repo LICENSE at the package root; PackageLicenseFile above points at it. Ignored by non-packable projects. -->
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)LICENSE" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
   <!-- Analyzer only (PrivateAssets=all): flags culture-sensitive formatting inside interpolated strings and concatenation,
        which CA1305 does not see. Configured in .editorconfig. Not shipped in the package. -->
   <ItemGroup>
