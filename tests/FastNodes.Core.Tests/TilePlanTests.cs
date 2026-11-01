@@ -86,9 +86,9 @@ public class TilePlanTests
     [Theory]
     [InlineData(1.0, 0.3, false, 1.0)] // fast zoom-out mid-gesture: the half-drawn level is kept, not restarted
     [InlineData(1.0, 3.9, false, 1.0)]
-    [InlineData(1.0, 0.25, false, 0.25)] // past BuildingStretch it could never cover the view: switch
-    [InlineData(2.922, 0.484, false, 0.484)] // Task F repro: pinned at the zoom-in scale while zoomed out to 0.322
-    [InlineData(1.0, 4.0, false, 4.0)]
+    [InlineData(1.0, 0.25, false, 1.0)] // Task I: no coarse level mid-gesture; the settle switches
+    [InlineData(2.922, 0.484, false, 2.922)]
+    [InlineData(1.0, 4.0, false, 1.0)]
     [InlineData(1.0, 0.25, true, 0.25)] // settled: switch to the sharp scale
     public void ChooseScale_keeps_a_building_level_mid_gesture(double drawn, double wanted, bool settled, double expected)
         => Assert.Equal(expected, TilePlan.ChooseScale(drawn, wanted, settled, building: true));

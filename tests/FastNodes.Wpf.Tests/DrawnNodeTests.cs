@@ -583,7 +583,7 @@ namespace FastNodes.Wpf.Tests
         }, nodes: 3);
 
         [Fact]
-        public void A_long_zoom_out_never_reveals_uncached_tiles_mid_gesture() => Sta(f =>
+        public void A_long_zoom_out_builds_one_level_and_never_reveals_uncached_tiles() => Sta(f =>
         {
             // Task I: a level that superseded the shown one revealed its opacity-0 tiles, which WPF had never cached,
             // so the render thread rasterized them all in one frame (a 70-170 ms zoom-out frame).
@@ -597,9 +597,11 @@ namespace FastNodes.Wpf.Tests
             var d = f.Editor.Diagnostics;
             long levels = d.StaticTileLevels, uncached = d.StaticTilesRevealedUncached;
             for (double z = 4; z > 0.3; z *= 0.82) { f.Editor.Zoom = z; f.Editor.ViewportOffset = new Point(-1800 * z + 1200, -1200 * z + 700); f.Settle(1); }
-            Assert.True(d.StaticTileLevels - levels >= 2, "the gesture started no extra level");
+            // One building level for the whole gesture: a coarser one started mid-gesture rasterized dense tiles while zooming.
+            Assert.Equal(1, d.StaticTileLevels - levels);
             Assert.Equal(uncached, d.StaticTilesRevealedUncached);
-            Wait(1000); f.Settle();
+            Wait(1000); f.Settle(); // the settle switches to the sharp level and keeps whichever shows more of the view
+            Assert.True(d.StaticTileLevels - levels >= 2, "the settle started no sharp level");
         }, nodes: 3);
 
         [Fact]
