@@ -95,6 +95,9 @@ namespace FastNodes
         /// <summary>Draws of the rigid drag layer: connections with both ends on moving nodes, drawn once and then translated.</summary>
         public long RigidRenders { get; internal set; }
 
+        /// <summary>Frames a select-all ride drew missing tiles under it instead of ending.</summary>
+        public long RideTileFills { get; internal set; }
+
         /// <summary>Grid bitmap redraws (<see cref="ConnectionRenderFeatures.GridLayer"/>).</summary>
         public long GridRenders { get; internal set; }
         public double RigidRenderMs { get; internal set; }
@@ -138,7 +141,7 @@ namespace FastNodes
         {
             CanvasMeasures = CanvasArranges = DirectArranges = ContainerArranges = SocketAnchorUpdates = 0;
             SocketRegistrations = ContainersPrepared = NodesDerealized = NodeDraws = NodeSnapshots = EditorFrames = VisibilityChanges = CacheModeChanges = VisibleCacheModeChanges = NodesRealizedLate = 0;
-            CacheScaleRefreshes = GestureCacheRescales = NodeSharpEvents = NodeImageDraws = NodeSelectionDraws = ZIndexChanges = StaticRenders = StaticTiles = StaticTileConnections = LiveRenders = RigidRenders = GridRenders = RigidMoves = StaticRides = StaticRebases = LocalMerges = StaticTilesRevealedUncached = 0;
+            CacheScaleRefreshes = GestureCacheRescales = NodeSharpEvents = NodeImageDraws = NodeSelectionDraws = ZIndexChanges = StaticRenders = StaticTiles = StaticTileConnections = LiveRenders = RigidRenders = RideTileFills = GridRenders = RigidMoves = StaticRides = StaticRebases = LocalMerges = StaticTilesRevealedUncached = 0;
             CanvasMeasureMs = CanvasArrangeMs = SocketRegistrationMs = ContainerPrepareMs = NodeDrawMs = 0;
             EditorFrameMs = CullMs = LastNodeSharpMs = NodeSharpMaxMs = StaticRenderMs = LiveRenderMs = RigidRenderMs = 0;
             LastStaticDrawn = LastStaticCacheWidth = LastStaticCacheHeight = LastStaticGeometries = 0;

@@ -273,10 +273,47 @@ namespace FastNodes
             level = null;
         }
 
+        /// <summary>
+        /// A select-all ride whose shifted view reaches past the drawn tiles: those tiles draw now, under the ride, instead of
+        /// ending it. Ending it split every wire into the rigid layer, which redrew each time the view left its region: a
+        /// render-thread frame of 60-150 ms every third frame of a select-all drag past the view edge (Task L, offdrag).
+        /// Visible tiles draw at once; the margin follows within the frame budget.
+        /// </summary>
+        private void FillRideTiles(Vec shift)
+        {
+            var cur = _tileCur!;
+            Box view = ShiftedView(-shift.X, -shift.Y);
+            double edge = Math.Max(view.Width, view.Height);
+            _tileKeys.Clear();
+            TilePlan.Enumerate(cur.Local(view.Inflate(edge * TilePlan.Margin)), cur.World, _tileKeys);
+            _tileKeys.RemoveAll(k => cur.Tiles.ContainsKey(k));
+            if (_tileKeys.Count == 0) return;
+            TilePlan.Prioritize(_tileKeys, cur.Local(view), cur.World);
+            int budget = Math.Max(1, StaticTileFrameBudget), cost = 0, drawn = 0;
+            bool more = false;
+            foreach (var k in _tileKeys)
+            {
+                if (!cur.WorldBox(k).Intersects(view) && drawn > 0 && cost >= budget) { more = true; continue; }
+                cost += DrawTile(cur, k, true, shift);
+                drawn++;
+            }
+            Diagnostics.StaticTiles += drawn;
+            Diagnostics.StaticTileConnections += cost;
+            Diagnostics.RideTileFills++;
+            if (more) Schedule();
+        }
+
         /// <summary>Draws one tile and returns the connections drawn, at least 1.</summary>
-        private int DrawTile(TileLevel level, TileKey k)
+        private int DrawTile(TileLevel level, TileKey k) => DrawTile(level, k, false, default);
+
+        /// <summary>
+        /// With <paramref name="ride"/>, draws under a select-all ride: every wire moved by <paramref name="shift"/>, which the
+        /// layer's transform adds back, so the tile draws the wires now under its box moved back by it.
+        /// </summary>
+        private int DrawTile(TileLevel level, TileKey k, bool ride, Vec shift)
         {
             Box local = TilePlan.TileBox(k, level.World), box = level.WorldBox(k);
+            if (ride) box = new Box(box.X + shift.X, box.Y + shift.Y, box.Width, box.Height);
             // Half a device pixel of overlap, so anti-aliased strokes do not show a seam where tiles meet.
             Box clip = local.Inflate(0.5 / level.Scale);
             _query.Clear();
@@ -286,12 +323,12 @@ namespace FastNodes
             for (int i = 0; i < _query.Count; i++)
             {
                 var id = _query[i];
-                if (_drag.Active && _drag.All.Contains(id)) continue;
+                if (!ride && _drag.Active && _drag.All.Contains(id)) continue;
                 AddCurve(id);
                 drawn++;
             }
             var visual = new DrawingVisual();
-            Present(visual, drawn > 0 ? new LayerCachePlan(clip, level.Scale, true) : (LayerCachePlan?)null, grid: false, shift: level.Origin);
+            Present(visual, drawn > 0 ? new LayerCachePlan(clip, level.Scale, true) : (LayerCachePlan?)null, grid: false, shift: ride ? level.Origin + shift : level.Origin);
             // A refreshed tile replaces its old visual in the same frame, so the old bitmap shows until the new one does.
             // Behind an older level, only tiles it leaves uncovered show: zoom-out edges fill, nothing visibly draws twice.
             // Not opacity 0: WPF skips caching an invisible bitmap, so the reveal rasterized every hidden tile in one

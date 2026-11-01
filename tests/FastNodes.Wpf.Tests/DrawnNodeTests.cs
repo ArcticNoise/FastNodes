@@ -496,10 +496,11 @@ namespace FastNodes.Wpf.Tests
             tracker.Set(id, RealizeReason.Hovered, false, Now() - 10000); // past the linger
             for (int frame = 0; frame < 8 && d.NodesDerealized == dropped; frame++)
             {
-                long tiles = d.StaticTiles;
+                long tiles = d.StaticTiles, fills = d.RideTileFills;
                 markRealize.Invoke(f.Editor, null);
                 f.Settle(1);
-                Assert.False(Riding(f.Editor) && (d.StaticTiles != tiles || Flag(f.Editor, "_staticDirty") || Flag(f.Editor, "_tileWork")),
+                // Tiles the ride itself fills draw with the wires moved back (FillRideTiles); a tile pass would draw them empty.
+                Assert.False(Riding(f.Editor) && ((d.StaticTiles != tiles && d.RideTileFills == fills) || Flag(f.Editor, "_staticDirty") || Flag(f.Editor, "_tileWork")),
                     "a realization frame left static work under the ride");
             }
             Assert.True(d.NodesDerealized > dropped, "the node's control was not dropped");
@@ -540,6 +541,37 @@ namespace FastNodes.Wpf.Tests
             Wait(500); f.Settle();
             Assert.Equal(rides + 1, d.StaticRides);
             Assert.Equal(2, d.StaticRebases);
+            var merged = Shot(f.Editor, screen);
+            ForceFullTileRefresh(f.Editor); f.Settle();
+            Assert.True(Diff(merged, Shot(f.Editor, screen), tol: 8) < 0.0005, "the merge differs from a full redraw");
+        }, nodes: 3);
+
+        [Fact]
+        public void A_select_all_drag_past_the_drawn_tiles_keeps_riding() => Sta(f =>
+        {
+            // Perf guard (Task L): a ride whose shifted view left the drawn tiles split every wire into the rigid layer, which
+            // redrew each time the view left its region: a 60-150 ms render frame every third frame of offdrag at 500/5000.
+            for (int i = 0; i + 1 < f.Nodes.Count; i++) f.Links.Add(new TLink(f.Nodes[i].Outputs[0], f.Nodes[i + 1].Inputs[0]));
+            f.Settle();
+            f.Editor.SelectAll();
+            f.Settle();
+            var d = f.Editor.Diagnostics;
+            var start = Shot(f.Editor, WireRect);
+            long rigid0 = d.RigidRenders;
+            var ctl = Ctl(f.Editor);
+            double w = f.Editor.ActualWidth;
+            Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
+            for (int i = 1; i <= 12; i++) { ctl.PointerMove(new Vec(60 + w * 0.3 * i, 60)); f.Settle(1); }
+            Assert.True(d.RideTileFills > 0, "the drag never reached past the drawn tiles");
+            for (int i = 1; i <= 4; i++) { ctl.PointerMove(new Vec(60 + 10 * i, 60 + 5 * i)); f.Settle(2); }
+            Assert.True(Diff(start, Shot(f.Editor, WireShifted(40, 20))) < 0.01, "the wire is not at the drag offset");
+            Assert.Equal(1, d.StaticRides);
+            Assert.Equal(rigid0, d.RigidRenders);
+            ctl.PointerUp(new Vec(100, 80), PointerButton.Left);
+            AfterGesture(f.Editor);
+            Wait(500); f.Settle();
+            Assert.Equal(1, d.StaticRebases);
+            var screen = new Int32Rect(0, 0, (int)f.Editor.ActualWidth, (int)f.Editor.ActualHeight);
             var merged = Shot(f.Editor, screen);
             ForceFullTileRefresh(f.Editor); f.Settle();
             Assert.True(Diff(merged, Shot(f.Editor, screen), tol: 8) < 0.0005, "the merge differs from a full redraw");

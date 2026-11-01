@@ -1807,10 +1807,14 @@ namespace FastNodes
             if (_drag.Rigid.Count == 0) return;
             if (_staticRides)
             {
-                if (_drag.TryCommonOffset(_graph, out var shift) && Covers(_tileCur!, ShiftedView(-shift.X, -shift.Y)) && !StaleIn(ShiftedView(-shift.X, -shift.Y)))
+                if (_drag.TryCommonOffset(_graph, out var shift) && !StaleIn(ShiftedView(-shift.X, -shift.Y)))
                 {
-                    if (_staticShift.X != shift.X || _staticShift.Y != shift.Y) { _staticShift.X = shift.X; _staticShift.Y = shift.Y; Diagnostics.RigidMoves++; }
-                    return;
+                    FillRideTiles(shift); // tiles the shifted view reaches draw under the ride
+                    if (Covers(_tileCur!, ShiftedView(-shift.X, -shift.Y)))
+                    {
+                        if (_staticShift.X != shift.X || _staticShift.Y != shift.Y) { _staticShift.X = shift.X; _staticShift.Y = shift.Y; Diagnostics.RigidMoves++; }
+                        return;
+                    }
                 }
                 EndRide(); // the tiles do not cover the shifted view, or the nodes stopped moving together: split
                 _rigidDirty = _liveDirty = true;
