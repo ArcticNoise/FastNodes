@@ -34,12 +34,12 @@ namespace FastNodes
         }
 
         public static readonly DependencyProperty DirectionProperty = DependencyProperty.Register(
-            nameof(Direction), typeof(SocketDirection), typeof(Socket),
-            new PropertyMetadata(SocketDirection.Input, (d, e) => ((Socket)d).Container?.Editor?.OnSocketDirectionChanged((Socket)d)));
+            nameof(Direction), typeof(ESocketDirection), typeof(Socket),
+            new PropertyMetadata(ESocketDirection.Input, (d, e) => ((Socket)d).Container?.Editor?.OnSocketDirectionChanged((Socket)d)));
 
-        public SocketDirection Direction
+        public ESocketDirection Direction
         {
-            get => (SocketDirection)GetValue(DirectionProperty);
+            get => (ESocketDirection)GetValue(DirectionProperty);
             set => SetValue(DirectionProperty, value);
         }
 
@@ -66,14 +66,14 @@ namespace FastNodes
         }
 
         private static readonly DependencyPropertyKey DropStateKey = DependencyProperty.RegisterReadOnly(
-            nameof(DropState), typeof(SocketDropState), typeof(Socket), new PropertyMetadata(SocketDropState.None));
+            nameof(DropState), typeof(ESocketDropState), typeof(Socket), new PropertyMetadata(ESocketDropState.None));
 
         public static readonly DependencyProperty DropStateProperty = DropStateKey.DependencyProperty;
 
         /// <summary>While a connection is dragged over this socket: whether dropping here is allowed.</summary>
-        public SocketDropState DropState
+        public ESocketDropState DropState
         {
-            get => (SocketDropState)GetValue(DropStateProperty);
+            get => (ESocketDropState)GetValue(DropStateProperty);
             internal set => SetValue(DropStateKey, value);
         }
 

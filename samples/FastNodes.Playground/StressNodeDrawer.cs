@@ -28,8 +28,8 @@ namespace FastNodes.Playground
             for (int i = 0; i < 4; i++)
             {
                 double y = SocketY(i);
-                specs[i] = new SocketSpec(n.Inputs[i], SocketDirection.Input, new Vec(InX, y), SocketSize / 2);
-                specs[4 + i] = new SocketSpec(n.Outputs[i], SocketDirection.Output, new Vec(OutX, y), SocketSize / 2);
+                specs[i] = new SocketSpec(n.Inputs[i], ESocketDirection.Input, new Vec(InX, y), SocketSize / 2);
+                specs[4 + i] = new SocketSpec(n.Outputs[i], ESocketDirection.Output, new Vec(OutX, y), SocketSize / 2);
             }
             return new NodeLayout(new Vec(Outer.Width, Outer.Height), specs);
         }

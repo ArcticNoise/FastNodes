@@ -14,54 +14,6 @@ using Xunit;
 
 namespace FastNodes.Wpf.Tests
 {
-    /// <summary>Draws a TNode the way the test template renders it in the default container chrome.</summary>
-    /// <summary>The test drawer with its selected edge as an overlay.</summary>
-    public sealed class TSelDrawer : INodeSelectionDrawer
-    {
-        private static readonly Pen SelectedEdge = F(new Pen(new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x3B)), TNodeDrawer.B));
-        private static T F<T>(T f) where T : Freezable { f.Freeze(); return f; }
-        public readonly TNodeDrawer Inner = new TNodeDrawer();
-        public NodeLayout? Describe(object item) => Inner.Describe(item);
-        public void Draw(DrawingContext dc, object item, NodeDrawContext context) => Inner.Draw(dc, item, context);
-        private static readonly Drawing Selection = F(new GeometryDrawing(null, SelectedEdge, new RectangleGeometry(
-            new Rect(TNodeDrawer.B / 2, TNodeDrawer.B / 2, TNodeDrawer.W + TNodeDrawer.B, TNodeDrawer.H + TNodeDrawer.B), 6 - TNodeDrawer.B / 2, 6 - TNodeDrawer.B / 2)));
-        public Drawing? GetSelectionDrawing(object item) => Selection;
-    }
-
-    public sealed class TNodeDrawer : INodeDrawer
-    {
-        public const double W = 100, H = 60, B = 1.5;
-        public static Vec InCenter => new Vec(0, B + 30);
-        public static Vec OutCenter => new Vec(B + W + 0.5, B + 30);
-        private static readonly Brush Fill = F(new SolidColorBrush(Color.FromRgb(0x2B, 0x2F, 0x38)));
-        private static readonly Pen Edge = F(new Pen(new SolidColorBrush(Color.FromRgb(0x3D, 0x43, 0x50)), B));
-        private static readonly Pen SelectedEdge = F(new Pen(new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x3B)), B));
-        private static readonly Pen Dot = F(new Pen(new SolidColorBrush(Color.FromRgb(0x9A, 0xA4, 0xB5)), 2));
-        private static readonly Brush DotFill = F(new SolidColorBrush(Color.FromRgb(0x1B, 0x1D, 0x22)));
-        private static T F<T>(T f) where T : Freezable { f.Freeze(); return f; }
-        public int Draws;
-
-        public NodeLayout? Describe(object item)
-        {
-            var n = (TNode)item;
-            return new NodeLayout(new Vec(W + 2 * B, H + 2 * B), new[]
-            {
-                new SocketSpec(n.Inputs[0], SocketDirection.Input, InCenter, 6),
-                new SocketSpec(n.Outputs[0], SocketDirection.Output, OutCenter, 6),
-            });
-        }
-
-        public void Draw(DrawingContext dc, object item, NodeDrawContext context)
-        {
-            Draws++;
-            var n = (TNode)item;
-            dc.DrawRoundedRectangle(Fill, null, new Rect(B, B, W, H), 6 - B / 2, 6 - B / 2);
-            dc.DrawRoundedRectangle(null, context.IsSelected ? SelectedEdge : Edge, new Rect(B / 2, B / 2, W + B, H + B), 6 - B / 2, 6 - B / 2);
-            dc.DrawEllipse(context.IsConnected(n.Inputs[0]) ? Dot.Brush : DotFill, Dot, new Point(InCenter.X, InCenter.Y), 5, 5);
-            dc.DrawEllipse(context.IsConnected(n.Outputs[0]) ? Dot.Brush : DotFill, Dot, new Point(OutCenter.X, OutCenter.Y), 5, 5);
-        }
-    }
-
     public class DrawnNodeTests
     {
         private const string Xaml = @"
@@ -221,9 +173,9 @@ namespace FastNodes.Wpf.Tests
             Assert.Equal(0, f.Editor.RealizedNodeCount);
             var before = f.Nodes.Select(x => x.Position).ToList();
             var ctl = (InteractionController)typeof(NodeGraphView).GetField("_ctl", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(f.Editor)!;
-            Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
+            Assert.True(ctl.PointerDown(new Vec(60, 60), EPointerButton.Left, EInputModifiers.None));
             for (int i = 1; i <= 5; i++) { ctl.PointerMove(new Vec(60 + 10 * i, 60 + 5 * i)); f.Settle(1); }
-            ctl.PointerUp(new Vec(110, 85), PointerButton.Left);
+            ctl.PointerUp(new Vec(110, 85), EPointerButton.Left);
             f.Settle();
             for (int i = 0; i < n; i++)
             {
@@ -244,7 +196,7 @@ namespace FastNodes.Wpf.Tests
             f.Settle();
             var start = Shot(f.Editor, NodeRect);
             var ctl = Ctl(f.Editor);
-            Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
+            Assert.True(ctl.PointerDown(new Vec(60, 60), EPointerButton.Left, EInputModifiers.None));
             for (int i = 1; i <= 5; i++)
             {
                 ctl.PointerMove(new Vec(60 + 10 * i, 60 + 5 * i));
@@ -252,7 +204,7 @@ namespace FastNodes.Wpf.Tests
                 var step = Shot(f.Editor, Shifted(10 * i, 5 * i));
                 Assert.True(Diff(start, step) < 0.01, "step " + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + ": the node is not at the pointer offset");
             }
-            ctl.PointerUp(new Vec(110, 85), PointerButton.Left);
+            ctl.PointerUp(new Vec(110, 85), EPointerButton.Left);
             f.Settle(1);
             var dropped = Shot(f.Editor, Shifted(50, 25));
             f.Settle();
@@ -271,8 +223,8 @@ namespace FastNodes.Wpf.Tests
             // The dropped node is hit where it landed, not where it started.
             foreach (var n in f.Nodes) n.IsSelected = false;
             f.Settle();
-            Assert.True(ctl.PointerDown(new Vec(150, 90), PointerButton.Left, InputModifiers.None));
-            ctl.PointerUp(new Vec(150, 90), PointerButton.Left);
+            Assert.True(ctl.PointerDown(new Vec(150, 90), EPointerButton.Left, EInputModifiers.None));
+            ctl.PointerUp(new Vec(150, 90), EPointerButton.Left);
             f.Settle();
             Assert.True(f.Nodes[0].IsSelected);
         }, nodes: 20);
@@ -285,7 +237,7 @@ namespace FastNodes.Wpf.Tests
             f.Editor.SelectAll();
             f.Settle();
             var ctl = Ctl(f.Editor);
-            Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
+            Assert.True(ctl.PointerDown(new Vec(60, 60), EPointerButton.Left, EInputModifiers.None));
             ctl.PointerMove(new Vec(90, 75));
             f.Settle(2);
             var layer = Descendants<NodeDrawingLayer>(f.Editor).Single();
@@ -300,7 +252,7 @@ namespace FastNodes.Wpf.Tests
                 drawn++;
             }
             Assert.True(drawn > 0);
-            ctl.PointerUp(new Vec(90, 75), PointerButton.Left);
+            ctl.PointerUp(new Vec(90, 75), EPointerButton.Left);
             f.Settle();
         }, nodes: 20);
 
@@ -314,7 +266,7 @@ namespace FastNodes.Wpf.Tests
             f.Editor.SelectAll();
             f.Settle();
             var ctl = Ctl(f.Editor);
-            Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
+            Assert.True(ctl.PointerDown(new Vec(60, 60), EPointerButton.Left, EInputModifiers.None));
             for (int i = 1; i <= 3; i++) { ctl.PointerMove(new Vec(60 + 10 * i, 60 + 5 * i)); f.Settle(2); }
             var layers = Descendants<DrawingLayer>(f.Editor).ToList();
             Assert.NotEmpty(layers);
@@ -331,7 +283,7 @@ namespace FastNodes.Wpf.Tests
                     if (ht != null && ht.Value.OffsetX != 0) shifted = true;
                 }
             Assert.True(shifted, "the rigid wires follow the drag by a shifted host");
-            ctl.PointerUp(new Vec(90, 75), PointerButton.Left);
+            ctl.PointerUp(new Vec(90, 75), EPointerButton.Left);
             f.Settle();
             Wait(200);
             var a = f.Editor.GetSocketPosition(f.Nodes[0].Outputs[0])!.Value;
@@ -371,7 +323,7 @@ namespace FastNodes.Wpf.Tests
             Assert.True(Diff(start, Shot(f.Editor, WireShifted(0, 30))) > 0.02, "no wire in the probe rect");
             long rigid0 = d.RigidRenders, tiles0 = d.StaticTiles, content0 = d.StaticTileContentRenders;
             var ctl = Ctl(f.Editor);
-            Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
+            Assert.True(ctl.PointerDown(new Vec(60, 60), EPointerButton.Left, EInputModifiers.None));
             for (int i = 1; i <= 4; i++)
             {
                 ctl.PointerMove(new Vec(60 + 10 * i, 60 + 5 * i));
@@ -381,7 +333,7 @@ namespace FastNodes.Wpf.Tests
             Assert.Equal(1, d.StaticRides);
             Assert.Equal(rigid0, d.RigidRenders);
             Assert.Equal(tiles0, d.StaticTiles);
-            ctl.PointerUp(new Vec(100, 80), PointerButton.Left);
+            ctl.PointerUp(new Vec(100, 80), EPointerButton.Left);
             AfterGesture(f.Editor); // what the editor's mouse-up handler runs: holds the drag for the idle merge
             f.Settle(1);
             var dropped = Shot(f.Editor, WireShifted(40, 20));
@@ -408,9 +360,9 @@ namespace FastNodes.Wpf.Tests
             // A later drag of one node redraws the tiles under its wires in the moved grid too.
             f.Editor.SelectAll(); f.Nodes[1].IsSelected = false; f.Nodes[2].IsSelected = false; f.Settle();
             var b0 = f.Editor.GetSocketPosition(f.Nodes[1].Inputs[0])!.Value;
-            Assert.True(ctl.PointerDown(new Vec(100, 80), PointerButton.Left, InputModifiers.None));
+            Assert.True(ctl.PointerDown(new Vec(100, 80), EPointerButton.Left, EInputModifiers.None));
             ctl.PointerMove(new Vec(100, 110)); f.Settle(2);
-            ctl.PointerUp(new Vec(100, 110), PointerButton.Left);
+            ctl.PointerUp(new Vec(100, 110), EPointerButton.Left);
             AfterGesture(f.Editor);
             Wait(500); f.Settle();
             var b1 = f.Editor.GetSocketPosition(f.Nodes[1].Inputs[0])!.Value;
@@ -441,9 +393,9 @@ namespace FastNodes.Wpf.Tests
             Assert.True(full > 1, "too few tiles to tell a local merge from a full one");
             var ctl = Ctl(f.Editor);
             f.Nodes[0].IsSelected = true; f.Settle();
-            Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
+            Assert.True(ctl.PointerDown(new Vec(60, 60), EPointerButton.Left, EInputModifiers.None));
             ctl.PointerMove(new Vec(60, 90)); f.Settle(2);
-            ctl.PointerUp(new Vec(60, 90), PointerButton.Left);
+            ctl.PointerUp(new Vec(60, 90), EPointerButton.Left);
             AfterGesture(f.Editor);
             f.Settle(1);
             var screen = new Int32Rect(0, 0, (int)f.Editor.ActualWidth, (int)f.Editor.ActualHeight);
@@ -482,18 +434,18 @@ namespace FastNodes.Wpf.Tests
             var tracker = (RealizationTracker)typeof(NodeGraphView).GetField("_tracker", Any)!.GetValue(f.Editor)!;
             var markRealize = typeof(NodeGraphView).GetMethod("MarkRealize", Any)!;
             static double Now() => System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-            tracker.Set(id, RealizeReason.Hovered, true, Now());
+            tracker.Set(id, ERealizeReason.Hovered, true, Now());
             markRealize.Invoke(f.Editor, null);
             f.Settle(); Wait(100); f.Settle();
             Assert.True(f.Editor.RealizedNodeCount >= 1, "the hovered node has no control");
 
             var ctl = Ctl(f.Editor);
-            Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
+            Assert.True(ctl.PointerDown(new Vec(60, 60), EPointerButton.Left, EInputModifiers.None));
             for (int i = 1; i <= 2; i++) { ctl.PointerMove(new Vec(60 + 10 * i, 60 + 5 * i)); f.Settle(2); }
             Assert.True(Riding(f.Editor), "the drag does not ride the static tiles");
 
             long dropped = d.NodesDerealized;
-            tracker.Set(id, RealizeReason.Hovered, false, Now() - 10000); // past the linger
+            tracker.Set(id, ERealizeReason.Hovered, false, Now() - 10000); // past the linger
             for (int frame = 0; frame < 60 && d.NodesDerealized == dropped; frame++)
             {
                 long tiles = d.StaticTiles, fills = d.RideTileFills;
@@ -506,7 +458,7 @@ namespace FastNodes.Wpf.Tests
                     "a realization frame left static work under the ride");
             }
             Assert.True(d.NodesDerealized > dropped, "the node's control was not dropped");
-            ctl.PointerUp(new Vec(80, 70), PointerButton.Left);
+            ctl.PointerUp(new Vec(80, 70), EPointerButton.Left);
             AfterGesture(f.Editor);
         }, nodes: 20);
 
@@ -525,9 +477,9 @@ namespace FastNodes.Wpf.Tests
             double px = 1 / (double)typeof(NodeGraphView).GetProperty("DeviceScale", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(f.Editor)!;
 
             // A whole-pixel drop rebases, and the moved tiles match a full redraw pixel for pixel.
-            Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
+            Assert.True(ctl.PointerDown(new Vec(60, 60), EPointerButton.Left, EInputModifiers.None));
             for (int i = 1; i <= 4; i++) { ctl.PointerMove(new Vec(60 + 10 * i * px, 60 + 5 * i * px)); f.Settle(2); }
-            ctl.PointerUp(new Vec(60 + 40 * px, 60 + 20 * px), PointerButton.Left);
+            ctl.PointerUp(new Vec(60 + 40 * px, 60 + 20 * px), EPointerButton.Left);
             AfterGesture(f.Editor);
             Wait(500); f.Settle();
             Assert.Equal(1, d.StaticRebases);
@@ -536,9 +488,9 @@ namespace FastNodes.Wpf.Tests
             Assert.True(Diff(rebased, Shot(f.Editor, screen), tol: 8) < 0.0005, "the rebased tiles differ from a full redraw");
 
             long rides = d.StaticRides;
-            Assert.True(ctl.PointerDown(new Vec(60 + 40 * px, 60 + 20 * px), PointerButton.Left, InputModifiers.None));
+            Assert.True(ctl.PointerDown(new Vec(60 + 40 * px, 60 + 20 * px), EPointerButton.Left, EInputModifiers.None));
             for (int i = 1; i <= 4; i++) { ctl.PointerMove(new Vec(60 + (40 + 10 * i + 0.4) * px, 60 + (20 + 5 * i) * px)); f.Settle(2); }
-            ctl.PointerUp(new Vec(60 + 80.4 * px, 60 + 40 * px), PointerButton.Left);
+            ctl.PointerUp(new Vec(60 + 80.4 * px, 60 + 40 * px), EPointerButton.Left);
             AfterGesture(f.Editor);
             Wait(500); f.Settle();
             Assert.Equal(rides + 1, d.StaticRides);
@@ -562,14 +514,14 @@ namespace FastNodes.Wpf.Tests
             long rigid0 = d.RigidRenders;
             var ctl = Ctl(f.Editor);
             double w = f.Editor.ActualWidth;
-            Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
+            Assert.True(ctl.PointerDown(new Vec(60, 60), EPointerButton.Left, EInputModifiers.None));
             for (int i = 1; i <= 12; i++) { ctl.PointerMove(new Vec(60 + w * 0.3 * i, 60)); f.Settle(1); }
             Assert.True(d.RideTileFills > 0, "the drag never reached past the drawn tiles");
             for (int i = 1; i <= 4; i++) { ctl.PointerMove(new Vec(60 + 10 * i, 60 + 5 * i)); f.Settle(2); }
             Assert.True(Diff(start, Shot(f.Editor, WireShifted(40, 20))) < 0.01, "the wire is not at the drag offset");
             Assert.Equal(1, d.StaticRides);
             Assert.Equal(rigid0, d.RigidRenders);
-            ctl.PointerUp(new Vec(100, 80), PointerButton.Left);
+            ctl.PointerUp(new Vec(100, 80), EPointerButton.Left);
             AfterGesture(f.Editor);
             Wait(500); f.Settle();
             Assert.Equal(1, d.StaticRebases);
@@ -660,13 +612,13 @@ namespace FastNodes.Wpf.Tests
             f.Nodes[1].IsSelected = true;
             f.Settle();
             var ctl = Ctl(f.Editor);
-            Assert.True(ctl.PointerDown(new Vec(60, 60), PointerButton.Left, InputModifiers.None));
+            Assert.True(ctl.PointerDown(new Vec(60, 60), EPointerButton.Left, EInputModifiers.None));
             var start = Shot(f.Editor, WireRect);
             ctl.PointerMove(new Vec(70, 65));
             f.Settle(2);
             Assert.Equal(0, f.Editor.Diagnostics.StaticRides);
             Assert.True(Diff(start, Shot(f.Editor, WireShifted(10, 5))) < 0.01, "the rigid wire is not at the drag offset");
-            ctl.PointerUp(new Vec(70, 65), PointerButton.Left);
+            ctl.PointerUp(new Vec(70, 65), EPointerButton.Left);
             f.Settle();
         }, nodes: 3);
 
@@ -687,13 +639,13 @@ namespace FastNodes.Wpf.Tests
             f.Nodes[1].IsSelected = true;
             f.Settle();
             var ctl = Ctl(f.Editor);
-            Assert.True(ctl.PointerDown(new Vec(260, 60), PointerButton.Left, InputModifiers.None));
+            Assert.True(ctl.PointerDown(new Vec(260, 60), EPointerButton.Left, EInputModifiers.None));
             ctl.PointerMove(new Vec(270, 75));
             f.Settle(2);
             var layer = (DrawingLayer)typeof(NodeGraphView).GetField("_connLayer", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(f.Editor)!;
             var live = (DrawingVisual)typeof(DrawingLayer).GetProperty("Item", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(layer, new object[] { 3 })!;
             Assert.Equal(2, GeometryDrawings(VisualTreeHelper.GetDrawing(live)));
-            ctl.PointerUp(new Vec(270, 75), PointerButton.Left);
+            ctl.PointerUp(new Vec(270, 75), EPointerButton.Left);
             f.Settle();
         }, nodes: 4);
 

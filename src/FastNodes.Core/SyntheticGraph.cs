@@ -16,19 +16,6 @@ namespace FastNodes.Core
         public const double HeaderHeight = 28;
         public const double SocketPitch = 24;
 
-        public readonly struct NodeSpec
-        {
-            public readonly Box Bounds;
-            public readonly int Kind;
-            public NodeSpec(Box bounds, int kind) { Bounds = bounds; Kind = kind; }
-        }
-
-        public readonly struct LinkSpec
-        {
-            public readonly int SourceNode, SourceSocket, TargetNode, TargetSocket;
-            public LinkSpec(int sn, int ss, int tn, int ts) { SourceNode = sn; SourceSocket = ss; TargetNode = tn; TargetSocket = ts; }
-        }
-
         public List<NodeSpec> Nodes { get; } = new List<NodeSpec>();
         public List<LinkSpec> Links { get; } = new List<LinkSpec>();
         public int Columns { get; private set; }
@@ -84,8 +71,8 @@ namespace FastNodes.Core
                 nodes[i] = graph.AddNode(Nodes[i].Bounds);
                 for (int s = 0; s < SocketsPerSide; s++)
                 {
-                    inputs[i * SocketsPerSide + s] = graph.AddSocket(nodes[i], SocketDirection.Input, InputOffset(s), 6);
-                    outputs[i * SocketsPerSide + s] = graph.AddSocket(nodes[i], SocketDirection.Output, OutputOffset(s), 6);
+                    inputs[i * SocketsPerSide + s] = graph.AddSocket(nodes[i], ESocketDirection.Input, InputOffset(s), 6);
+                    outputs[i * SocketsPerSide + s] = graph.AddSocket(nodes[i], ESocketDirection.Output, OutputOffset(s), 6);
                 }
             }
             foreach (var l in Links)

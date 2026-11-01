@@ -17,37 +17,6 @@ namespace FastNodes
     {
         public const string PartNodes = "PART_Nodes";
 
-        internal sealed class NodeRec
-        {
-            public NodeId Id;
-            public object Item = null!;
-            public NodeContainer? C;
-            /// <summary>Set when the node can be drawn: from the drawer, or from a snapshot.</summary>
-            public NodeLayout? Layout;
-            public BitmapSource? Snapshot;
-            public bool FromSnapshot;
-            /// <summary>Where the capture sits relative to the node's top-left; wider than the node when sockets overhang it.</summary>
-            public Rect SnapshotRect;
-            /// <summary>The node's drawing. It never moves; <see cref="Host"/> carries the node's position.</summary>
-            public DrawingVisual? V;
-            /// <summary>
-            /// Parent of <see cref="V"/> in the node layer, offset to the node's position. Moving a DrawingVisual by its own
-            /// Offset makes WPF walk its drawing again to recompute its bounds every frame (PathGeometry bounds included);
-            /// moving a parent with no content of its own reuses the child's cached bounds.
-            /// </summary>
-            public ContainerVisual? Host;
-            /// <summary>Selection overlay over <see cref="V"/>, when the drawer is an <see cref="INodeSelectionDrawer"/>.</summary>
-            public DrawingVisual? Sel;
-            /// <summary>Whether <see cref="V"/> was drawn with the selected look (no overlay for the item): only a redraw clears it.</summary>
-            public bool BaseSelected;
-            public bool Shown, Stale = true, DrawnSelected, Subscribed;
-            public long DropFrame = -1;
-            /// <summary>Frame the drawing was last rendered; its bitmap cache waits a frame so it does not rasterize twice.</summary>
-            public long DrawnFrame = -10;
-            /// <summary>Scale of the bitmap <see cref="V"/> shows, or null while it holds the drawer's vectors.</summary>
-            public double? ImageScale;
-        }
-
         private readonly Dictionary<object, NodeRec> _recByItem = new Dictionary<object, NodeRec>(RefComparer.Instance);
         private readonly List<NodeRec?> _recs = new List<NodeRec?>();
         private readonly HashSet<NodeRec> _realized = new HashSet<NodeRec>();
@@ -62,7 +31,7 @@ namespace FastNodes
         private NodeDrawContext? _drawCtx;
         private DispatcherTimer? _lingerTimer;
         private NodeId? _hover;
-        private RealizeReason _hoverReason;
+        private ERealizeReason _hoverReason;
         private bool _derealizing, _realizeDirty, _recsDirty, _zoomRealizing;
         private int _shownCount;
 
@@ -207,7 +176,7 @@ namespace FastNodes
             foreach (var r in _recByItem.Values) { r.V = null; r.Sel = null; r.Host = null; r.Shown = false; }
             _shownCount = 0;
             _nodeLayer?.Clear();
-            _tracker.ClearReason((RealizeReason)0x7FFFFFFF, 0);
+            _tracker.ClearReason((ERealizeReason)0x7FFFFFFF, 0);
             _hover = null;
             // Containers come back through the generator in the new mode (all of them, or only the wanted ones).
             if (Items.Count > 0) Items.Refresh();
@@ -289,7 +258,7 @@ namespace FastNodes
             if (active)
             {
                 if (_selPath?.GetValue(item) is true && !_ctl.IsSelected(id)) _ctl.SetSelected(id, true);
-                if (layout == null) _tracker.Set(id, RealizeReason.Pinned, true, NowMs());
+                if (layout == null) _tracker.Set(id, ERealizeReason.Pinned, true, NowMs());
                 _cullDirty = true;
                 MarkRealize();
             }
@@ -309,7 +278,7 @@ namespace FastNodes
                 {
                     var sid = new SocketId(sv);
                     var s = _sockets[sv];
-                    if (s != null) { s.Id = null; s.RegisteredItem = null; s.IsConnected = false; s.DropState = SocketDropState.None; }
+                    if (s != null) { s.Id = null; s.RegisteredItem = null; s.IsConnected = false; s.DropState = ESocketDropState.None; }
                     RemoveGraphSocket(sid, _socketItems[sv]!);
                     _describedSockets.Remove(sv);
                 }
@@ -425,10 +394,10 @@ namespace FastNodes
             }
             finally { _syncSelection = false; }
             // A selected node gets its control, so a press on its sockets or its content reaches them.
-            _tracker.ClearReason(RealizeReason.Selected, now);
+            _tracker.ClearReason(ERealizeReason.Selected, now);
             var selected = _ctl.SelectedNodes;
             if (selected.Count <= RealizeSelectedLimit)
-                foreach (var n in selected) _tracker.Set(n, RealizeReason.Selected, true, now);
+                foreach (var n in selected) _tracker.Set(n, ERealizeReason.Selected, true, now);
             _cullDirty = true;
             MarkRealize();
         }
@@ -449,7 +418,7 @@ namespace FastNodes
             {
                 // The snapshot no longer shows the item: show its control and take a new one.
                 r.Snapshot = null;
-                _tracker.Set(r.Id, RealizeReason.Pinned, true, NowMs());
+                _tracker.Set(r.Id, ERealizeReason.Pinned, true, NowMs());
                 _realizeDirty = true;
             }
         }
@@ -457,7 +426,7 @@ namespace FastNodes
         internal void OnContainerFocusChanged(NodeContainer c, bool focused)
         {
             if (!c.Id.HasValue || !DrawingActive) return;
-            _tracker.Set(c.Id.Value, RealizeReason.Focused, focused, NowMs());
+            _tracker.Set(c.Id.Value, ERealizeReason.Focused, focused, NowMs());
             MarkRealize();
         }
 
@@ -471,10 +440,10 @@ namespace FastNodes
             SetHover(target, reason);
         }
 
-        private void SetHover(NodeId? target, RealizeReason reason)
+        private void SetHover(NodeId? target, ERealizeReason reason)
         {
             double now = NowMs();
-            const RealizeReason hoverReasons = RealizeReason.Hovered | RealizeReason.NearSocket;
+            const ERealizeReason hoverReasons = ERealizeReason.Hovered | ERealizeReason.NearSocket;
             if (_hover.HasValue && _hover != target) _tracker.Set(_hover.Value, hoverReasons, false, now);
             if (target.HasValue)
             {
@@ -489,7 +458,7 @@ namespace FastNodes
         protected override void OnMouseLeave(System.Windows.Input.MouseEventArgs e)
         {
             base.OnMouseLeave(e);
-            if (_hover.HasValue && !_activeButton.HasValue) SetHover(null, RealizeReason.None);
+            if (_hover.HasValue && !_activeButton.HasValue) SetHover(null, ERealizeReason.None);
         }
 
         #endregion
@@ -513,8 +482,8 @@ namespace FastNodes
             bool zoomOn = _ctl.Viewport.Zoom >= RealizeZoomThreshold;
             if (zoomOn || _zoomRealizing)
             {
-                _tracker.ClearReason(RealizeReason.Zoom, now);
-                if (zoomOn) foreach (var n in _viewNodes) _tracker.Set(n, RealizeReason.Zoom, true, now);
+                _tracker.ClearReason(ERealizeReason.Zoom, now);
+                if (zoomOn) foreach (var n in _viewNodes) _tracker.Set(n, ERealizeReason.Zoom, true, now);
                 _zoomRealizing = zoomOn;
             }
 
@@ -558,13 +527,13 @@ namespace FastNodes
                         if (c.Visibility != Visibility.Visible || (c.SizedFrame >= 0 && _frame > c.SizedFrame)) HideDrawn(r);
                         else _realizeDirty = true;
                     }
-                    if (DrawIdleNodes && r.Snapshot == null && _tracker.ReasonsOf(r.Id) == RealizeReason.Pinned && snapBudget > 0
+                    if (DrawIdleNodes && r.Snapshot == null && _tracker.ReasonsOf(r.Id) == ERealizeReason.Pinned && snapBudget > 0
                         && !c.Pending && c.IsLoaded && c.Visibility == Visibility.Visible && c.SizedFrame >= 0 && _frame > c.SizedFrame + 1
                         && !c.IsKeyboardFocusWithin)
                     {
-                        if (TrySnapshot(r)) { snapBudget--; _tracker.Set(r.Id, RealizeReason.Pinned, false, now); next = Math.Min(next ?? double.MaxValue, now + _tracker.LingerMs); }
+                        if (TrySnapshot(r)) { snapBudget--; _tracker.Set(r.Id, ERealizeReason.Pinned, false, now); next = Math.Min(next ?? double.MaxValue, now + _tracker.LingerMs); }
                     }
-                    else if (DrawIdleNodes && r.Snapshot == null && _tracker.ReasonsOf(r.Id) == RealizeReason.Pinned) _realizeDirty = true;
+                    else if (DrawIdleNodes && r.Snapshot == null && _tracker.ReasonsOf(r.Id) == ERealizeReason.Pinned) _realizeDirty = true;
                     continue;
                 }
                 if (!CanDraw(r)) continue;

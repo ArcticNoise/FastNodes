@@ -80,11 +80,11 @@
                         <Trigger Property="IsConnected" Value="True">
                             <Setter TargetName="Dot" Property="Background" Value="{Binding BorderBrush, RelativeSource={RelativeSource TemplatedParent}}" />
                         </Trigger>
-                        <Trigger Property="DropState" Value="{x:Static local:SocketDropState.Allowed}">
+                        <Trigger Property="DropState" Value="{x:Static local:ESocketDropState.Allowed}">
                             <Setter TargetName="Dot" Property="BorderBrush" Value="#FF5CC8FF" />
                             <Setter TargetName="Dot" Property="Background" Value="#FF5CC8FF" />
                         </Trigger>
-                        <Trigger Property="DropState" Value="{x:Static local:SocketDropState.Rejected}">
+                        <Trigger Property="DropState" Value="{x:Static local:ESocketDropState.Rejected}">
                             <Setter TargetName="Dot" Property="BorderBrush" Value="#FFFF5555" />
                         </Trigger>
                     </ControlTemplate.Triggers>

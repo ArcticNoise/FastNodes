@@ -94,7 +94,7 @@ namespace FastNodes.Playground
                 await Task.Delay(4000); await Frames(60);
                 shots[3] = ("settled6s", Grab(ed, "04-settled6s"));
                 var f = ed.ConnectionRendering;
-                ed.ConnectionRendering = f & ~ConnectionRenderFeatures.Tiles;
+                ed.ConnectionRendering = f & ~EConnectionRenderFeatures.Tiles;
                 await Frames(10);
                 ed.ConnectionRendering = f;
                 await Task.Delay(1500); await Frames(90);

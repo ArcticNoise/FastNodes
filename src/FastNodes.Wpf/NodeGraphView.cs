@@ -76,7 +76,7 @@ namespace FastNodes
         private PendingConnection? _pending;
         private Socket? _dropTarget;
         private Box? _selectionRect;
-        private PointerButton? _activeButton;
+        private EPointerButton? _activeButton;
         private Point _lastPointer;
         private bool _syncViewport, _syncLocation, _syncSelection;
         private int _lastSelectedConnectionCount;
@@ -383,21 +383,21 @@ namespace FastNodes
         public static int NodeCacheChangesPerFrame { get; set; } = NodeCachePolicy.DefaultChangesPerFrame;
 
         public static readonly DependencyProperty ConnectionRenderingProperty = DependencyProperty.Register(
-            nameof(ConnectionRendering), typeof(ConnectionRenderFeatures), typeof(NodeGraphView),
-            new PropertyMetadata(ConnectionRenderFeatures.All, OnLookChanged));
+            nameof(ConnectionRendering), typeof(EConnectionRenderFeatures), typeof(NodeGraphView),
+            new PropertyMetadata(EConnectionRenderFeatures.All, OnLookChanged));
 
         /// <summary>
         /// Which connection rendering mechanisms are on: bitmap cache, stroke batching, live drag layer, rigid drag translation,
         /// separate grid bitmap.
-        /// Default <see cref="ConnectionRenderFeatures.All"/>. Turn one off to measure what it saves.
+        /// Default <see cref="EConnectionRenderFeatures.All"/>. Turn one off to measure what it saves.
         /// </summary>
-        public ConnectionRenderFeatures ConnectionRendering
+        public EConnectionRenderFeatures ConnectionRendering
         {
-            get => (ConnectionRenderFeatures)GetValue(ConnectionRenderingProperty);
+            get => (EConnectionRenderFeatures)GetValue(ConnectionRenderingProperty);
             set => SetValue(ConnectionRenderingProperty, value);
         }
 
-        private bool Has(ConnectionRenderFeatures f) => (ConnectionRendering & f) == f;
+        private bool Has(EConnectionRenderFeatures f) => (ConnectionRendering & f) == f;
 
         /// <summary>Largest connection-cache bitmap edge in device pixels. Default 4096, which every tier-2 GPU supports.</summary>
         public static int MaxCachePixels { get; set; } = LayerCache.DefaultMaxPixels;
@@ -573,7 +573,7 @@ namespace FastNodes
         /// <summary>Counters for layout passes, socket work, culling and connection drawing. See <see cref="EditorDiagnostics"/>.</summary>
         public EditorDiagnostics Diagnostics { get; } = new EditorDiagnostics();
 
-        public InteractionMode Mode => _ctl.Mode;
+        public EInteractionMode Mode => _ctl.Mode;
 
         #endregion
 
@@ -604,7 +604,7 @@ namespace FastNodes
             return null;
         }
 
-        public void SelectAll() => _ctl.KeyDown(EditorKey.SelectAll);
+        public void SelectAll() => _ctl.KeyDown(EEditorKey.SelectAll);
 
         public void ClearSelection() => _ctl.ClearSelection();
 
@@ -750,14 +750,14 @@ namespace FastNodes
                 s.Id = null;
                 s.RegisteredItem = null;
                 s.IsConnected = false;
-                s.DropState = SocketDropState.None;
+                s.DropState = ESocketDropState.None;
                 return;
             }
             RemoveGraphSocket(id, item);
             s.Id = null;
             s.RegisteredItem = null;
             s.IsConnected = false;
-            s.DropState = SocketDropState.None;
+            s.DropState = ESocketDropState.None;
         }
 
         private void ResolveWaiting(object item)
@@ -929,7 +929,7 @@ namespace FastNodes
                 return false;
             }
             SocketId src = sa, dst = sb;
-            if (_graph.GetSocketDirection(src) == SocketDirection.Input && _graph.GetSocketDirection(dst) == SocketDirection.Output)
+            if (_graph.GetSocketDirection(src) == ESocketDirection.Input && _graph.GetSocketDirection(dst) == ESocketDirection.Output)
             {
                 var t = src; src = dst; dst = t;
             }
@@ -998,14 +998,14 @@ namespace FastNodes
             }
             finally { _syncLocation = false; }
 
-            if (_ctl.Mode == InteractionMode.DraggingNodes && Has(ConnectionRenderFeatures.LiveDragLayer))
+            if (_ctl.Mode == EInteractionMode.DraggingNodes && Has(EConnectionRenderFeatures.LiveDragLayer))
             {
                 if (_dragHeld) ReleaseDrag(); // a new drag: merge the last one into the static render this starts anyway
                 if (!_drag.Active)
                 {
                     // Split once per drag: the static layer drops every attached connection, the rigid layer takes the ones
                     // with both ends moving, and the live layer redraws the rest each step.
-                    _drag.Begin(_graph, nodes, Has(ConnectionRenderFeatures.RigidDrag));
+                    _drag.Begin(_graph, nodes, Has(EConnectionRenderFeatures.RigidDrag));
                     for (int i = 0; i < nodes.Count; i++) { var c = ContainerOf(nodes[i]); if (c != null) c.IsDragging = true; }
                     if (CanRideStatic() && _drag.Rebase(_ctl.DragStartPositions)) BeginRide(); // tiles show the pre-drag places
                     else
@@ -1018,7 +1018,7 @@ namespace FastNodes
             }
             else
             {
-                if (_ctl.Mode == InteractionMode.DraggingNodes)
+                if (_ctl.Mode == EInteractionMode.DraggingNodes)
                     for (int i = 0; i < nodes.Count; i++) { var c = ContainerOf(nodes[i]); if (c != null && !c.IsDragging) c.IsDragging = true; }
                 _staticDirty = true;
             }
@@ -1079,10 +1079,10 @@ namespace FastNodes
         {
             _pending = pending;
             Socket? target = pending?.Target is SocketId t ? _sockets[t.Value] : null;
-            if (_dropTarget != null && _dropTarget != target) _dropTarget.DropState = SocketDropState.None;
+            if (_dropTarget != null && _dropTarget != target) _dropTarget.DropState = ESocketDropState.None;
             _dropTarget = target;
             if (target != null)
-                target.DropState = pending!.Value.CanDrop ? SocketDropState.Allowed : SocketDropState.Rejected;
+                target.DropState = pending!.Value.CanDrop ? ESocketDropState.Allowed : ESocketDropState.Rejected;
             _overlayDirty = true;
             Schedule();
         }
@@ -1118,7 +1118,7 @@ namespace FastNodes
             if (_ctl.PointerDown(_lastPointer.ToVec(), button.Value, Conv.Modifiers()))
             {
                 e.Handled = true;
-                if (!_activeButton.HasValue && _ctl.Mode != InteractionMode.Idle)
+                if (!_activeButton.HasValue && _ctl.Mode != EInteractionMode.Idle)
                 {
                     _activeButton = button;
                     CaptureMouse();
@@ -1144,7 +1144,7 @@ namespace FastNodes
             _lastPointer = e.GetPosition(this);
             _ctl.PointerUp(_lastPointer.ToVec(), button.Value);
             e.Handled = true;
-            if (_ctl.Mode == InteractionMode.Idle)
+            if (_ctl.Mode == EInteractionMode.Idle)
             {
                 _activeButton = null;
                 ReleaseMouseCapture();
@@ -1179,14 +1179,14 @@ namespace FastNodes
             {
                 case Key.Delete:
                 case Key.Back:
-                    handled = _ctl.KeyDown(EditorKey.Delete);
+                    handled = _ctl.KeyDown(EEditorKey.Delete);
                     break;
                 case Key.Escape:
-                    handled = _ctl.KeyDown(EditorKey.Escape);
+                    handled = _ctl.KeyDown(EEditorKey.Escape);
                     if (handled && _activeButton.HasValue) { _activeButton = null; ReleaseMouseCapture(); }
                     break;
                 case Key.A when (Keyboard.Modifiers & ModifierKeys.Control) != 0:
-                    handled = _ctl.KeyDown(EditorKey.SelectAll);
+                    handled = _ctl.KeyDown(EEditorKey.SelectAll);
                     break;
             }
             if (handled) e.Handled = true;
@@ -1195,7 +1195,7 @@ namespace FastNodes
 
         private void AfterGesture()
         {
-            if (_ctl.Mode == InteractionMode.DraggingNodes) return;
+            if (_ctl.Mode == EInteractionMode.DraggingNodes) return;
             bool wasDragging = false;
             foreach (var c in _nodes) if (c != null && c.IsDragging) { c.IsDragging = false; wasDragging = true; }
             if (_drag.Active && !_dragHeld)
@@ -1231,7 +1231,7 @@ namespace FastNodes
                 {
                     _mergeTimer.Stop();
                     if (!_dragHeld) return;
-                    if (_ctl.Mode != InteractionMode.Idle || ZoomSettling) { _mergeTimer.Start(); return; }
+                    if (_ctl.Mode != EInteractionMode.Idle || ZoomSettling) { _mergeTimer.Start(); return; }
                     if (_staticRides && TryRebaseRide()) return;
                     if (TryMergeLocally()) return;
                     _staticDirty = true; // the static render merges the held drag first
@@ -1716,7 +1716,7 @@ namespace FastNodes
         private double DeviceScalePerWorld => _ctl.Viewport.Zoom * DeviceScale;
 
         private LayerCachePlan PlanLayer(Box view, double margin = LayerCache.CachedMargin)
-            => LayerCache.Plan(view, DeviceScalePerWorld, Has(ConnectionRenderFeatures.Cache), MaxCachePixels, margin);
+            => LayerCache.Plan(view, DeviceScalePerWorld, Has(EConnectionRenderFeatures.Cache), MaxCachePixels, margin);
 
         private void RenderStatic()
         {
@@ -1734,7 +1734,7 @@ namespace FastNodes
             }
             _hasStaticPlan = true;
             _drawnConnVersion = _graph.ConnectionVersion;
-            bool gridLayer = _staticPlan.Cached && Has(ConnectionRenderFeatures.GridLayer);
+            bool gridLayer = _staticPlan.Cached && Has(EConnectionRenderFeatures.GridLayer);
             RenderGridLayer(gridLayer);
             _query.Clear();
             _graph.QueryConnections(_staticPlan.Region, _query);
@@ -1971,11 +1971,11 @@ namespace FastNodes
         }
 
         /// <param name="split">The geometry is rasterized into a bitmap, or is the live drag layer redrawn every frame; see
-        /// <see cref="ConnectionRenderFeatures.SplitCached"/>.</param>
+        /// <see cref="EConnectionRenderFeatures.SplitCached"/>.</param>
         private void BeginBatches(bool split = false)
         {
             _pens.Thickness = ConnectionThickness;
-            _groups.Batch = Has(ConnectionRenderFeatures.Batch) && !(split && Has(ConnectionRenderFeatures.SplitCached));
+            _groups.Batch = Has(EConnectionRenderFeatures.Batch) && !(split && Has(EConnectionRenderFeatures.SplitCached));
             _groups.Clear();
         }
 

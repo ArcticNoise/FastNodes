@@ -11,32 +11,6 @@ using Xunit;
 
 namespace FastNodes.Wpf.Tests
 {
-    // Consumer-style view models with no library base class.
-    public sealed class TSocket
-    {
-        public TSocket(string name) { Name = name; }
-        public string Name { get; }
-    }
-
-    public sealed class TNode : INotifyPropertyChanged
-    {
-        private Point _position;
-        private bool _isSelected;
-        public event PropertyChangedEventHandler? PropertyChanged;
-        public Point Position { get => _position; set { _position = value; Raise(); } }
-        public bool IsSelected { get => _isSelected; set { _isSelected = value; Raise(); } }
-        public ObservableCollection<TSocket> Inputs { get; } = new ObservableCollection<TSocket> { new TSocket("in") };
-        public ObservableCollection<TSocket> Outputs { get; } = new ObservableCollection<TSocket> { new TSocket("out") };
-        private void Raise([CallerMemberName] string? n = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(n));
-    }
-
-    public sealed class TLink
-    {
-        public TLink(TSocket from, TSocket to) { From = from; To = to; }
-        public TSocket From { get; }
-        public TSocket To { get; }
-    }
-
     public class EditorBindingTests
     {
         private const string Xaml = @"
@@ -309,7 +283,7 @@ namespace FastNodes.Wpf.Tests
             Assert.True(f.Editor.Diagnostics.StaticRenders > statics, "the static layer did not redraw for the new connection");
             Assert.Equal(grid, f.Editor.Diagnostics.GridRenders);
 
-            f.Editor.ConnectionRendering = ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.GridLayer;
+            f.Editor.ConnectionRendering = EConnectionRenderFeatures.All & ~EConnectionRenderFeatures.GridLayer;
             Frames(3);
             f.Link(1, 2);
             Frames(3);

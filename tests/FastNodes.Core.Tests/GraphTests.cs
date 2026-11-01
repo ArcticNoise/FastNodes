@@ -10,8 +10,8 @@ public class GraphTests
         var g = new Graph();
         var a = g.AddNode(new Box(0, 0, 100, 60));
         var b = g.AddNode(new Box(300, 100, 100, 60));
-        var aOut = g.AddSocket(a, SocketDirection.Output, new Vec(100, 30), 6);
-        var bIn = g.AddSocket(b, SocketDirection.Input, new Vec(0, 30), 6);
+        var aOut = g.AddSocket(a, ESocketDirection.Output, new Vec(100, 30), 6);
+        var bIn = g.AddSocket(b, ESocketDirection.Input, new Vec(0, 30), 6);
         return (g, a, b, aOut, bIn);
     }
 
@@ -70,10 +70,10 @@ public class GraphTests
     public void Can_connect_orients_output_to_input_whichever_end_was_dragged()
     {
         var (g, _, _, aOut, bIn) = TwoNodes();
-        Assert.Equal(ConnectVerdict.Allowed, g.CanConnect(bIn, aOut, false, out var s, out var t));
+        Assert.Equal(EConnectVerdict.Allowed, g.CanConnect(bIn, aOut, false, out var s, out var t));
         Assert.Equal(aOut, s);
         Assert.Equal(bIn, t);
-        Assert.Equal(ConnectVerdict.Allowed, g.CanConnect(aOut, bIn, false, out s, out t));
+        Assert.Equal(EConnectVerdict.Allowed, g.CanConnect(aOut, bIn, false, out s, out t));
         Assert.Equal(aOut, s);
         Assert.Equal(bIn, t);
     }
@@ -82,16 +82,16 @@ public class GraphTests
     public void Built_in_rules_reject_invalid_pairs()
     {
         var (g, a, b, aOut, bIn) = TwoNodes();
-        var aIn = g.AddSocket(a, SocketDirection.Input, new Vec(0, 30), 6);
-        var bOut = g.AddSocket(b, SocketDirection.Output, new Vec(100, 30), 6);
-        Assert.Equal(ConnectVerdict.SameSocket, g.CanConnect(aOut, aOut, true, out _, out _));
-        Assert.Equal(ConnectVerdict.SameNode, g.CanConnect(aOut, aIn, true, out _, out _));
-        Assert.Equal(ConnectVerdict.DirectionMismatch, g.CanConnect(aOut, bOut, true, out _, out _));
-        Assert.Equal(ConnectVerdict.DirectionMismatch, g.CanConnect(aIn, bIn, true, out _, out _));
+        var aIn = g.AddSocket(a, ESocketDirection.Input, new Vec(0, 30), 6);
+        var bOut = g.AddSocket(b, ESocketDirection.Output, new Vec(100, 30), 6);
+        Assert.Equal(EConnectVerdict.SameSocket, g.CanConnect(aOut, aOut, true, out _, out _));
+        Assert.Equal(EConnectVerdict.SameNode, g.CanConnect(aOut, aIn, true, out _, out _));
+        Assert.Equal(EConnectVerdict.DirectionMismatch, g.CanConnect(aOut, bOut, true, out _, out _));
+        Assert.Equal(EConnectVerdict.DirectionMismatch, g.CanConnect(aIn, bIn, true, out _, out _));
         g.Connect(aOut, bIn);
-        Assert.Equal(ConnectVerdict.Duplicate, g.CanConnect(bIn, aOut, true, out _, out _));
-        Assert.Equal(ConnectVerdict.WouldCreateCycle, g.CanConnect(bOut, aIn, false, out _, out _));
-        Assert.Equal(ConnectVerdict.Allowed, g.CanConnect(bOut, aIn, true, out _, out _));
+        Assert.Equal(EConnectVerdict.Duplicate, g.CanConnect(bIn, aOut, true, out _, out _));
+        Assert.Equal(EConnectVerdict.WouldCreateCycle, g.CanConnect(bOut, aIn, false, out _, out _));
+        Assert.Equal(EConnectVerdict.Allowed, g.CanConnect(bOut, aIn, true, out _, out _));
     }
 
     [Fact]
@@ -99,11 +99,11 @@ public class GraphTests
     {
         var g = new Graph();
         var nodes = Enumerable.Range(0, 5).Select(i => g.AddNode(new Box(i * 200, 0, 100, 50))).ToArray();
-        var ins = nodes.Select(n => g.AddSocket(n, SocketDirection.Input, new Vec(0, 25), 5)).ToArray();
-        var outs = nodes.Select(n => g.AddSocket(n, SocketDirection.Output, new Vec(100, 25), 5)).ToArray();
+        var ins = nodes.Select(n => g.AddSocket(n, ESocketDirection.Input, new Vec(0, 25), 5)).ToArray();
+        var outs = nodes.Select(n => g.AddSocket(n, ESocketDirection.Output, new Vec(100, 25), 5)).ToArray();
         for (int i = 0; i < 4; i++) g.Connect(outs[i], ins[i + 1]);
-        Assert.Equal(ConnectVerdict.WouldCreateCycle, g.CanConnect(outs[4], ins[0], false, out _, out _));
-        Assert.Equal(ConnectVerdict.Allowed, g.CanConnect(outs[0], ins[4], false, out _, out _));
+        Assert.Equal(EConnectVerdict.WouldCreateCycle, g.CanConnect(outs[4], ins[0], false, out _, out _));
+        Assert.Equal(EConnectVerdict.Allowed, g.CanConnect(outs[0], ins[4], false, out _, out _));
     }
 
     [Fact]
@@ -112,16 +112,16 @@ public class GraphTests
         var g = new Graph();
         var a = g.AddNode(new Box(0, 0, 10, 10));
         var b = g.AddNode(new Box(50, 0, 10, 10));
-        var sa = g.AddSocket(a, SocketDirection.Both, Vec.Zero, 3);
-        var sb = g.AddSocket(b, SocketDirection.Input, Vec.Zero, 3);
-        Assert.Equal(ConnectVerdict.Allowed, g.CanConnect(sb, sa, true, out var s, out var t));
+        var sa = g.AddSocket(a, ESocketDirection.Both, Vec.Zero, 3);
+        var sb = g.AddSocket(b, ESocketDirection.Input, Vec.Zero, 3);
+        Assert.Equal(EConnectVerdict.Allowed, g.CanConnect(sb, sa, true, out var s, out var t));
         Assert.Equal(sa, s);
         Assert.Equal(sb, t);
-        var sc = g.AddSocket(b, SocketDirection.Both, Vec.Zero, 3);
-        Assert.Equal(ConnectVerdict.Allowed, g.CanConnect(sa, sc, true, out s, out t));
+        var sc = g.AddSocket(b, ESocketDirection.Both, Vec.Zero, 3);
+        Assert.Equal(EConnectVerdict.Allowed, g.CanConnect(sa, sc, true, out s, out t));
         Assert.Equal(sa, s);
-        g.SetSocketDirection(sc, SocketDirection.Output);
-        Assert.Equal(SocketDirection.Output, g.GetSocketDirection(sc));
+        g.SetSocketDirection(sc, ESocketDirection.Output);
+        Assert.Equal(ESocketDirection.Output, g.GetSocketDirection(sc));
     }
 
     [Fact]
@@ -179,14 +179,14 @@ public class GraphTests
     {
         var (g, a, b, aOut, bIn) = TwoNodes();
         var c = g.Connect(aOut, bIn);
-        Assert.Equal(HitKind.Socket, g.HitTest(new Vec(102, 31), 2).Kind);
+        Assert.Equal(EHitKind.Socket, g.HitTest(new Vec(102, 31), 2).Kind);
         Assert.Equal(aOut, g.HitTest(new Vec(102, 31), 2).Socket);
         Assert.Equal(a, g.HitTest(new Vec(50, 30), 2).Node);
         var mid = g.GetCurve(c).PointAt(0.5);
         var hit = g.HitTest(mid, 3);
-        Assert.Equal(HitKind.Connection, hit.Kind);
+        Assert.Equal(EHitKind.Connection, hit.Kind);
         Assert.Equal(c, hit.Connection);
-        Assert.Equal(HitKind.None, g.HitTest(new Vec(-500, -500), 3).Kind);
+        Assert.Equal(EHitKind.None, g.HitTest(new Vec(-500, -500), 3).Kind);
 
         var top = g.AddNode(new Box(20, 20, 50, 50));
         Assert.Equal(top, g.HitTest(new Vec(30, 30), 1).Node);
@@ -251,7 +251,7 @@ public class GraphTests
         Assert.Equal(0, g.NodeCount);
         Assert.Equal(0, g.SocketCount);
         Assert.Equal(0, g.ConnectionCount);
-        Assert.Equal(HitKind.None, g.HitTest(new Vec(50, 30), 2).Kind);
+        Assert.Equal(EHitKind.None, g.HitTest(new Vec(50, 30), 2).Kind);
     }
 
     [Fact]

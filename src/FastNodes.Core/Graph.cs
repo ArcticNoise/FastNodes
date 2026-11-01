@@ -20,7 +20,7 @@ namespace FastNodes.Core
         private struct SocketRec
         {
             public int Node;
-            public SocketDirection Direction;
+            public ESocketDirection Direction;
             public Vec Offset;
             public double Radius;
             public List<int> Connections;
@@ -131,7 +131,7 @@ namespace FastNodes.Core
 
         /// <param name="offset">Anchor relative to the node's top-left corner.</param>
         /// <param name="radius">Hit radius in world units.</param>
-        public SocketId AddSocket(NodeId node, SocketDirection direction, Vec offset, double radius)
+        public SocketId AddSocket(NodeId node, ESocketDirection direction, Vec offset, double radius)
         {
             int id = _sockets.Add(new SocketRec
             {
@@ -164,9 +164,9 @@ namespace FastNodes.Core
             ConnectionVersion++;
         }
 
-        public void SetSocketDirection(SocketId socket, SocketDirection direction) => _sockets[socket.Value].Direction = direction;
+        public void SetSocketDirection(SocketId socket, ESocketDirection direction) => _sockets[socket.Value].Direction = direction;
 
-        public SocketDirection GetSocketDirection(SocketId socket) => _sockets[socket.Value].Direction;
+        public ESocketDirection GetSocketDirection(SocketId socket) => _sockets[socket.Value].Direction;
 
         public NodeId GetSocketNode(SocketId socket) => new NodeId(_sockets[socket.Value].Node);
 
@@ -187,32 +187,32 @@ namespace FastNodes.Core
         /// and optionally no cycle. On success <paramref name="source"/>/<paramref name="target"/> are the
         /// endpoints oriented Output → Input, whichever order the user dragged them in.
         /// </summary>
-        public ConnectVerdict CanConnect(SocketId a, SocketId b, bool allowCycles, out SocketId source, out SocketId target)
+        public EConnectVerdict CanConnect(SocketId a, SocketId b, bool allowCycles, out SocketId source, out SocketId target)
         {
             source = a;
             target = b;
-            if (a == b) return ConnectVerdict.SameSocket;
+            if (a == b) return EConnectVerdict.SameSocket;
             SocketRec sa = _sockets[a.Value], sb = _sockets[b.Value];
-            if (sa.Node == sb.Node) return ConnectVerdict.SameNode;
-            if (sa.Direction == SocketDirection.Input && sb.Direction != SocketDirection.Input ||
-                sb.Direction == SocketDirection.Output && sa.Direction != SocketDirection.Output)
+            if (sa.Node == sb.Node) return EConnectVerdict.SameNode;
+            if (sa.Direction == ESocketDirection.Input && sb.Direction != ESocketDirection.Input ||
+                sb.Direction == ESocketDirection.Output && sa.Direction != ESocketDirection.Output)
             {
                 source = b;
                 target = a;
             }
-            else if (sa.Direction == sb.Direction && sa.Direction != SocketDirection.Both)
+            else if (sa.Direction == sb.Direction && sa.Direction != ESocketDirection.Both)
             {
-                return ConnectVerdict.DirectionMismatch;
+                return EConnectVerdict.DirectionMismatch;
             }
             List<int> existing = _sockets[source.Value].Connections;
             for (int i = 0; i < existing.Count; i++)
             {
                 ConnRec c = _conns[existing[i]];
-                if (c.Source == source.Value && c.Target == target.Value) return ConnectVerdict.Duplicate;
+                if (c.Source == source.Value && c.Target == target.Value) return EConnectVerdict.Duplicate;
             }
             if (!allowCycles && PathExists(_sockets[target.Value].Node, _sockets[source.Value].Node))
-                return ConnectVerdict.WouldCreateCycle;
-            return ConnectVerdict.Allowed;
+                return EConnectVerdict.WouldCreateCycle;
+            return EConnectVerdict.Allowed;
         }
 
         /// <summary>Adds a connection without rule checks: the consumer's collection is the source of truth.</summary>

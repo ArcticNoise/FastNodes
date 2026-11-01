@@ -13,7 +13,19 @@
     <EnableDefaultPageItems>false</EnableDefaultPageItems>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\FastNodes.Demo\ViewModels.cs" Link="ViewModels.cs" />
+    <Compile Include="..\FastNodes.Demo\Observable.cs" Link="ViewModels\Observable.cs" />
+    <Compile Include="..\FastNodes.Demo\RelayCommand.cs" Link="ViewModels\RelayCommand.cs" />
+    <Compile Include="..\FastNodes.Demo\EPortType.cs" Link="ViewModels\EPortType.cs" />
+    <Compile Include="..\FastNodes.Demo\SocketViewModel.cs" Link="ViewModels\SocketViewModel.cs" />
+    <Compile Include="..\FastNodes.Demo\NodeViewModel.cs" Link="ViewModels\NodeViewModel.cs" />
+    <Compile Include="..\FastNodes.Demo\NumberNode.cs" Link="ViewModels\NumberNode.cs" />
+    <Compile Include="..\FastNodes.Demo\MathNode.cs" Link="ViewModels\MathNode.cs" />
+    <Compile Include="..\FastNodes.Demo\ColorNode.cs" Link="ViewModels\ColorNode.cs" />
+    <Compile Include="..\FastNodes.Demo\OutputNode.cs" Link="ViewModels\OutputNode.cs" />
+    <Compile Include="..\FastNodes.Demo\NoteNode.cs" Link="ViewModels\NoteNode.cs" />
+    <Compile Include="..\FastNodes.Demo\StressNode.cs" Link="ViewModels\StressNode.cs" />
+    <Compile Include="..\FastNodes.Demo\ConnectionViewModel.cs" Link="ViewModels\ConnectionViewModel.cs" />
+    <Compile Include="..\FastNodes.Demo\MainViewModel.cs" Link="ViewModels\MainViewModel.cs" />
     <ApplicationDefinition Include="..\FastNodes.Playground\App.xaml" Link="App.xaml" />
     <Compile Include="..\FastNodes.Playground\App.xaml.cs" Link="App.xaml.cs" />
     <Page Include="..\FastNodes.Playground\MainWindow.xaml" Link="MainWindow.xaml" />

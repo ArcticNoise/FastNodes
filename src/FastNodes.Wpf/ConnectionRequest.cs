@@ -27,12 +27,4 @@ namespace FastNodes
         /// <summary>Node item that owns <see cref="Target"/>.</summary>
         public object? TargetNode { get; }
     }
-
-    /// <summary>Highlight state of a socket while a connection is being dragged.</summary>
-    public enum SocketDropState
-    {
-        None,
-        Allowed,
-        Rejected,
-    }
 }

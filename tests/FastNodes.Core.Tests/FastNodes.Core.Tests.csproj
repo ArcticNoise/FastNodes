@@ -14,6 +14,12 @@
   <ItemGroup>
     <!-- Pure formatting code from the demo (no WPF types), compiled here so its culture behavior is tested on any OS. -->
     <Compile Include="..\..\samples\FastNodes.Demo\ScenarioReport.cs" Link="Linked\ScenarioReport.cs" />
+    <Compile Include="..\..\samples\FastNodes.Demo\ArtifactPath.cs" Link="Linked\ArtifactPath.cs" />
+    <Compile Include="..\..\samples\FastNodes.Demo\PhaseCounters.cs" Link="Linked\PhaseCounters.cs" />
+    <Compile Include="..\..\samples\FastNodes.Demo\PhaseCost.cs" Link="Linked\PhaseCost.cs" />
+    <Compile Include="..\..\samples\FastNodes.Demo\DominantCost.cs" Link="Linked\DominantCost.cs" />
+    <Compile Include="..\..\samples\FastNodes.Demo\BudgetResult.cs" Link="Linked\BudgetResult.cs" />
+    <Compile Include="..\..\samples\FastNodes.Demo\PerfBudget.cs" Link="Linked\PerfBudget.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\FastNodes.Core\FastNodes.Core.csproj" />

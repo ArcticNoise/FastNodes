@@ -98,7 +98,7 @@ namespace FastNodes
         /// <summary>Frames a select-all ride drew missing tiles under it instead of ending.</summary>
         public long RideTileFills { get; internal set; }
 
-        /// <summary>Grid bitmap redraws (<see cref="ConnectionRenderFeatures.GridLayer"/>).</summary>
+        /// <summary>Grid bitmap redraws (<see cref="EConnectionRenderFeatures.GridLayer"/>).</summary>
         public long GridRenders { get; internal set; }
         public double RigidRenderMs { get; internal set; }
 
@@ -121,7 +121,7 @@ namespace FastNodes
         public int LastStaticCacheWidth { get; internal set; }
         public int LastStaticCacheHeight { get; internal set; }
 
-        /// <summary>Static tiles rasterized (<see cref="ConnectionRenderFeatures.Tiles"/>), and the connections drawn into them.</summary>
+        /// <summary>Static tiles rasterized (<see cref="EConnectionRenderFeatures.Tiles"/>), and the connections drawn into them.</summary>
         public long StaticTiles { get; internal set; }
         public long StaticTileConnections { get; internal set; }
 

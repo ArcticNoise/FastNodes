@@ -62,7 +62,7 @@ namespace FastNodes
         /// <summary>A tile behind the level still shown: near enough 0 that it does not show, above it so WPF caches it.</summary>
         private const double HiddenTileOpacity = 1.0 / 512;
 
-        private bool UseTiles => _connLayer != null && Has(ConnectionRenderFeatures.Cache | ConnectionRenderFeatures.GridLayer | ConnectionRenderFeatures.Tiles);
+        private bool UseTiles => _connLayer != null && Has(EConnectionRenderFeatures.Cache | EConnectionRenderFeatures.GridLayer | EConnectionRenderFeatures.Tiles);
 
         /// <summary>
         /// One frame of tile work. <paramref name="content"/> means the drawn connections changed: every tile is stale, so the

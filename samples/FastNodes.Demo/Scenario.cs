@@ -381,23 +381,23 @@ namespace FastNodes.Demo
             _w.SetLayerVisible("nodes", true);
 
             // Connection bitmap cache off: every pan and zoom frame re-rasterizes the vector connections and grid.
-            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.Cache, async () =>
+            await WithRendering(EConnectionRenderFeatures.All & ~EConnectionRenderFeatures.Cache, async () =>
             {
                 await Measure(preset, true, "ablate_noconncache_overview_pan", PanCircle(90, 120));
                 await Measure(preset, true, "ablate_noconncache_overview_zoom", ZoomInOut(EditorCenterDevice(), 6));
             });
             // Batching only shows without the cache, because a cached pan draws no geometry. Compare with ablate_noconncache_overview_pan.
-            await WithRendering(ConnectionRenderFeatures.All & ~(ConnectionRenderFeatures.Cache | ConnectionRenderFeatures.Batch), async () =>
+            await WithRendering(EConnectionRenderFeatures.All & ~(EConnectionRenderFeatures.Cache | EConnectionRenderFeatures.Batch), async () =>
                 await Measure(preset, true, "ablate_noconncachenobatch_overview_pan", PanCircle(90, 120)));
             // Cached layers batched as in 0.1.4: what one geometry per pen costs each re-raster. Compare with overview_zoom_pause.
-            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.SplitCached, async () =>
+            await WithRendering(EConnectionRenderFeatures.All & ~EConnectionRenderFeatures.SplitCached, async () =>
             {
                 await Measure(preset, true, "ablate_nosplit_overview_zoom_pause", ZoomWithPauses(EditorCenterDevice()));
                 await SettleZoom();
             });
 
             // One static bitmap re-rastered whole, as in 0.1.5. Compare with overview_zoom and overview_zoom_pause.
-            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.Tiles, async () =>
+            await WithRendering(EConnectionRenderFeatures.All & ~EConnectionRenderFeatures.Tiles, async () =>
             {
                 await Measure(preset, true, "ablate_notiles_overview_zoom", ZoomInOut(EditorCenterDevice(), 6));
                 await Measure(preset, true, "ablate_notiles_overview_zoom_pause", ZoomWithPauses(EditorCenterDevice()));
@@ -415,38 +415,38 @@ namespace FastNodes.Demo
 
             await CloseUp();
             // Static layer drawn as vectors: the drag's dirty regions re-rasterize whatever static connections they cross.
-            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.Cache, () =>
+            await WithRendering(EConnectionRenderFeatures.All & ~EConnectionRenderFeatures.Cache, () =>
                 DragOne(preset, true, "ablate_noconncache_closeup_drag_one_node"));
             // No live layer: every connection redraws on every drag step.
-            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.LiveDragLayer, () =>
+            await WithRendering(EConnectionRenderFeatures.All & ~EConnectionRenderFeatures.LiveDragLayer, () =>
                 DragOne(preset, true, "ablate_nolive_closeup_drag_one_node"));
             // Batched static bitmap as in 0.1.4: the drag start and the merge re-raster it. Compare with closeup_drag_one_node.
-            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.SplitCached, async () =>
+            await WithRendering(EConnectionRenderFeatures.All & ~EConnectionRenderFeatures.SplitCached, async () =>
             {
                 await DragOne(preset, true, "ablate_nosplit_closeup_drag_one_node");
                 await Measure(preset, true, "ablate_nosplit_closeup_after_drag_idle", Idle(40));
             });
-            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.SplitCached, () =>
+            await WithRendering(EConnectionRenderFeatures.All & ~EConnectionRenderFeatures.SplitCached, () =>
                 DragAll(preset, true, "ablate_nosplit_closeup_drag_all_nodes"));
             // No rigid translation: all connections between selected nodes redraw on every step.
-            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.RigidDrag, () =>
+            await WithRendering(EConnectionRenderFeatures.All & ~EConnectionRenderFeatures.RigidDrag, () =>
                 DragAll(preset, true, "ablate_norigid_closeup_drag_all_nodes"));
-            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.LiveDragLayer, () =>
+            await WithRendering(EConnectionRenderFeatures.All & ~EConnectionRenderFeatures.LiveDragLayer, () =>
                 DragAll(preset, true, "ablate_nolive_closeup_drag_all_nodes"));
             // Grid drawn into the static bitmap, as in 0.1.2: drag start and end re-rasterize the grid with the connections.
             // Compare the first and last frames with the base drag phases.
-            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.GridLayer, () =>
+            await WithRendering(EConnectionRenderFeatures.All & ~EConnectionRenderFeatures.GridLayer, () =>
                 DragOne(preset, true, "ablate_nogridlayer_closeup_drag_one_node"));
-            await WithRendering(ConnectionRenderFeatures.All & ~ConnectionRenderFeatures.GridLayer, () =>
+            await WithRendering(EConnectionRenderFeatures.All & ~EConnectionRenderFeatures.GridLayer, () =>
                 DragAll(preset, true, "ablate_nogridlayer_closeup_drag_all_nodes"));
             await Frames(10);
         }
 
-        private async Task WithRendering(ConnectionRenderFeatures features, Func<Task> body)
+        private async Task WithRendering(EConnectionRenderFeatures features, Func<Task> body)
         {
             _ed.ConnectionRendering = features;
             try { await body(); }
-            finally { _ed.ConnectionRendering = ConnectionRenderFeatures.All; }
+            finally { _ed.ConnectionRendering = EConnectionRenderFeatures.All; }
         }
 
         /// <summary>Runs a synchronous graph change and waits for the first frame after it, with a probe around both.</summary>
@@ -484,16 +484,16 @@ namespace FastNodes.Demo
         /// dispatcher probe (cost counters and budgets), and the per-frame cycle and DWM reads. The default is probe plus cycles with the
         /// HUD off; run 5 showed instrumented idle at 50-53 fps against 59 fps with none of it.
         /// </summary>
-        private async Task Measure(string preset, bool cull, string phase, Func<Task> action, Instrumentation inst = Instrumentation.Measured)
+        private async Task Measure(string preset, bool cull, string phase, Func<Task> action, EInstrumentation inst = EInstrumentation.Measured)
         {
             bool hud = _w.HudEnabled;
-            _w.HudEnabled = (inst & Instrumentation.Hud) != 0;
+            _w.HudEnabled = (inst & EInstrumentation.Hud) != 0;
             try
             {
                 await Frames(10);
                 _w.Frames.Reset();
                 _w.ConnectionRender.Reset();
-                bool probe = (inst & Instrumentation.Dispatcher) != 0;
+                bool probe = (inst & EInstrumentation.Dispatcher) != 0;
                 if (probe) _probe.Start();
                 using (FrameTimeline(preset, cull, phase, inst)) await action();
                 var c = probe ? _probe.Stop() : null;
@@ -525,11 +525,11 @@ namespace FastNodes.Demo
         /// </summary>
         private async Task MeasureInstrumentation(string preset, bool cull)
         {
-            await Measure(preset, cull, "overview_idle_lowinst", Idle(120), Instrumentation.None);
-            await Measure(preset, cull, "overview_idle_hud", Idle(120), Instrumentation.Hud);
-            await Measure(preset, cull, "overview_idle_probe", Idle(120), Instrumentation.Dispatcher);
-            await Measure(preset, cull, "overview_idle_cycles", Idle(120), Instrumentation.Cycles);
-            await Measure(preset, cull, "overview_idle_dwm", Idle(120), Instrumentation.Dwm);
+            await Measure(preset, cull, "overview_idle_lowinst", Idle(120), EInstrumentation.None);
+            await Measure(preset, cull, "overview_idle_hud", Idle(120), EInstrumentation.Hud);
+            await Measure(preset, cull, "overview_idle_probe", Idle(120), EInstrumentation.Dispatcher);
+            await Measure(preset, cull, "overview_idle_cycles", Idle(120), EInstrumentation.Cycles);
+            await Measure(preset, cull, "overview_idle_dwm", Idle(120), EInstrumentation.Dwm);
             var measured = _idle[(preset, cull, "overview_idle")];
             var none = _idle[(preset, cull, "overview_idle_lowinst")];
             Budget(PerfBudget.ForInstrumentation(preset, cull, measured.Mean, none.Mean, measured.P95, none.P95));
@@ -803,7 +803,7 @@ namespace FastNodes.Demo
                 await Frames(60);
                 grabs.Add(("settled", await ScreenShot(ScenarioReport.Line($"ghost-{preset}-{variant}-settled"))));
                 var f = _ed.ConnectionRendering;
-                _ed.ConnectionRendering = f & ~ConnectionRenderFeatures.Tiles;
+                _ed.ConnectionRendering = f & ~EConnectionRenderFeatures.Tiles;
                 await Frames(10);
                 _ed.ConnectionRendering = f;
                 await Frames(90);

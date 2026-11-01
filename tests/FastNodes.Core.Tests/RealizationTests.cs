@@ -19,10 +19,10 @@ public class RealizationTests
     public void Reasons_combine_and_node_stays_wanted_until_the_last_goes()
     {
         var t = new RealizationTracker { LingerMs = 100 };
-        t.Set(A, RealizeReason.Hovered, true, 0);
-        t.Set(A, RealizeReason.Selected, true, 0);
-        t.Set(A, RealizeReason.Hovered, false, 10);
-        Assert.Equal(RealizeReason.Selected, t.ReasonsOf(A));
+        t.Set(A, ERealizeReason.Hovered, true, 0);
+        t.Set(A, ERealizeReason.Selected, true, 0);
+        t.Set(A, ERealizeReason.Hovered, false, 10);
+        Assert.Equal(ERealizeReason.Selected, t.ReasonsOf(A));
         Assert.True(t.Wants(A, 1000));
     }
 
@@ -30,8 +30,8 @@ public class RealizationTests
     public void Released_node_lingers_then_is_dropped()
     {
         var t = new RealizationTracker { LingerMs = 100 };
-        t.Set(A, RealizeReason.Hovered, true, 0);
-        t.Set(A, RealizeReason.Hovered, false, 50);
+        t.Set(A, ERealizeReason.Hovered, true, 0);
+        t.Set(A, ERealizeReason.Hovered, false, 50);
         Assert.Equal(new[] { A }, Wanted(t, 120, out var next));
         Assert.Equal(150, next);
         Assert.Empty(Wanted(t, 150, out next));
@@ -43,9 +43,9 @@ public class RealizationTests
     public void Coming_back_during_linger_cancels_the_drop()
     {
         var t = new RealizationTracker { LingerMs = 100 };
-        t.Set(A, RealizeReason.Hovered, true, 0);
-        t.Set(A, RealizeReason.Hovered, false, 10);
-        t.Set(A, RealizeReason.NearSocket, true, 50);
+        t.Set(A, ERealizeReason.Hovered, true, 0);
+        t.Set(A, ERealizeReason.Hovered, false, 10);
+        t.Set(A, ERealizeReason.NearSocket, true, 50);
         Assert.Equal(new[] { A }, Wanted(t, 500, out var next));
         Assert.Null(next);
     }
@@ -54,7 +54,7 @@ public class RealizationTests
     public void Clearing_a_reason_never_set_does_nothing()
     {
         var t = new RealizationTracker();
-        t.Set(A, RealizeReason.Hovered, false, 0);
+        t.Set(A, ERealizeReason.Hovered, false, 0);
         Assert.Equal(0, t.Count);
         Assert.False(t.Wants(A, 0));
     }
@@ -63,18 +63,18 @@ public class RealizationTests
     public void ClearReason_releases_only_that_reason_everywhere()
     {
         var t = new RealizationTracker { LingerMs = 0 };
-        t.Set(A, RealizeReason.Zoom, true, 0);
-        t.Set(B, RealizeReason.Zoom | RealizeReason.Pinned, true, 0);
-        t.ClearReason(RealizeReason.Zoom, 1);
+        t.Set(A, ERealizeReason.Zoom, true, 0);
+        t.Set(B, ERealizeReason.Zoom | ERealizeReason.Pinned, true, 0);
+        t.ClearReason(ERealizeReason.Zoom, 1);
         Assert.Equal(new[] { B }, Wanted(t, 1, out _));
-        Assert.Equal(RealizeReason.Pinned, t.ReasonsOf(B));
+        Assert.Equal(ERealizeReason.Pinned, t.ReasonsOf(B));
     }
 
     [Fact]
     public void Forget_removes_even_pinned()
     {
         var t = new RealizationTracker();
-        t.Set(A, RealizeReason.Pinned, true, 0);
+        t.Set(A, ERealizeReason.Pinned, true, 0);
         t.Forget(A);
         Assert.False(t.Wants(A, 0));
     }
@@ -83,7 +83,7 @@ public class RealizationTests
     {
         var g = new Graph();
         var n = g.AddNode(new Box(0, 0, 100, 60));
-        var s = g.AddSocket(n, SocketDirection.Output, new Vec(100, 30), 6);
+        var s = g.AddSocket(n, ESocketDirection.Output, new Vec(100, 30), 6);
         return (g, n, s);
     }
 
@@ -92,7 +92,7 @@ public class RealizationTests
     {
         var (g, n, _) = OneNode();
         Assert.Equal(n, NodeHover.Target(g, new Vec(40, 20), 20, out var r));
-        Assert.Equal(RealizeReason.Hovered, r);
+        Assert.Equal(ERealizeReason.Hovered, r);
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public class RealizationTests
     {
         var (g, n, _) = OneNode();
         Assert.Equal(n, NodeHover.Target(g, new Vec(115, 30), 20, out var r));
-        Assert.Equal(RealizeReason.NearSocket, r);
+        Assert.Equal(ERealizeReason.NearSocket, r);
     }
 
     [Fact]
@@ -108,7 +108,7 @@ public class RealizationTests
     {
         var (g, _, _) = OneNode();
         Assert.Null(NodeHover.Target(g, new Vec(300, 300), 20, out var r));
-        Assert.Equal(RealizeReason.None, r);
+        Assert.Equal(ERealizeReason.None, r);
     }
 
     [Fact]
@@ -117,13 +117,13 @@ public class RealizationTests
         var g = new Graph();
         var layout = new NodeLayout(new Vec(120, 80), new[]
         {
-            new SocketSpec("in", SocketDirection.Input, new Vec(0, 40), 6),
-            new SocketSpec("out", SocketDirection.Output, new Vec(120, 40), 6),
+            new SocketSpec("in", ESocketDirection.Input, new Vec(0, 40), 6),
+            new SocketSpec("out", ESocketDirection.Output, new Vec(120, 40), 6),
         });
         var n = g.AddNode(new Box(10, 20, layout.Size.X, layout.Size.Y));
         var ids = new List<SocketId>();
         foreach (var s in layout.Sockets) ids.Add(g.AddSocket(n, s.Direction, s.Center, s.Radius));
         Assert.Equal(new Vec(130, 60), g.GetSocketPosition(ids[1]));
-        Assert.Equal(HitKind.Socket, g.HitTest(new Vec(12, 61), 0).Kind);
+        Assert.Equal(EHitKind.Socket, g.HitTest(new Vec(12, 61), 0).Kind);
     }
 }
