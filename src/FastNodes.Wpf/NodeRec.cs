@@ -26,6 +26,7 @@ namespace FastNodes
         public ContainerVisual? Host;
         /// <summary>Selection overlay over <see cref="V"/>, when the drawer is an <see cref="INodeSelectionDrawer"/>.</summary>
         public DrawingVisual? Sel;
+        public DrawingVisual? Badge;
         /// <summary>Whether <see cref="V"/> was drawn with the selected look (no overlay for the item): only a redraw clears it.</summary>
         public bool BaseSelected;
         public bool Shown, Stale = true, DrawnSelected, Subscribed;

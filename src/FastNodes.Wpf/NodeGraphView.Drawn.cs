@@ -219,6 +219,7 @@ namespace FastNodes
             {
                 r.V = null;
                 r.Sel = null;
+                r.Badge = null;
                 r.Host = null;
                 r.Shown = false;
             }
@@ -410,6 +411,7 @@ namespace FastNodes
                 }
                 r.V = null;
                 r.Sel = null;
+                r.Badge = null;
                 r.Host = null;
                 _realized.Remove(r);
                 _recByItem.Remove(r.Item);
@@ -1065,6 +1067,7 @@ namespace FastNodes
             var over = SelectionDrawingOf(r);
             ctx.IsSelected = selected && over == null;
             ctx.PixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            ctx.Theme = NodeTheme;
             long t0 = EditorDiagnostics.Now();
             bool overview = !r.FromSnapshot && OverviewActive;
             double? imageAt = r.FromSnapshot || !(image || (r.ImageScale != null && !restale)) ? null : DrawnImageScale();
@@ -1098,6 +1101,7 @@ namespace FastNodes
             {
                 DrawSelection(r, selected ? over : null);
             }
+            DrawBadge(r);
             r.DrawnSelected = selected;
             r.DrawnFrame = _frame;
             r.Stale = false;
@@ -1140,7 +1144,14 @@ namespace FastNodes
                 if (r.Sel == null)
                 {
                     r.Sel = new DrawingVisual();
-                    r.Host.Children.Add(r.Sel);
+                    if (r.Badge != null)
+                    {
+                        r.Host.Children.Insert(r.Host.Children.IndexOf(r.Badge), r.Sel);
+                    }
+                    else
+                    {
+                        r.Host.Children.Add(r.Sel);
+                    }
                 }
                 using (var dc = r.Sel.RenderOpen())
                 {
@@ -1325,6 +1336,11 @@ namespace FastNodes
             {
                 r.Host?.Children.Remove(r.Sel);
                 r.Sel = null;
+            }
+            if (r.Badge != null)
+            {
+                r.Host?.Children.Remove(r.Badge);
+                r.Badge = null;
             }
             if (r.ImageScale != null)
             {

@@ -16,6 +16,7 @@ namespace FastNodes.Wpf.Tests
         private static readonly Brush DotFill = F(new SolidColorBrush(Color.FromRgb(0x1B, 0x1D, 0x22)));
         private static T F<T>(T f) where T : Freezable { f.Freeze(); return f; }
         public int Draws;
+        public object? LastTheme;
 
         public NodeLayout? Describe(object item)
         {
@@ -29,6 +30,7 @@ namespace FastNodes.Wpf.Tests
 
         public void Draw(DrawingContext dc, object item, NodeDrawContext context)
         {
+            LastTheme = context.Theme;
             Draws++;
             var n = (TNode)item;
             dc.DrawRoundedRectangle(Fill, null, new Rect(B, B, W, H), 6 - B / 2, 6 - B / 2);

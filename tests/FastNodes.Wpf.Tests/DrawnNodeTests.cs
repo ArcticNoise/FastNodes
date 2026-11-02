@@ -1358,5 +1358,51 @@ namespace FastNodes.Wpf.Tests
             int thin = RedPixels(Shot(f.Editor, wire));
             Assert.True(thin > 0 && thin < thick * 0.6, FormattableString.Invariant($"thin {thin} thick {thick}"));
         });
+
+        private sealed class TBadges : INodeBadgeDrawer
+        {
+            private static readonly Drawing Dot = Freeze(new GeometryDrawing(Brushes.Red, null, new RectangleGeometry(new Rect(80, -6, 14, 14))));
+            public object? Flagged;
+
+            private static Drawing Freeze(Drawing d)
+            {
+                d.Freeze();
+                return d;
+            }
+
+            public Drawing? GetBadge(object item) => ReferenceEquals(item, Flagged) ? Dot : null;
+        }
+
+        [Fact]
+        public void A_badge_change_redraws_no_node() => Sta(f =>
+        {
+            var badges = new TBadges { Flagged = f.Nodes[0] };
+            var area = new Int32Rect(110, 26, 30, 30);
+            f.Editor.NodeBadgeDrawer = badges;
+            f.Settle();
+            Assert.True(RedPixels(Shot(f.Editor, area)) > 100);
+
+            long draws = f.Editor.Diagnostics.NodeDraws;
+            badges.Flagged = null;
+            f.Editor.InvalidateNodeBadge(f.Nodes[0]);
+            f.Settle();
+            Assert.Equal(0, RedPixels(Shot(f.Editor, area)));
+            badges.Flagged = f.Nodes[0];
+            f.Editor.InvalidateNodeBadge();
+            f.Settle();
+            Assert.True(RedPixels(Shot(f.Editor, area)) > 100);
+            Assert.Equal(draws, f.Editor.Diagnostics.NodeDraws);
+        });
+
+        [Fact]
+        public void Setting_a_theme_redraws_every_node_with_it() => Sta(f =>
+        {
+            int before = f.Drawer.Draws;
+            var theme = new object();
+            f.Editor.NodeTheme = theme;
+            f.Settle();
+            Assert.True(f.Drawer.Draws >= before + f.Nodes.Count);
+            Assert.Same(theme, f.Drawer.LastTheme);
+        });
     }
 }
