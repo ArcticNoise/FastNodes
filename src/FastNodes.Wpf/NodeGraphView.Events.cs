@@ -101,6 +101,10 @@ namespace FastNodes
                     ResetItems(_knownNodes, Items, NodeRemoved, NodeAdded);
                     break;
             }
+            if (_live.Count > 0)
+            {
+                _live.RemoveWhere(item => !_knownNodes.Contains(item));
+            }
         }
 
         private void RaiseConnectionItems(NotifyCollectionChangedEventArgs? e)

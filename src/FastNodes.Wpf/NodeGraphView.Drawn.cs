@@ -363,6 +363,10 @@ namespace FastNodes
                 {
                     _tracker.Set(id, ERealizeReason.Pinned, true, NowMs());
                 }
+                if (_live.Contains(item))
+                {
+                    _tracker.Set(id, ERealizeReason.Live, true, NowMs());
+                }
                 _cullDirty = true;
                 MarkRealize();
             }
@@ -610,6 +614,12 @@ namespace FastNodes
                 return;
             }
             _tracker.Set(c.Id.Value, ERealizeReason.Focused, focused, NowMs());
+            if (!focused && RecOf(c.Id.Value) is { FromSnapshot: true } r)
+            {
+                // An edit may not have raised a change the editor sees: take a new snapshot once the node is idle again.
+                r.Snapshot = null;
+                _tracker.Set(r.Id, ERealizeReason.Pinned, true, NowMs());
+            }
             MarkRealize();
         }
 
@@ -997,7 +1007,7 @@ namespace FastNodes
         /// </summary>
         private void DropOverviewOnlyWants()
         {
-            const ERealizeReason keep = ERealizeReason.Dragged | ERealizeReason.Focused | ERealizeReason.Pinned;
+            const ERealizeReason keep = ERealizeReason.Dragged | ERealizeReason.Focused | ERealizeReason.Pinned | ERealizeReason.Live;
             _wanted.RemoveWhere(id => (_tracker.ReasonsOf(id) & keep) == 0);
         }
 

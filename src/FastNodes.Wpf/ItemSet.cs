@@ -12,6 +12,8 @@ namespace FastNodes
 
         public bool Remove(object? item) => item != null && _items.Remove(item);
 
+        public bool Contains(object item) => _items.Contains(item);
+
         /// <summary>Replaces the set with <paramref name="source"/>'s items and returns what left and what joined.</summary>
         public void Reset(IEnumerable? source, List<object> removed, List<object> added)
         {

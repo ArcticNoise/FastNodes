@@ -1270,5 +1270,46 @@ namespace FastNodes.Wpf.Tests
             Console.WriteLine(FormattableString.Invariant($"PIXELDIFF snapshot-vs-control={d:P2}"));
             Assert.True(d < 0.01, FormattableString.Invariant($"snapshot vs control differ in {d:P2}"));
         }, snapshot: true);
+
+        [Fact]
+        public void A_live_node_keeps_its_control_up_to_the_limit() => Sta(f =>
+        {
+            var e = f.Editor;
+            e.RealizeLiveLimit = 1;
+            Assert.True(e.SetNodeLive(f.Nodes[2], true));
+            Assert.False(e.SetNodeLive(f.Nodes[0], true));
+            Assert.Equal(1, e.Diagnostics.LiveLimitRejections);
+            Assert.True(e.IsNodeLive(f.Nodes[2]));
+            f.Settle();
+            Wait(200);
+            Assert.Equal(1, e.RealizedNodeCount);
+            Assert.True(e.SetNodeLive(f.Nodes[2], false));
+            f.Settle();
+            Wait(200);
+            Assert.Equal(0, e.RealizedNodeCount);
+
+            Assert.True(e.SetNodeLive(f.Nodes[1], true));
+            f.Nodes.Remove(f.Nodes[1]);
+            Assert.Equal(0, e.LiveNodeCount);
+        }, snapshot: true);
+
+        [Fact]
+        public void Losing_focus_takes_a_new_snapshot() => Sta(f =>
+        {
+            var e = f.Editor;
+            e.SetNodeLive(f.Nodes[0], true);
+            f.Settle();
+            var c = (NodeContainer)e.ItemContainerGenerator.ContainerFromItem(f.Nodes[0]);
+            var focus = typeof(NodeGraphView).GetMethod("OnContainerFocusChanged", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            focus.Invoke(e, new object[] { c, true });
+            e.SetNodeLive(f.Nodes[0], false);
+            f.Settle();
+            long before = e.Diagnostics.NodeSnapshots;
+            focus.Invoke(e, new object[] { c, false });
+            f.Settle();
+            Wait(200);
+            Assert.True(e.Diagnostics.NodeSnapshots > before);
+            Assert.Equal(0, e.RealizedNodeCount);
+        }, snapshot: true);
     }
 }

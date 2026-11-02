@@ -39,6 +39,9 @@ namespace FastNodes
 
         /// <summary>Idle nodes captured for <see cref="NodeGraphView.DrawIdleNodes"/>.</summary>
         public long NodeSnapshots { get; internal set; }
+
+        /// <summary>Calls to <see cref="NodeGraphView.SetNodeLive"/> refused at <see cref="NodeGraphView.RealizeLiveLimit"/>.</summary>
+        public long LiveLimitRejections { get; internal set; }
         public double ContainerPrepareMs { get; internal set; }
 
         /// <summary>Editor per-frame callbacks that did work, and their total time (cull plus connection drawing).</summary>
