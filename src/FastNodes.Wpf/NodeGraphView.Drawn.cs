@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -32,6 +33,7 @@ namespace FastNodes
         private ERealizeReason _hoverReason;
         private bool _derealizing, _realizeDirty, _recsDirty, _zoomRealizing;
         private int _shownCount;
+        private int _imageCount;
 
         #region Dependency properties
 
@@ -206,6 +208,7 @@ namespace FastNodes
                 r.Shown = false;
             }
             _shownCount = 0;
+            _imageCount = 0;
             _nodeLayer?.Clear();
             _tracker.ClearReason((ERealizeReason)0x7FFFFFFF, 0);
             _hover = null;
@@ -806,6 +809,8 @@ namespace FastNodes
                 }
             }
 
+            EvictFarImages(keep);
+
             if (next.HasValue)
             {
                 StartLingerTimer(next.Value - now);
@@ -813,6 +818,37 @@ namespace FastNodes
             if (_realizeDirty)
             {
                 Schedule();
+            }
+        }
+
+        /// <summary>Node images kept outside the kept area before they are released; see <see cref="EvictFarImages"/>.</summary>
+        private const int NodeImagesKeptMin = 1024;
+
+        /// <summary>
+        /// Most node images alive at once, about 6 000 GDI objects of the 10 000 per process limit. A fit to all 10 000
+        /// nodes of the stress preset would otherwise image every node in view.
+        /// </summary>
+        private const int NodeImagesMax = 3000;
+
+        /// <summary>
+        /// Releases the images of drawn nodes outside <paramref name="keep"/> once more than
+        /// max(<see cref="NodeImagesKeptMin"/>, 2 x nodes in view) are alive. Each node image holds two GDI objects
+        /// (probe on a89cadf: 4 800 imaged nodes, 9 624 GDI objects), and a pan across 10 000 nodes kept every one until
+        /// RenderTargetBitmap hit the 10 000 per process limit and the app crashed. A released node draws again when it comes back into view.
+        /// </summary>
+        private void EvictFarImages(Box keep)
+        {
+            if (_imageCount <= Math.Max(NodeImagesKeptMin, 2 * _viewNodes.Count))
+            {
+                return;
+            }
+            foreach (var r in _recs)
+            {
+                if (r is { Shown: true, C: null, ImageScale: not null } && !_graph.GetNodeBounds(r.Id).Intersects(keep))
+                {
+                    HideDrawn(r);
+                    Diagnostics.NodeImagesEvicted++;
+                }
             }
         }
 
@@ -910,6 +946,10 @@ namespace FastNodes
                     {
                         continue; // a sharp image outside the cache can stay
                     }
+                    if (r.ImageScale == null && _imageCount >= NodeImagesMax)
+                    {
+                        continue; // past the GDI budget the node stays vectors: it looks the same, only renders slower
+                    }
                     if (budget <= 0)
                     {
                         deferred = true;
@@ -970,6 +1010,7 @@ namespace FastNodes
                     NodeDrawer!.Draw(dc, r.Item, ctx);
                 }
             }
+            _imageCount += (imageAt != null ? 1 : 0) - (r.ImageScale != null ? 1 : 0);
             r.ImageScale = imageAt;
             r.V.CacheMode = null;
             Diagnostics.NodeDraws++;
@@ -1168,7 +1209,18 @@ namespace FastNodes
             // Snap the bitmap to whole pixels at its own scale so the image maps 1:1 at that zoom.
             double x0 = Math.Floor(all.X * scale) / scale, y0 = Math.Floor(all.Y * scale) / scale;
             int pw = Math.Max(1, (int)Math.Ceiling((all.Right - x0) * scale)), ph = Math.Max(1, (int)Math.Ceiling((all.Bottom - y0) * scale));
-            var rtb = new RenderTargetBitmap(pw, ph, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            RenderTargetBitmap rtb;
+            try
+            {
+                rtb = new RenderTargetBitmap(pw, ph, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+            }
+            catch (Exception e) when (e is COMException || e is OutOfMemoryException)
+            {
+                // Out of GDI objects or memory: a vector node looks the same, only slower to render.
+                dc.DrawDrawing(drawing);
+                Diagnostics.NodeImageFailures++;
+                return;
+            }
             using (var idc = dv.RenderOpen())
             {
                 idc.PushTransform(new TranslateTransform(-x0, -y0));
@@ -1195,6 +1247,10 @@ namespace FastNodes
             {
                 r.Host?.Children.Remove(r.Sel);
                 r.Sel = null;
+            }
+            if (r.ImageScale != null)
+            {
+                _imageCount--;
             }
             r.ImageScale = null;
             r.Shown = false;

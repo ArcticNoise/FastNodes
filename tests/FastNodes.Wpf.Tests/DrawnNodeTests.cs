@@ -658,6 +658,87 @@ namespace FastNodes.Wpf.Tests
             Assert.Equal(0.0, (double)m.Invoke(null, new[] { L(2), L(1) })!);
         }
 
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern uint GetGuiResources(IntPtr process, uint flags);
+
+        /// <summary>Appends a line to the file FASTNODES_PROBE_OUT names, so a probe that crashes the process still reports.</summary>
+        private static void Probe(string line)
+        {
+            var o = Environment.GetEnvironmentVariable("FASTNODES_PROBE_OUT");
+            if (o != null)
+            {
+                File.AppendAllText(o, line + Environment.NewLine);
+            }
+        }
+
+        private static int GdiObjects() => (int)GetGuiResources(System.Diagnostics.Process.GetCurrentProcess().Handle, 0);
+
+        [Fact]
+        public void Panning_across_ten_thousand_drawn_nodes_keeps_images_and_gdi_objects_bounded() => Sta(f =>
+        {
+            // V's crash (a89cadf): every drawn node kept its node image after leaving view, one GDI bitmap each, until a
+            // pan across the 10 000 node preset hit the 10 000 GDI objects per process limit in RenderTargetBitmap.
+            const int cols = 100, rows = 100;
+            var grid = new List<TNode>(cols * rows);
+            for (int i = 0; i < cols * rows; i++)
+            {
+                grid.Add(new TNode { Position = new Point(i % cols * 200, i / cols * 120) });
+            }
+            f.Nodes.Clear();
+            f.Links.Clear();
+            foreach (var n in grid)
+            {
+                f.Nodes.Add(n);
+            }
+            var rng = new Random(42);
+            for (int i = 0; i < grid.Count; i++)
+            {
+                if (i % cols != cols - 1)
+                {
+                    f.Links.Add(new TLink(grid[i].Outputs[0], grid[i + 1].Inputs[0]));
+                }
+                if (i % 10 == 0)
+                {
+                    f.Links.Add(new TLink(grid[i].Outputs[0], grid[rng.Next(grid.Count)].Inputs[0]));
+                }
+            }
+            f.Editor.NodeCacheMinVisible = 1;
+            f.Editor.Zoom = 0.5;
+            f.Editor.ViewportOffset = new Point(0, 0);
+            f.Settle();
+            Wait(600);
+            Probe(FormattableString.Invariant($"loaded: gdi {GdiObjects()} drawn {f.Editor.DrawnNodeCount}"));
+            int gdiStart = GdiObjects(), gdiMax = gdiStart, drawnMax = 0;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            double worst = 0;
+            for (int row = 0; row < 15; row++)
+            {
+                for (int col = 0; col < 25; col++)
+                {
+                    int c = row % 2 == 0 ? col : 24 - col;
+                    f.Editor.ViewportOffset = new Point(-c * 800 * 0.5, -row * 800 * 0.5);
+                    var t0 = sw.Elapsed.TotalMilliseconds;
+                    f.Settle(2);
+                    worst = Math.Max(worst, sw.Elapsed.TotalMilliseconds - t0);
+                    gdiMax = Math.Max(gdiMax, GdiObjects());
+                    drawnMax = Math.Max(drawnMax, f.Editor.DrawnNodeCount);
+                }
+                Probe(FormattableString.Invariant($"row {row}: {sw.Elapsed.TotalMilliseconds:F0} ms gdi {GdiObjects()} drawn {f.Editor.DrawnNodeCount} images {f.Editor.Diagnostics.NodeImageDraws}"));
+            }
+            f.Editor.FitToContent();
+            f.Settle();
+            Wait(4000);
+            Probe(FormattableString.Invariant($"fit: zoom {f.Editor.Zoom:F3} gdi {GdiObjects()} drawn {f.Editor.DrawnNodeCount} images {f.Editor.Diagnostics.NodeImageDraws}"));
+            gdiMax = Math.Max(gdiMax, GdiObjects());
+            string report = FormattableString.Invariant(
+                $"gdi start {gdiStart} max {gdiMax} end {GdiObjects()}; drawn max {drawnMax}; images {f.Editor.Diagnostics.NodeImageDraws}; failed {f.Editor.Diagnostics.NodeImageFailures}; evicted {f.Editor.Diagnostics.NodeImagesEvicted}; pan {sw.Elapsed.TotalMilliseconds:F0} ms, worst step {worst:F0} ms");
+            Probe(report);
+            Assert.True(f.Editor.Diagnostics.NodeImageDraws > 1000, report);
+            Assert.True(drawnMax <= 2500, report);
+            Assert.Equal(0, f.Editor.Diagnostics.NodeImageFailures);
+            Assert.True(gdiMax - gdiStart < 7000, report);
+        });
+
         [Fact]
         public void Zoomed_out_drawn_nodes_draw_as_one_image_that_matches_the_vector_drawing() => Sta(f =>
         {
