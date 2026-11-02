@@ -59,6 +59,12 @@ namespace FastNodes
         public Point LastContextWorldPoint { get; private set; }
 
         /// <summary>What lies under a point in editor coordinates, with the tolerance a press uses.</summary>
+        /// <summary>
+        /// Custom pointer gestures, asked in order on each press before the built-in ones. Tools draw their own feedback,
+        /// for example in an adorner, and change the view model themselves.
+        /// </summary>
+        public IList<IInteractionTool> InteractionTools => _ctl.Tools;
+
         public EditorHit HitTest(Point screen) => ToEditorHit(_ctl.HitTest(screen.ToVec()), ScreenToWorld(screen));
 
         /// <summary>The node items whose bounds intersect a world rectangle.</summary>

@@ -9,5 +9,8 @@ namespace FastNodes.Core
         Panning,
         Connecting,
         Selecting,
+
+        /// <summary>An <see cref="IInteractionTool"/> owns the gesture.</summary>
+        Tool,
     }
 }

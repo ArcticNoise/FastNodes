@@ -19,6 +19,9 @@ namespace FastNodes.Core
         private readonly HashSet<NodeId> _selectionBaseline = new HashSet<NodeId>();
         private readonly HashSet<NodeId> _nextSelection = new HashSet<NodeId>();
 
+        private readonly List<IInteractionTool> _tools = new List<IInteractionTool>();
+        private IInteractionTool? _tool;
+        private Vec _toolWorld;
         private EInteractionMode _mode;
 
         /// <summary>Where each dragged node was when the drag began, in drag order; empty when no drag ran yet.</summary>
@@ -41,6 +44,12 @@ namespace FastNodes.Core
         public InteractionOptions Options { get; }
         public Viewport Viewport { get; private set; } = Viewport.Identity;
         public EInteractionMode Mode => _mode;
+
+        /// <summary>Custom gestures, asked in order before the built-in ones on each press.</summary>
+        public IList<IInteractionTool> Tools => _tools;
+
+        /// <summary>The tool owning the current gesture, or null.</summary>
+        public IInteractionTool? ActiveTool => _mode == EInteractionMode.Tool ? _tool : null;
         public IReadOnlyCollection<NodeId> SelectedNodes => _selectedNodes;
         public IReadOnlyCollection<ConnectionId> SelectedConnections => _selectedConnections;
         public PendingConnection? Pending => _pending;
@@ -121,6 +130,10 @@ namespace FastNodes.Core
             _activeButton = button;
             _pressScreen = screen;
             _pressWorld = Viewport.ScreenToWorld(screen);
+            if (_tools.Count > 0 && TryBeginTool(button, mods))
+            {
+                return true;
+            }
             if (button != EPointerButton.Left)
             {
                 _panStart = Viewport;
@@ -161,11 +174,31 @@ namespace FastNodes.Core
             }
         }
 
+        private bool TryBeginTool(EPointerButton button, EInputModifiers mods)
+        {
+            HitResult hit = _graph.HitTest(_pressWorld, WorldTolerance);
+            for (int i = 0; i < _tools.Count; i++)
+            {
+                if (_tools[i].TryBegin(hit, _pressWorld, button, mods))
+                {
+                    _tool = _tools[i];
+                    _toolWorld = _pressWorld;
+                    _mode = EInteractionMode.Tool;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         public void PointerMove(Vec screen)
         {
             Vec world = Viewport.ScreenToWorld(screen);
             switch (_mode)
             {
+                case EInteractionMode.Tool:
+                    _toolWorld = world;
+                    _tool!.Move(world);
+                    break;
                 case EInteractionMode.Panning:
                     SetViewport(_panStart.PanBy(screen - _pressScreen));
                     if (!_panTravelled && (screen - _pressScreen).LengthSquared >= Options.DragThreshold * Options.DragThreshold)
@@ -202,6 +235,9 @@ namespace FastNodes.Core
             PointerMove(screen);
             switch (_mode)
             {
+                case EInteractionMode.Tool:
+                    EndTool(false);
+                    break;
                 case EInteractionMode.Connecting:
                     PendingConnection? p = _pending;
                     EndConnecting();
@@ -315,6 +351,14 @@ namespace FastNodes.Core
             return false;
         }
 
+        private void EndTool(bool cancelled)
+        {
+            var tool = _tool!;
+            _tool = null;
+            _mode = EInteractionMode.Idle;
+            tool.End(_toolWorld, cancelled);
+        }
+
         /// <summary>Aborts the current gesture and restores what it changed. Returns false when idle.</summary>
         public bool Cancel()
         {
@@ -322,6 +366,9 @@ namespace FastNodes.Core
             {
                 case EInteractionMode.Idle:
                     return false;
+                case EInteractionMode.Tool:
+                    EndTool(true);
+                    break;
                 case EInteractionMode.DraggingNodes:
                     for (int i = 0; i < _dragNodes.Count; i++)
                     {
