@@ -1928,6 +1928,7 @@ namespace FastNodes
                 _overlayDirty = false;
                 RenderOverlay();
             }
+            SnapTiles();
             d.EditorFrames++;
             d.EditorFrameMs += EditorDiagnostics.Since(t0);
         }

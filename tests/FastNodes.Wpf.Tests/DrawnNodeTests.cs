@@ -365,6 +365,27 @@ namespace FastNodes.Wpf.Tests
 
         private static readonly Int32Rect WireRect = new Int32Rect(178, 50, 24, 44);
 
+        /// <summary>
+        /// Whether <paramref name="start"/> matches the probe rect shifted by (dx, dy) at least as well as by any neighbouring whole
+        /// pixel. Tile levels snap to whole device pixels (seam fix), so at a fractional device offset (5 DIPs at 150 %) the
+        /// wires sit within half a device pixel of the drag offset rather than exactly on it.
+        /// </summary>
+        private static bool BestMatchAt(byte[] start, NodeGraphView e, int dx, int dy)
+        {
+            double at = Diff(start, Shot(e, WireShifted(dx, dy)));
+            for (int ox = -1; ox <= 1; ox++)
+            {
+                for (int oy = -1; oy <= 1; oy++)
+                {
+                    if ((ox != 0 || oy != 0) && Diff(start, Shot(e, WireShifted(dx + ox, dy + oy))) < at)
+                    {
+                        return false;
+                    }
+                }
+            }
+            return at < 0.05;
+        }
+
         private static Int32Rect WireShifted(int dx, int dy) => new Int32Rect(WireRect.X + dx, WireRect.Y + dy, WireRect.Width, WireRect.Height);
 
         [Fact]
@@ -389,7 +410,7 @@ namespace FastNodes.Wpf.Tests
             {
                 ctl.PointerMove(new Vec(60 + 10 * i, 60 + 5 * i));
                 f.Settle(2);
-                Assert.True(Diff(start, Shot(f.Editor, WireShifted(10 * i, 5 * i))) < 0.01, "step " + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + ": the wire is not at the drag offset");
+                Assert.True(BestMatchAt(start, f.Editor, 10 * i, 5 * i), "step " + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + ": the wire is not at the drag offset");
             }
             Assert.Equal(1, d.StaticRides);
             Assert.Equal(rigid0, d.RigidRenders);

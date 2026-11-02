@@ -61,6 +61,12 @@ namespace FastNodes.Core
         public static bool MustDrawNow(bool visible, bool content, bool stale, bool uncovered = false, bool zooming = false)
             => visible && (content || stale || (uncovered && !zooming));
 
+        /// <summary>
+        /// The shift, in device pixels, that moves device coordinate <paramref name="x"/> onto the nearest whole pixel:
+        /// in (-0.5, 0.5].
+        /// </summary>
+        public static double SnapOffset(double x) => Math.Round(x, MidpointRounding.AwayFromZero) - x;
+
         /// <summary>World edge of a tile at <paramref name="scale"/> device pixels per world unit.</summary>
         public static double WorldSize(double scale) => TilePixels / scale;
 

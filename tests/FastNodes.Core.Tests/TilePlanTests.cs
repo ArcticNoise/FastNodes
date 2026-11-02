@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using FastNodes.Core;
 using Xunit;
@@ -103,4 +104,31 @@ public class TilePlanTests
     [Fact]
     public void A_tile_is_TilePixels_wide_in_device_pixels()
         => Assert.Equal(TilePlan.TilePixels, TilePlan.WorldSize(1.5) * 1.5, 9);
+
+    [Theory]
+    [InlineData(238.3)]
+    [InlineData(-3937.135)]
+    [InlineData(1262.5)]
+    [InlineData(-0.5)]
+    [InlineData(7.0)]
+    public void SnapOffset_lands_a_tile_edge_on_a_whole_device_pixel(double x)
+    {
+        double snap = TilePlan.SnapOffset(x);
+        Assert.InRange(snap, -0.5, 0.5);
+        Assert.Equal(Math.Round(x + snap), x + snap, 9);
+    }
+
+    [Fact]
+    public void Every_tile_edge_of_a_snapped_level_is_a_whole_device_pixel()
+    {
+        // Seam repro (Task W, measured): zoom 0.294 at dpi 1.5, offset -3937.135; the joint fell at device x 1262.3.
+        double perWorld = 0.294 * 1.5;
+        double origin = -3937.135;
+        double snap = TilePlan.SnapOffset(origin);
+        for (int k = -3; k <= 8; k++)
+        {
+            double edge = origin + snap + k * TilePlan.WorldSize(perWorld) * perWorld;
+            Assert.Equal(Math.Round(edge), edge, 6);
+        }
+    }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Windows;
 using System.Windows.Media;
 using FastNodes.Core;
 
@@ -33,10 +34,33 @@ namespace FastNodes
             public Vec Origin { get; private set; }
             private readonly TranslateTransform _origin = new TranslateTransform();
 
+            /// <summary>
+            /// World offset added to <see cref="Origin"/> so tile edges land on whole device pixels (<see cref="SnapTiles"/>).
+            /// Not part of the grid: tiles are keyed and drawn without it.
+            /// </summary>
+            private Vec _snap;
+
             public void MoveOrigin(Vec by)
             {
                 Origin += by;
-                _origin.X = Origin.X; _origin.Y = Origin.Y;
+                Apply();
+            }
+
+            /// <summary>Sets the sub-pixel snap offset; returns whether it changed.</summary>
+            public bool Snap(Vec snap)
+            {
+                if (snap.X == _snap.X && snap.Y == _snap.Y)
+                {
+                    return false;
+                }
+                _snap = snap;
+                Apply();
+                return true;
+            }
+
+            private void Apply()
+            {
+                _origin.X = Origin.X + _snap.X; _origin.Y = Origin.Y + _snap.Y;
                 if (!ReferenceEquals(Root.Transform, _origin))
                 {
                     Root.Transform = _origin;
@@ -430,6 +454,46 @@ namespace FastNodes
             }
         }
 
+        /// <summary>
+        /// Moves each tile level by under half a device pixel so its tile edges land on whole device pixels. A tile bitmap
+        /// drawn at the device scale then maps texel for texel, with no resampling, and its clip edge falls between pixels:
+        /// neighbouring tiles meet with no pixel drawn twice or half-covered. Levels at another scale (mid-zoom) resample
+        /// anyway and are left unsnapped.
+        /// </summary>
+        private void SnapTiles()
+        {
+            if (_tileCur == null && _tilePrev == null)
+            {
+                return;
+            }
+            var source = PresentationSource.FromVisual(this);
+            if (source?.RootVisual == null || source.CompositionTarget == null || !_world!.IsDescendantOf(source.RootVisual))
+            {
+                return;
+            }
+            Matrix device = source.CompositionTarget.TransformToDevice;
+            // World point (0, 0) in device pixels, with the layer's ride shift.
+            Point zero = _world.TransformToAncestor(source.RootVisual).Transform(new Point(_staticShift.X, _staticShift.Y));
+            zero = device.Transform(zero);
+            double perWorld = DeviceScalePerWorld;
+            SnapLevel(_tileCur, zero, perWorld);
+            SnapLevel(_tilePrev, zero, perWorld);
+        }
+
+        private static void SnapLevel(TileLevel? level, Point zero, double perWorld)
+        {
+            if (level == null)
+            {
+                return;
+            }
+            Vec snap = default;
+            if (Math.Abs(level.Scale - perWorld) <= 1e-9 * perWorld)
+            {
+                snap = new Vec(TilePlan.SnapOffset(zero.X + level.Origin.X * perWorld) / perWorld, TilePlan.SnapOffset(zero.Y + level.Origin.Y * perWorld) / perWorld);
+            }
+            level.Snap(snap);
+        }
+
         /// <summary>Draws one tile and returns the connections drawn, at least 1.</summary>
         private int DrawTile(TileLevel level, TileKey k) => DrawTile(level, k, false, default);
 
@@ -444,8 +508,10 @@ namespace FastNodes
             {
                 box = new Box(box.X + shift.X, box.Y + shift.Y, box.Width, box.Height);
             }
-            // Half a device pixel of overlap, so anti-aliased strokes do not show a seam where tiles meet.
-            Box clip = local.Inflate(0.5 / level.Scale);
+            // Tiles abut exactly: SnapTiles puts every edge on a whole device pixel, so neighbours share no pixel and leave
+            // none uncovered. The half-pixel overlap this replaced drew the joint's pixel column in both tiles, so every
+            // anti-aliased wire crossing it composited twice: a light stripe at each joint (Task W, measured +14.7 levels).
+            Box clip = local;
             _query.Clear();
             _graph.QueryConnections(box.Inflate(0.5 / level.Scale), _query);
             BeginBatches(true);
