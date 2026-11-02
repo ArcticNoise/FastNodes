@@ -155,35 +155,31 @@ namespace FastNodes
                     return;
                 }
             }
-            ContextMenu? menu;
-            object? context;
-            switch (eh.Kind)
-            {
-                case EHitKind.Node:
-                    menu = NodeContextMenu;
-                    context = eh.Node;
-                    break;
-                case EHitKind.Socket:
-                    menu = SocketContextMenu;
-                    context = eh.Socket;
-                    break;
-                case EHitKind.Connection:
-                    menu = ConnectionContextMenu;
-                    context = eh.Connection;
-                    break;
-                default:
-                    menu = CanvasContextMenu;
-                    context = null;
-                    break;
-            }
+            var menu = GetContextMenu(eh);
             if (menu == null)
             {
                 return;
             }
-            menu.DataContext = context ?? DataContext;
+            menu.DataContext = eh.Node ?? eh.Socket ?? eh.Connection ?? DataContext;
             menu.PlacementTarget = this;
             menu.Placement = PlacementMode.MousePoint;
             menu.IsOpen = true;
+        }
+
+        /// <summary>The context menu property that applies to <paramref name="hit"/>, or null when none is set.</summary>
+        public ContextMenu? GetContextMenu(EditorHit hit)
+        {
+            switch (hit.Kind)
+            {
+                case EHitKind.Node:
+                    return NodeContextMenu;
+                case EHitKind.Socket:
+                    return SocketContextMenu;
+                case EHitKind.Connection:
+                    return ConnectionContextMenu;
+                default:
+                    return CanvasContextMenu;
+            }
         }
     }
 }
