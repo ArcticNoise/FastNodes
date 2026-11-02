@@ -120,6 +120,15 @@
             <Button Content="500 / 5000" Command="{Binding Stress500Command}" />
             <Button Content="Stress 10 000 / 100 000" Command="{Binding Stress10kCommand}" />
             <Button Content="Fit" Click="OnFit" />
+            <TextBlock Text="Demos:" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0" />
+            <CheckBox Content="Events" Tag="Events" Checked="OnDemo" Unchecked="OnDemo" />
+            <CheckBox Content="Menu" Tag="Menu" Checked="OnDemo" Unchecked="OnDemo" />
+            <CheckBox Content="Styler" Tag="Styler" Checked="OnDemo" Unchecked="OnDemo" />
+            <CheckBox Content="Validator" Tag="Validator" Checked="OnDemo" Unchecked="OnDemo" />
+            <CheckBox Content="Badges" Tag="Badges" Checked="OnDemo" Unchecked="OnDemo" />
+            <CheckBox Content="Theme" Tag="Theme" Checked="OnDemo" Unchecked="OnDemo" />
+            <CheckBox Content="Groups" Tag="Groups" Checked="OnDemo" Unchecked="OnDemo" />
+            <CheckBox Content="Minimap" Tag="Minimap" Checked="OnDemo" Unchecked="OnDemo" />
             <TextBlock Text="{Binding Preset}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0" />
         </StackPanel>
 
@@ -175,6 +184,11 @@
         <!-- View readout (zoom, canvas top-left, mouse in canvas coords); updated only on viewport or mouse change. -->
         <TextBlock x:Name="ViewInfo" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"
                    Padding="6,3" Background="#C0000000" Foreground="#FFE6E8EC" FontFamily="Consolas" IsHitTestVisible="False" />
-
+        <!-- Opt-in demos (toolbar check boxes): events log and minimap stay collapsed and detached until switched on. -->
+        <TextBlock x:Name="EventsLog" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8"
+                   Padding="6,3" Background="#C0000000" Foreground="#FFE6E8EC" FontFamily="Consolas" IsHitTestVisible="False"
+                   Visibility="Collapsed" />
+        <fn:NodeGraphMinimap x:Name="Minimap" Grid.Row="1" Width="240" Height="160" Margin="8"
+                             HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="Collapsed" />
     </Grid>
 </Window>

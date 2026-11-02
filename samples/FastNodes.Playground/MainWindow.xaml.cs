@@ -28,9 +28,18 @@ namespace FastNodes.Playground
             }
             Editor.PreviewMouseMove += (_, e) => { _mouse = e.GetPosition(Editor); UpdateViewInfo(); };
             Loaded += (_, _) => UpdateViewInfo();
+            _demos = new PlaygroundDemos(Editor, EventsLog, Minimap);
         }
 
+        private readonly PlaygroundDemos _demos;
+
         private Point? _mouse;
+
+        private void OnDemo(object sender, RoutedEventArgs e)
+        {
+            var box = (System.Windows.Controls.CheckBox)sender;
+            _demos.Set((string)box.Tag, box.IsChecked == true);
+        }
 
         // screen = world * Zoom + ViewportOffset, so the canvas top-left is -ViewportOffset / Zoom.
         private void UpdateViewInfo()

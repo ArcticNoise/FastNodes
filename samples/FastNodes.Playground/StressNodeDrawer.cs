@@ -42,7 +42,7 @@ namespace FastNodes.Playground
             var n = (StressNode)item;
             // Border.OnRender: the background fills the inner rect with radius minus half the border; the stroke runs on
             // the rect inset by half the border.
-            dc.DrawGeometry(Fill, null, Inner);
+            dc.DrawGeometry(context.Theme as Brush ?? Fill, null, Inner);
             double h = Border / 2;
             dc.DrawRoundedRectangle(null, context.IsSelected ? SelectedEdge : Edge, new Rect(h, h, Outer.Width - Border, Outer.Height - Border), Corner - h, Corner - h);
             dc.PushTransform(new TranslateTransform(Border, Border));
@@ -63,7 +63,7 @@ namespace FastNodes.Playground
         public void DrawOverview(DrawingContext dc, object item, NodeDrawContext context)
         {
             var n = (StressNode)item;
-            dc.DrawRectangle(Fill, null, new Rect(Outer));
+            dc.DrawRectangle(context.Theme as Brush ?? Fill, null, new Rect(Outer));
             dc.DrawRectangle(StressFace.HeaderBrush(n), null, new Rect(Border, Border, StressFace.Width0, StressFace.HeaderH));
         }
 
