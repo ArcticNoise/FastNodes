@@ -236,9 +236,11 @@ function Invoke-Summary
     [void]$sb.AppendLine('')
     [void]$sb.AppendLine('| scene | probe | commit | runs | median | p95 | max | p95 range |')
     [void]$sb.AppendLine('|---|---|---|---|---|---|---|---|')
+    # Every label found in runs\, not just -Commits (which defaults to the old commit list): -Commits order first, others after.
+    $labels = @($rows | ForEach-Object { $_.C } | Select-Object -Unique | Sort-Object { $i = [array]::IndexOf($Commits, $_); if ($i -lt 0) { [int]::MaxValue } else { $i } }, { $_ })
     foreach ($g in $rows | Group-Object N, Op | Sort-Object { $_.Group[0].N }, { $_.Group[0].Op })
     {
-        foreach ($c in $Commits)
+        foreach ($c in $labels)
         {
             $x = @($g.Group | Where-Object { $_.C -eq $c })
             if ($x.Count -eq 0)

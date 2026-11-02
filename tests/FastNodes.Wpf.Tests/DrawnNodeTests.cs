@@ -762,6 +762,36 @@ namespace FastNodes.Wpf.Tests
         }, nodes: 3);
 
         [Fact]
+        public void Below_the_overview_zoom_hover_and_selection_keep_the_overview_look() => Sta(f =>
+        {
+            // V on dffbc1d: a band over overview nodes showed their full look while the cursor was on them, because the hover
+            // (and a small selection) realized the node's control, which draws the full look.
+            var drawer = new TOverviewDrawer();
+            f.Editor.NodeDrawer = drawer;
+            f.Editor.OverviewZoom = 0.4;
+            f.Editor.Zoom = 0.5;
+            f.Settle();
+            Hover(f.Editor, new Point(90 * 0.5, 70 * 0.5));
+            f.Settle();
+            Assert.Equal(1, f.Editor.RealizedNodeCount); // above the overview zoom a hover realizes, as before
+            Hover(f.Editor, new Point(700, 380));
+            Wait(300); f.Settle();
+            Assert.Equal(0, f.Editor.RealizedNodeCount);
+
+            f.Editor.Zoom = 0.3;
+            f.Settle();
+            Wait(300); f.Settle();
+            Hover(f.Editor, new Point(90 * 0.3, 70 * 0.3));
+            f.Settle(); Wait(100); f.Settle();
+            Assert.Equal(0, f.Editor.RealizedNodeCount);
+            int full = drawer.Inner.Draws;
+            f.Nodes[1].IsSelected = true;
+            f.Settle(); Wait(100); f.Settle();
+            Assert.Equal(0, f.Editor.RealizedNodeCount);
+            Assert.Equal(full, drawer.Inner.Draws); // the selected look is redrawn as an overview, not the full look
+        }, nodes: 3);
+
+        [Fact]
         public void Zoomed_out_drawn_nodes_draw_as_one_image_that_matches_the_vector_drawing() => Sta(f =>
         {
             // Perf guard (03bd1c5): at each new zoom the render thread re-realized node text and pens, about 160 ms a zoom-out

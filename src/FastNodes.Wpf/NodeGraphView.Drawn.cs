@@ -697,6 +697,10 @@ namespace FastNodes
 
             _wanted.Clear();
             double? next = _tracker.Collect(now, _wanted);
+            if (OverviewActive)
+            {
+                DropOverviewOnlyWants();
+            }
 
             // Create the wanted containers. Their drawings stay until they have rendered once, so nothing pops.
             _recScratch.Clear();
@@ -982,6 +986,17 @@ namespace FastNodes
                     Diagnostics.CacheModeChanges++;
                 }
             }
+        }
+
+        /// <summary>
+        /// Below <see cref="OverviewZoom"/> a hover, a near socket or a selection does not realize a node: its control draws
+        /// the full look, so a band over overview nodes flashed their labels under the cursor (V on dffbc1d). The selection
+        /// overlay still shows. A drag, focus or pinned node keeps its control.
+        /// </summary>
+        private void DropOverviewOnlyWants()
+        {
+            const ERealizeReason keep = ERealizeReason.Dragged | ERealizeReason.Focused | ERealizeReason.Pinned;
+            _wanted.RemoveWhere(id => (_tracker.ReasonsOf(id) & keep) == 0);
         }
 
         /// <summary>Whether drawn nodes show the <see cref="INodeOverviewDrawer"/> look at the current zoom.</summary>
