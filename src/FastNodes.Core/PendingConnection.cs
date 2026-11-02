@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-
 namespace FastNodes.Core
 {
     /// <summary>The rubber-band curve shown while the user drags from a socket.</summary>

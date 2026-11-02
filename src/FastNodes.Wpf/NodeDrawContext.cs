@@ -1,7 +1,3 @@
-using System;
-using System.Windows.Media;
-using FastNodes.Core;
-
 namespace FastNodes
 {
     /// <summary>State a drawn node renders with. One instance is reused for every call.</summary>

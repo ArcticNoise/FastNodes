@@ -1,9 +1,5 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
-using System.Windows;
-using System.Windows.Input;
 using System.Windows.Media;
-using FastNodes.Core;
 
 namespace FastNodes
 {
@@ -16,11 +12,14 @@ namespace FastNodes
         public double Thickness
         {
             get => _thickness;
-            set { if (value != _thickness)
+            set
             {
-                _thickness = value;
-                _pens.Clear();
-            } }
+                if (value != _thickness)
+                {
+                    _thickness = value;
+                    _pens.Clear();
+                }
+            }
         }
 
         public Pen? Get(Brush? brush)

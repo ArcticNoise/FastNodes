@@ -8,6 +8,10 @@
     <Deterministic>true</Deterministic>
     <!-- Report code-style rules set to warning in .editorconfig (IDE0011, braces) during build. -->
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- IDE0005 (unnecessary using) only runs in the build when XML docs are generated. Generate them everywhere;
+         missing-comment warnings stay off. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
     <!-- Run the .NET analyzers on every TFM (net48 and netstandard2.0 included) so the culture rules in .editorconfig apply everywhere. -->
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <!-- Meziantou rules start off; .editorconfig turns on only the culture rules. -->

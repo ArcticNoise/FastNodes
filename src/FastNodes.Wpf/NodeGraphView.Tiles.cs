@@ -155,10 +155,10 @@ namespace FastNodes
             foreach (var k in _tileStale)
             {
                 if (cur.WorldBox(k).Intersects(view))
-            {
-                staleInView = true;
-                break;
-            }
+                {
+                    staleInView = true;
+                    break;
+                }
             }
             if (!content && !staleInView && _lastNodeCacheFrame == _frame && (_tilePrev != null ? Covers(_tilePrev, view) || Covers(cur, view) : Covers(cur, view)))
             {
@@ -258,9 +258,9 @@ namespace FastNodes
                 foreach (var k in _tileDrop)
                 {
                     if (cur.Tiles.ContainsKey(k))
-                {
-                    _tileStale.Add(k);
-                }
+                    {
+                        _tileStale.Add(k);
+                    }
                 }
             }
         }
@@ -278,9 +278,9 @@ namespace FastNodes
                 foreach (var k in _tileDrop)
                 {
                     if (cur.Tiles.ContainsKey(k))
-                {
-                    into.Add(k);
-                }
+                    {
+                        into.Add(k);
+                    }
                 }
             }
         }
@@ -295,9 +295,9 @@ namespace FastNodes
             foreach (var k in _tileDrop)
             {
                 if (!level.Tiles.ContainsKey(k))
-            {
-                return false;
-            }
+                {
+                    return false;
+                }
             }
             return true;
         }
@@ -315,9 +315,9 @@ namespace FastNodes
             foreach (var k in _tileDrop)
             {
                 if (level.Tiles.TryGetValue(k, out var v) && !(shownOnly && v.Opacity == 0))
-            {
-                have++;
-            }
+                {
+                    have++;
+                }
             }
             return (double)have / _tileDrop.Count;
         }
@@ -329,9 +329,9 @@ namespace FastNodes
             foreach (var k in _tileProbe)
             {
                 if (!level.Tiles.ContainsKey(k))
-            {
-                return false;
-            }
+                {
+                    return false;
+                }
             }
             return true;
         }
@@ -368,9 +368,9 @@ namespace FastNodes
             foreach (var kv in level.Tiles)
             {
                 if (kv.Value.Opacity == 0)
-            {
-                _tileDrop.Add(kv.Key);
-            }
+                {
+                    _tileDrop.Add(kv.Key);
+                }
             }
             foreach (var k in _tileDrop)
             {

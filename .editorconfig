@@ -24,3 +24,8 @@ MA0076.exclude_tostring_methods = false
 csharp_prefer_braces = true:warning
 dotnet_diagnostic.IDE0011.severity = warning
 csharp_new_line_before_open_brace = all
+
+# Unnecessary usings fail the build (IDE0005). Directory.Build.props turns on GenerateDocumentationFile, which IDE0005 needs in build.
+dotnet_diagnostic.IDE0005.severity = warning
+# Whitespace and indentation must match `dotnet format whitespace` (IDE0055).
+dotnet_diagnostic.IDE0055.severity = warning

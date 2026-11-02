@@ -1,7 +1,4 @@
-using System.Windows.Media.Imaging;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Windows;
 using System.Windows.Markup;
@@ -59,8 +56,13 @@ namespace FastNodes.Wpf.Tests
                 };
                 Window = new Window
                 {
-                    Width = 800, Height = 600, Left = -20000, Top = -20000,
-                    ShowInTaskbar = false, ShowActivated = false, WindowStyle = WindowStyle.None,
+                    Width = 800,
+                    Height = 600,
+                    Left = -20000,
+                    Top = -20000,
+                    ShowInTaskbar = false,
+                    ShowActivated = false,
+                    WindowStyle = WindowStyle.None,
                     Content = Editor,
                 };
                 Window.Show();
@@ -241,10 +243,13 @@ namespace FastNodes.Wpf.Tests
         {
             int left = n;
             var frame = new DispatcherFrame();
-            EventHandler onFrame = (_, __) => { if (--left <= 0)
+            EventHandler onFrame = (_, __) =>
             {
-                frame.Continue = false;
-            } };
+                if (--left <= 0)
+                {
+                    frame.Continue = false;
+                }
+            };
             CompositionTarget.Rendering += onFrame;
             var timeout = new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Normal, (_, __) => frame.Continue = false, Dispatcher.CurrentDispatcher);
             Dispatcher.PushFrame(frame);

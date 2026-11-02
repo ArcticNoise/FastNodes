@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-
 namespace FastNodes.Core
 {
     /// <summary>Tunables. Distances are in screen pixels so they feel the same at every zoom.</summary>

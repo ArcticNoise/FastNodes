@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Running;
 using FastNodes.Core;
 
 /// <summary>Building the whole mirror graph, as on first load of a stress preset.</summary>

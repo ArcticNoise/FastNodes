@@ -1180,9 +1180,9 @@ namespace FastNodes
                     {
                         var c = ContainerOf(nodes[i]);
                         if (c != null)
-                    {
-                        c.IsDragging = true;
-                    }
+                        {
+                            c.IsDragging = true;
+                        }
                     }
                     if (CanRideStatic() && _drag.Rebase(_ctl.DragStartPositions))
                     {
@@ -1204,9 +1204,9 @@ namespace FastNodes
                     {
                         var c = ContainerOf(nodes[i]);
                         if (c != null && !c.IsDragging)
-                    {
-                        c.IsDragging = true;
-                    }
+                        {
+                            c.IsDragging = true;
+                        }
                     }
                 }
                 _staticDirty = true;
@@ -1283,9 +1283,9 @@ namespace FastNodes
             {
                 var item = RecOf(n)?.Item;
                 if (item != null)
-            {
-                items.Add(item);
-            }
+                {
+                    items.Add(item);
+                }
             }
             if (items.Count > 0 && cmd.CanExecute(items))
             {
@@ -1464,10 +1464,10 @@ namespace FastNodes
             foreach (var c in _nodes)
             {
                 if (c != null && c.IsDragging)
-            {
-                c.IsDragging = false;
-                wasDragging = true;
-            }
+                {
+                    c.IsDragging = false;
+                    wasDragging = true;
+                }
             }
             if (_drag.Active && !_dragHeld)
             {
@@ -1584,9 +1584,9 @@ namespace FastNodes
             foreach (var k in _tileStale)
             {
                 if (_tileCur!.WorldBox(k).Intersects(view))
-            {
-                return true;
-            }
+                {
+                    return true;
+                }
             }
             return false;
         }
@@ -2017,9 +2017,9 @@ namespace FastNodes
             foreach (var c in _unrealized)
             {
                 if (keep.Contains(c.Location.ToVec()))
-            {
-                _pendingInView++;
-            }
+                {
+                    _pendingInView++;
+                }
             }
             if (_unrealized.Count == 0)
             {

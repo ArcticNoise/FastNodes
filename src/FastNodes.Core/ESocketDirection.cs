@@ -1,5 +1,3 @@
-using System;
-
 namespace FastNodes.Core
 {
     /// <summary>Which way data flows through a socket. Connections always run Output → Input.</summary>

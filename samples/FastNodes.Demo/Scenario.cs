@@ -12,7 +12,6 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using FastNodes.Core;
 
 namespace FastNodes.Demo
 {
@@ -277,7 +276,8 @@ namespace FastNodes.Demo
                 if (Environment.GetEnvironmentVariable("FASTNODES_ZOOMOUT_ONLY") == "1")
                 {
                     await ZoomOutFull();
-                } else
+                }
+                else
                 {
                     await ZoomFx();
                 }

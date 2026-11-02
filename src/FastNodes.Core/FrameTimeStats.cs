@@ -77,9 +77,9 @@ namespace FastNodes.Core
                 for (int i = 0; i < Count; i++)
                 {
                     if (_ring[i] > max)
-                {
-                    max = _ring[i];
-                }
+                    {
+                        max = _ring[i];
+                    }
                 }
                 return max;
             }

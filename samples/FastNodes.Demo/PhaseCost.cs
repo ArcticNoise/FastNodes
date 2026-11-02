@@ -1,10 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Globalization;
-using System.IO;
-using System.Linq;
-using FastNodes.Core;
-
 namespace FastNodes.Demo
 {
     /// <summary>One measured phase as the dominant-cost summary sees it.</summary>

@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Running;
 using FastNodes.Core;
 
 /// <summary>Grid vs linear scan on the queries the editor issues: viewport culling and pointer hit tests.</summary>

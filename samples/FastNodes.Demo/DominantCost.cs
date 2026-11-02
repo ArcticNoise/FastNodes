@@ -1,9 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
-using System.IO;
 using System.Linq;
-using FastNodes.Core;
 
 namespace FastNodes.Demo
 {
@@ -85,9 +82,9 @@ namespace FastNodes.Demo
             for (int i = 0; i < phases.Count; i++)
             {
                 if (phases[i].Phase == name)
-            {
-                return i;
-            }
+                {
+                    return i;
+                }
             }
             return -1;
         }

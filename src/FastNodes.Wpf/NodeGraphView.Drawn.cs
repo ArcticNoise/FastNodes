@@ -1,10 +1,8 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -130,16 +128,16 @@ namespace FastNodes
             if (item != null)
             {
                 if (_recByItem.TryGetValue(item, out var r))
-            {
-                MarkStale(r);
-            }
+                {
+                    MarkStale(r);
+                }
             }
             else
             {
                 foreach (var r in _recByItem.Values)
-            {
-                MarkStale(r);
-            }
+                {
+                    MarkStale(r);
+                }
             }
             _cullDirty = true;
             Schedule();
@@ -191,9 +189,9 @@ namespace FastNodes
             foreach (var r in _recByItem.Values)
             {
                 if (r.C == null)
-            {
-                _recScratch.Add(r);
-            }
+                {
+                    _recScratch.Add(r);
+                }
             }
             foreach (var r in _recScratch)
             {
@@ -233,9 +231,9 @@ namespace FastNodes
                     foreach (var item in e.NewItems!)
                     {
                         if (item != null)
-                    {
-                        EnsureRec(item, null);
-                    }
+                        {
+                            EnsureRec(item, null);
+                        }
                     }
                     break;
                 case NotifyCollectionChangedAction.Remove:
@@ -252,9 +250,9 @@ namespace FastNodes
                     foreach (var item in e.NewItems!)
                     {
                         if (item != null)
-                    {
-                        EnsureRec(item, null);
-                    }
+                        {
+                            EnsureRec(item, null);
+                        }
                     }
                     break;
                 case NotifyCollectionChangedAction.Move:
@@ -282,17 +280,17 @@ namespace FastNodes
             foreach (var item in Items)
             {
                 if (item != null)
-            {
-                present.Add(item);
-            }
+                {
+                    present.Add(item);
+                }
             }
             _recScratch.Clear();
             foreach (var r in _recByItem.Values)
             {
                 if (r.C == null && !present.Contains(r.Item))
-            {
-                _recScratch.Add(r);
-            }
+                {
+                    _recScratch.Add(r);
+                }
             }
             foreach (var r in _recScratch)
             {
@@ -673,9 +671,9 @@ namespace FastNodes
                 if (zoomOn)
                 {
                     foreach (var n in _viewNodes)
-                {
-                    _tracker.Set(n, ERealizeReason.Zoom, true, now);
-                }
+                    {
+                        _tracker.Set(n, ERealizeReason.Zoom, true, now);
+                    }
                 }
                 _zoomRealizing = zoomOn;
             }
@@ -689,9 +687,9 @@ namespace FastNodes
             {
                 var r = RecOf(id);
                 if (r != null && r.C == null)
-            {
-                _recScratch.Add(r);
-            }
+                {
+                    _recScratch.Add(r);
+                }
             }
             if (_recScratch.Count > 0)
             {
@@ -703,9 +701,9 @@ namespace FastNodes
                     {
                         var it = Items[i];
                         if (it != null)
-                    {
-                        index[it] = i;
-                    }
+                        {
+                            index[it] = i;
+                        }
                     }
                 }
                 foreach (var r in _recScratch)
@@ -841,9 +839,9 @@ namespace FastNodes
             foreach (var id in _viewNodes)
             {
                 if (RecOf(id) is { Shown: true, C: null })
-            {
-                n++;
-            }
+                {
+                    n++;
+                }
             }
             return n;
         }

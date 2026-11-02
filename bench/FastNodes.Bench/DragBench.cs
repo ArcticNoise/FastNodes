@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Running;
 using FastNodes.Core;
 
 /// <summary>One drag frame: move the selected nodes, which re-routes and re-indexes their connections.</summary>

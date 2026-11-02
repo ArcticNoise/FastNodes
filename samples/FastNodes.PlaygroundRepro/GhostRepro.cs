@@ -24,11 +24,14 @@ namespace FastNodes.Playground
         internal static void Init()
         {
             EventManager.RegisterClassHandler(typeof(MainWindow), FrameworkElement.LoadedEvent,
-                new RoutedEventHandler((s, e) => { var w = (MainWindow)s; if (!_started)
+                new RoutedEventHandler((s, e) =>
                 {
-                    _started = true;
-                    _ = Run(w);
-                } }));
+                    var w = (MainWindow)s; if (!_started)
+                    {
+                        _started = true;
+                        _ = Run(w);
+                    }
+                }));
         }
 
         private static bool _started;
@@ -180,12 +183,12 @@ namespace FastNodes.Playground
                     {
                         int hid = 0;
                         foreach (Visual t in cv.Children)
-                    {
-                        if (((DrawingVisual)t).Opacity == 0)
-                    {
-                        hid++;
-                    }
-                    }
+                        {
+                            if (((DrawingVisual)t).Opacity == 0)
+                            {
+                                hid++;
+                            }
+                        }
                         sb.Append(F($" root:{cv.Children.Count}/hidden{hid}"));
                     }
                 }

@@ -1,7 +1,6 @@
 using System;
 using System.ComponentModel;
 using System.Globalization;
-using System.Windows.Input;
 using System.Windows;
 using System.Windows.Threading;
 using FastNodes.Demo;

@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-using System.Linq;
 using System.IO;
 using System.Collections.ObjectModel;
 using System.Reflection;
@@ -62,24 +60,34 @@ namespace FastNodes.Wpf.Tests
                 if (snapshot)
                 {
                     Editor.DrawIdleNodes = true;
-                } else
+                }
+                else
                 {
                     Editor.NodeDrawer = Drawer;
                 }
                 Window = new Window
                 {
-                    Width = 800, Height = 400, Left = -20000, Top = -20000,
-                    ShowInTaskbar = false, ShowActivated = false, WindowStyle = WindowStyle.None,
+                    Width = 800,
+                    Height = 400,
+                    Left = -20000,
+                    Top = -20000,
+                    ShowInTaskbar = false,
+                    ShowActivated = false,
+                    WindowStyle = WindowStyle.None,
                     Content = Editor,
                 };
                 Window.Show();
                 Settle();
             }
 
-            public void Settle(int frames = 6) { for (int i = 0; i < frames; i++)
+            public void Settle(int frames = 6)
             {
-                Frame();
-            } Pump(); }
+                for (int i = 0; i < frames; i++)
+                {
+                    Frame();
+                }
+                Pump();
+            }
         }
 
         private static void Sta(Action<Fixture> body, int nodes = 3, bool snapshot = false)
@@ -115,10 +123,14 @@ namespace FastNodes.Wpf.Tests
             guard.Stop();
         }
 
-        private static void Wait(int ms) { var sw = System.Diagnostics.Stopwatch.StartNew(); while (sw.ElapsedMilliseconds < ms)
+        private static void Wait(int ms)
         {
-            Frame();
-        } Pump(); }
+            var sw = System.Diagnostics.Stopwatch.StartNew(); while (sw.ElapsedMilliseconds < ms)
+            {
+                Frame();
+            }
+            Pump();
+        }
 
         private static void Hover(NodeGraphView e, Point screen)
             => typeof(NodeGraphView).GetMethod("UpdateHover", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(e, new object[] { screen });
@@ -959,10 +971,10 @@ namespace FastNodes.Wpf.Tests
                     for (int c = 0; c < 4; c++)
                     {
                         if (Math.Abs(a[i + c] - b[i + c]) > tol)
-                    {
-                        bad++;
-                        break;
-                    }
+                        {
+                            bad++;
+                            break;
+                        }
                     }
                 }
             }

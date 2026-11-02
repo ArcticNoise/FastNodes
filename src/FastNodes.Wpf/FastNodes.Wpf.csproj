@@ -6,8 +6,6 @@
     <PackageId>FastNodes.Wpf</PackageId>
     <Description>High-performance, fully styleable node editor control for WPF. Bring your own view models.</Description>
     <PackageTags>wpf;node-editor;graph;diagram</PackageTags>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
     <IncludeSymbols>false</IncludeSymbols>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>

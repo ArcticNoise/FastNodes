@@ -1,5 +1,3 @@
-using System;
-
 namespace FastNodes.Core
 {
     /// <summary>Why a connection between two sockets is or is not allowed.</summary>

@@ -55,9 +55,9 @@ namespace FastNodes.Core
             foreach (var kv in _entries)
             {
                 if ((kv.Value.Reasons & reason) != 0)
-            {
-                _scratch.Add(kv.Key);
-            }
+                {
+                    _scratch.Add(kv.Key);
+                }
             }
             foreach (int id in _scratch)
             {

@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-
 namespace FastNodes.Core
 {
     public readonly struct NodeSpec

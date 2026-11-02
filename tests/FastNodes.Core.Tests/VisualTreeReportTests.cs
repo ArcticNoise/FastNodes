@@ -1,5 +1,4 @@
 using System.Linq;
-using FastNodes.Core;
 using Xunit;
 
 namespace FastNodes.Core.Tests;
