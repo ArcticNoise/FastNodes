@@ -728,6 +728,8 @@ namespace FastNodes
                 _world.RenderTransform = _view;
             }
             _staticDirty = _overlayDirty = true;
+            _groupLayer = null;
+            InvalidateGroups();
             Schedule();
         }
 
@@ -1225,6 +1227,10 @@ namespace FastNodes
 
         void IInteractionHost.OnNodesMoved(IReadOnlyList<NodeId> nodes)
         {
+            if (_groupDrag != null)
+            {
+                OnGroupNodesMoved();
+            }
             _syncLocation = true;
             try
             {
@@ -1459,7 +1465,7 @@ namespace FastNodes
                 Focus();
             }
             var mods = Conv.Modifiers();
-            if (InGesture(UndoBatch.Disconnect, () => _ctl.PointerDown(_lastPointer.ToVec(), button.Value, mods)))
+            if (TryPressGroup(_lastPointer, button.Value) || InGesture(UndoBatch.Disconnect, () => _ctl.PointerDown(_lastPointer.ToVec(), button.Value, mods)))
             {
                 e.Handled = true;
                 if (!_activeButton.HasValue && _ctl.Mode != EInteractionMode.Idle)
@@ -1494,6 +1500,7 @@ namespace FastNodes
             }
             _lastPointer = e.GetPosition(this);
             InGesture(UndoBatch.Connect, () => { _ctl.PointerUp(_lastPointer.ToVec(), button.Value); return true; });
+            EndGroupDrag(true);
             e.Handled = true;
             if (_ctl.Mode == EInteractionMode.Idle)
             {
@@ -1513,6 +1520,7 @@ namespace FastNodes
             var button = _activeButton.Value;
             _activeButton = null;
             InGesture(UndoBatch.Connect, () => { _ctl.PointerUp(_lastPointer.ToVec(), button); return true; });
+            EndGroupDrag(true);
             AfterGesture();
         }
 

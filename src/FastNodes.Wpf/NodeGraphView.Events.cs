@@ -210,6 +210,7 @@ namespace FastNodes
                     NodesMoved?.Invoke(this, args);
                 }
             }
+            EndGroupDrag(cancelled);
             if (_moveBatchOpen)
             {
                 _moveBatchOpen = false;

@@ -174,6 +174,36 @@ namespace FastNodes.Core
             }
         }
 
+        /// <summary>
+        /// Selects exactly <paramref name="nodes"/> and starts pressing them as a node press does, so moving the pointer
+        /// drags them. Used for gestures such as dragging a group frame. Returns false when busy or given no nodes.
+        /// </summary>
+        public bool BeginNodeDrag(IReadOnlyList<NodeId> nodes, Vec screen, EPointerButton button)
+        {
+            if (_mode != EInteractionMode.Idle || nodes.Count == 0)
+            {
+                return false;
+            }
+            _activeButton = button;
+            _pressScreen = screen;
+            _pressWorld = Viewport.ScreenToWorld(screen);
+            _selectedNodes.Clear();
+            _selectedConnections.Clear();
+            _dragNodes.Clear();
+            _dragStart.Clear();
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                if (_selectedNodes.Add(nodes[i]))
+                {
+                    _dragNodes.Add(nodes[i]);
+                    _dragStart.Add(_graph.GetNodeBounds(nodes[i]).Location);
+                }
+            }
+            _host.OnSelectionChanged();
+            _mode = EInteractionMode.PressingNode;
+            return true;
+        }
+
         private bool TryBeginTool(EPointerButton button, EInputModifiers mods)
         {
             HitResult hit = _graph.HitTest(_pressWorld, WorldTolerance);

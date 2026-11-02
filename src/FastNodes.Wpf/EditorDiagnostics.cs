@@ -45,6 +45,9 @@ namespace FastNodes
 
         /// <summary>Badge layers drawn by <see cref="NodeGraphView.NodeBadgeDrawer"/>.</summary>
         public long NodeBadgeDraws { get; internal set; }
+
+        /// <summary>Times the group frame layer was redrawn.</summary>
+        public long GroupDraws { get; internal set; }
         public double ContainerPrepareMs { get; internal set; }
 
         /// <summary>Editor per-frame callbacks that did work, and their total time (cull plus connection drawing).</summary>
