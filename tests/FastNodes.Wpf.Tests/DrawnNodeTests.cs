@@ -1311,5 +1311,52 @@ namespace FastNodes.Wpf.Tests
             Assert.True(e.Diagnostics.NodeSnapshots > before);
             Assert.Equal(0, e.RealizedNodeCount);
         }, snapshot: true);
+
+        private sealed class RedStyler : IConnectionStyler
+        {
+            public int Calls;
+            public double Thickness = 6;
+
+            public ConnectionStyle GetStyle(object connection, bool isSelected)
+            {
+                Calls++;
+                return new ConnectionStyle(Brushes.Red, Thickness);
+            }
+        }
+
+        private static int RedPixels(byte[] px)
+        {
+            int n = 0;
+            for (int i = 0; i < px.Length; i += 4)
+            {
+                if (px[i + 2] > 200 && px[i + 1] < 60 && px[i] < 60)
+                {
+                    n++;
+                }
+            }
+            return n;
+        }
+
+        [Fact]
+        public void A_connection_styler_sets_each_wire_brush_and_thickness() => Sta(f =>
+        {
+            var wire = new Int32Rect(150, 44, 80, 40);
+            f.Links.Add(new TLink(f.Nodes[0].Outputs[0], f.Nodes[1].Inputs[0]));
+            f.Settle();
+            Assert.Equal(0, RedPixels(Shot(f.Editor, wire)));
+
+            var styler = new RedStyler();
+            f.Editor.ConnectionStyler = styler;
+            f.Settle();
+            int thick = RedPixels(Shot(f.Editor, wire));
+            Assert.True(styler.Calls > 0);
+            Assert.True(thick > 200, FormattableString.Invariant($"red pixels {thick}"));
+
+            styler.Thickness = 2;
+            f.Editor.InvalidateConnectionStyles();
+            f.Settle();
+            int thin = RedPixels(Shot(f.Editor, wire));
+            Assert.True(thin > 0 && thin < thick * 0.6, FormattableString.Invariant($"thin {thin} thick {thick}"));
+        });
     }
 }

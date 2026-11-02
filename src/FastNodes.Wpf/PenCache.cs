@@ -17,7 +17,7 @@ namespace FastNodes
                 if (value != _thickness)
                 {
                     _thickness = value;
-                    _pens.Clear();
+                    Clear();
                 }
             }
         }
@@ -45,6 +45,38 @@ namespace FastNodes
             return pen;
         }
 
-        public void Clear() => _pens.Clear();
+        private readonly Dictionary<ConnectionStyle, Pen> _styled = new Dictionary<ConnectionStyle, Pen>();
+
+        /// <summary>A pen for a styler's style; <paramref name="style"/>.Stroke is not null.</summary>
+        public Pen Get(ConnectionStyle style)
+        {
+            if (_styled.TryGetValue(style, out var pen))
+            {
+                return pen;
+            }
+            var brush = style.Stroke!;
+            pen = new Pen(brush, style.Thickness > 0 ? style.Thickness : _thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            if (style.Dash != null)
+            {
+                pen.DashStyle = style.Dash;
+                pen.DashCap = PenLineCap.Flat;
+            }
+            if (brush.IsFrozen && (style.Dash == null || style.Dash.IsFrozen))
+            {
+                pen.Freeze();
+            }
+            if (_styled.Count > 256)
+            {
+                _styled.Clear();
+            }
+            _styled[style] = pen;
+            return pen;
+        }
+
+        public void Clear()
+        {
+            _pens.Clear();
+            _styled.Clear();
+        }
     }
 }

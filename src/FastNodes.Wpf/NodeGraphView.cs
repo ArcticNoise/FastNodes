@@ -39,6 +39,7 @@ namespace FastNodes
         private readonly InteractionController _ctl;
         private readonly MatrixTransform _view = new MatrixTransform();
         private readonly PenCache _pens = new PenCache();
+        private IConnectionStyler? _styler;
         private readonly EventHandler _onRendering;
 
         private readonly List<NodeContainer?> _nodes = new List<NodeContainer?>();
@@ -137,6 +138,28 @@ namespace FastNodes
         {
             get => (string?)GetValue(ConnectionStrokePathProperty);
             set => SetValue(ConnectionStrokePathProperty, value);
+        }
+
+        public static readonly DependencyProperty ConnectionStylerProperty = DependencyProperty.Register(
+            nameof(ConnectionStyler), typeof(IConnectionStyler), typeof(NodeGraphView),
+            new PropertyMetadata(null, (d, e) => ((NodeGraphView)d).InvalidateConnectionStyles()));
+
+        /// <summary>
+        /// Optional per-connection brush, thickness and dash. A style with a null stroke falls back to
+        /// <see cref="SelectedConnectionStroke"/>, <see cref="ConnectionStrokePath"/> and <see cref="ConnectionStroke"/>.
+        /// </summary>
+        public IConnectionStyler? ConnectionStyler
+        {
+            get => (IConnectionStyler?)GetValue(ConnectionStylerProperty);
+            set => SetValue(ConnectionStylerProperty, value);
+        }
+
+        /// <summary>Restrokes every connection, for example after an <see cref="IConnectionStyler"/> changed its answers.</summary>
+        public void InvalidateConnectionStyles()
+        {
+            _styler = ConnectionStyler;
+            _pens.Clear();
+            MarkAllConnectionsDirty();
         }
 
         public static readonly DependencyProperty ConnectionStrokeProperty = DependencyProperty.Register(
@@ -2563,7 +2586,20 @@ namespace FastNodes
             {
                 brush = ConnectionStroke;
             }
-            var pen = _pens.Get(brush);
+            Pen? pen = null;
+            if (_styler != null && _connItems[id.Value] is { } item)
+            {
+                var style = _styler.GetStyle(item, _ctl.IsSelected(id));
+                if (style.Stroke != null)
+                {
+                    pen = _pens.Get(style);
+                }
+                else if (style.Thickness > 0 || style.Dash != null)
+                {
+                    pen = brush == null ? null : _pens.Get(new ConnectionStyle(brush, style.Thickness, style.Dash));
+                }
+            }
+            pen ??= _pens.Get(brush);
             if (pen == null)
             {
                 return;
