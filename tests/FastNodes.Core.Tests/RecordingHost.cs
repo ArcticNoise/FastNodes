@@ -13,6 +13,8 @@ public sealed class RecordingHost : IInteractionHost
     public PendingConnection? Pending;
     public int PendingUpdates;
     public Box? SelectionRect;
+    public List<(string Kind, int Count, Vec From)> Drags = new();
+    public List<(Vec Screen, HitResult Hit)> ContextRequests = new();
     public Func<SocketId, SocketId, bool> Rule = (_, _) => true;
 
     public void OnViewportChanged() => ViewportChanges++;
@@ -24,4 +26,7 @@ public sealed class RecordingHost : IInteractionHost
     public void OnDeleteNodesRequested(IReadOnlyList<NodeId> nodes) => DeleteRequests.AddRange(nodes);
     public void OnPendingConnectionChanged(PendingConnection? pending) { Pending = pending; PendingUpdates++; }
     public void OnSelectionRectChanged(Box? worldRect) => SelectionRect = worldRect;
+    public void OnDragStarted(IReadOnlyList<NodeId> nodes, IReadOnlyList<Vec> from) => Drags.Add(("start", nodes.Count, from[0]));
+    public void OnDragEnded(IReadOnlyList<NodeId> nodes, IReadOnlyList<Vec> from, bool cancelled) => Drags.Add((cancelled ? "cancel" : "end", nodes.Count, from[0]));
+    public void OnContextRequested(Vec screen, HitResult hit) => ContextRequests.Add((screen, hit));
 }

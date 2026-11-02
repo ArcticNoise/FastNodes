@@ -974,9 +974,16 @@ namespace FastNodes
                 CollectionChangedEventManager.AddHandler(n, OnConnectionsCollectionChanged);
             }
             ReloadConnections();
+            RaiseConnectionItems(null);
         }
 
         private void OnConnectionsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            OnConnectionsChangedCore(e);
+            RaiseConnectionItems(e);
+        }
+
+        private void OnConnectionsChangedCore(NotifyCollectionChangedEventArgs e)
         {
             switch (e.Action)
             {
@@ -1138,6 +1145,7 @@ namespace FastNodes
             _cullDirty = true;
             MarkStaticIfViewEscapes();
             Schedule();
+            RaiseViewportChanged();
         }
 
         void IInteractionHost.OnNodesMoved(IReadOnlyList<NodeId> nodes)
@@ -1242,6 +1250,7 @@ namespace FastNodes
                 Schedule();
             }
             _lastSelectedConnectionCount = selConns;
+            RaiseSelectionChanged();
         }
 
         bool IInteractionHost.CanConnect(SocketId source, SocketId target)
@@ -1257,6 +1266,7 @@ namespace FastNodes
             var req = MakeRequest(source, target);
             if (cmd != null && req != null && cmd.CanExecute(req))
             {
+                EnsureBatch();
                 cmd.Execute(req);
             }
         }
@@ -1267,6 +1277,7 @@ namespace FastNodes
             var cmd = DisconnectCommand;
             if (item != null && cmd != null && cmd.CanExecute(item))
             {
+                EnsureBatch();
                 cmd.Execute(item);
             }
         }
@@ -1289,6 +1300,7 @@ namespace FastNodes
             }
             if (items.Count > 0 && cmd.CanExecute(items))
             {
+                EnsureBatch();
                 cmd.Execute(items);
             }
         }
@@ -1308,6 +1320,14 @@ namespace FastNodes
             }
             _overlayDirty = true;
             Schedule();
+        }
+
+        void IInteractionHost.OnDragStarted(IReadOnlyList<NodeId> nodes, IReadOnlyList<Vec> from) => OnDragStartedCore(nodes, from);
+
+        void IInteractionHost.OnDragEnded(IReadOnlyList<NodeId> nodes, IReadOnlyList<Vec> from, bool cancelled) => OnDragEndedCore(nodes, from, cancelled);
+
+        void IInteractionHost.OnContextRequested(Vec screen, HitResult hit)
+        {
         }
 
         void IInteractionHost.OnSelectionRectChanged(Box? worldRect)
@@ -1353,7 +1373,8 @@ namespace FastNodes
             {
                 Focus();
             }
-            if (_ctl.PointerDown(_lastPointer.ToVec(), button.Value, Conv.Modifiers()))
+            var mods = Conv.Modifiers();
+            if (InGesture(UndoBatch.Disconnect, () => _ctl.PointerDown(_lastPointer.ToVec(), button.Value, mods)))
             {
                 e.Handled = true;
                 if (!_activeButton.HasValue && _ctl.Mode != EInteractionMode.Idle)
@@ -1387,7 +1408,7 @@ namespace FastNodes
                 return;
             }
             _lastPointer = e.GetPosition(this);
-            _ctl.PointerUp(_lastPointer.ToVec(), button.Value);
+            InGesture(UndoBatch.Connect, () => { _ctl.PointerUp(_lastPointer.ToVec(), button.Value); return true; });
             e.Handled = true;
             if (_ctl.Mode == EInteractionMode.Idle)
             {
@@ -1406,7 +1427,7 @@ namespace FastNodes
             }
             var button = _activeButton.Value;
             _activeButton = null;
-            _ctl.PointerUp(_lastPointer.ToVec(), button);
+            InGesture(UndoBatch.Connect, () => { _ctl.PointerUp(_lastPointer.ToVec(), button); return true; });
             AfterGesture();
         }
 
@@ -1433,7 +1454,7 @@ namespace FastNodes
             {
                 case Key.Delete:
                 case Key.Back:
-                    handled = _ctl.KeyDown(EEditorKey.Delete);
+                    handled = InGesture(UndoBatch.Delete, () => _ctl.KeyDown(EEditorKey.Delete));
                     break;
                 case Key.Escape:
                     handled = _ctl.KeyDown(EEditorKey.Escape);

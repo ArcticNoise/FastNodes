@@ -399,4 +399,54 @@ public class InteractionTests
         _c.ClearSelection();
         Assert.Equal(4, _host.SelectionChanges);
     }
+
+    [Fact]
+    public void A_drag_reports_start_and_end_once()
+    {
+        _c.PointerDown(new Vec(50, 30), EPointerButton.Left, EInputModifiers.None);
+        _c.PointerMove(new Vec(60, 40));
+        _c.PointerMove(new Vec(70, 50));
+        _c.PointerUp(new Vec(80, 60), EPointerButton.Left);
+        Assert.Equal(new[] { ("start", 1, new Vec(0, 0)), ("end", 1, new Vec(0, 0)) }, _host.Drags);
+    }
+
+    [Fact]
+    public void A_click_reports_no_drag_and_a_cancelled_drag_says_so()
+    {
+        _c.PointerDown(new Vec(50, 30), EPointerButton.Left, EInputModifiers.None);
+        _c.PointerUp(new Vec(50, 30), EPointerButton.Left);
+        Assert.Empty(_host.Drags);
+        _c.PointerDown(new Vec(50, 30), EPointerButton.Left, EInputModifiers.None);
+        _c.PointerMove(new Vec(150, 130));
+        _c.Cancel();
+        Assert.Equal(2, _host.Drags.Count);
+        Assert.Equal(("cancel", 1, new Vec(0, 0)), _host.Drags[1]);
+    }
+
+    [Fact]
+    public void A_right_click_requests_a_context_and_selects_the_node_under_it()
+    {
+        _c.SetSelected(_b, true);
+        _c.PointerDown(new Vec(50, 30), EPointerButton.Right, EInputModifiers.None);
+        _c.PointerMove(new Vec(51, 31));
+        _c.PointerUp(new Vec(51, 31), EPointerButton.Right);
+        var r = Assert.Single(_host.ContextRequests);
+        Assert.Equal(EHitKind.Node, r.Hit.Kind);
+        Assert.Equal(_a, r.Hit.Node);
+        Assert.True(_c.IsSelected(_a));
+        Assert.False(_c.IsSelected(_b));
+        Assert.Equal(new Vec(0, 0), _c.Viewport.Offset);
+    }
+
+    [Fact]
+    public void A_right_drag_pans_without_a_context_request()
+    {
+        _c.PointerDown(new Vec(500, 300), EPointerButton.Right, EInputModifiers.None);
+        _c.PointerMove(new Vec(540, 300));
+        _c.PointerUp(new Vec(501, 300), EPointerButton.Right);
+        Assert.Empty(_host.ContextRequests);
+        _c.PointerDown(new Vec(500, 300), EPointerButton.Middle, EInputModifiers.None);
+        _c.PointerUp(new Vec(500, 300), EPointerButton.Middle);
+        Assert.Empty(_host.ContextRequests);
+    }
 }

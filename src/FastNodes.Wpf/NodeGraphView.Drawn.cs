@@ -239,6 +239,7 @@ namespace FastNodes
         protected override void OnItemsChanged(NotifyCollectionChangedEventArgs e)
         {
             base.OnItemsChanged(e);
+            RaiseNodeItems(e);
             if (!DrawingActive)
             {
                 return;

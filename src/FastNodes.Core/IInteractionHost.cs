@@ -16,5 +16,14 @@ namespace FastNodes.Core
         void OnDeleteNodesRequested(IReadOnlyList<NodeId> nodes);
         void OnPendingConnectionChanged(PendingConnection? pending);
         void OnSelectionRectChanged(Box? worldRect);
+        /// <summary>A node drag passed the drag threshold. Raised once per drag, before the first move.</summary>
+        void OnDragStarted(IReadOnlyList<NodeId> nodes, IReadOnlyList<Vec> from);
+        /// <summary>
+        /// A node drag ended. <paramref name="from"/> holds the start positions in the order of <paramref name="nodes"/>; the
+        /// graph already holds the end positions (the start ones again when <paramref name="cancelled"/>).
+        /// </summary>
+        void OnDragEnded(IReadOnlyList<NodeId> nodes, IReadOnlyList<Vec> from, bool cancelled);
+        /// <summary>A right click (press and release without a pan) at a screen point; <paramref name="hit"/> is what lies there.</summary>
+        void OnContextRequested(Vec screen, HitResult hit);
     }
 }

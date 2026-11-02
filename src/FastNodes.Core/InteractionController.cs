@@ -27,6 +27,7 @@ namespace FastNodes.Core
         private Vec _pressScreen;
         private Vec _pressWorld;
         private Viewport _panStart;
+        private bool _panTravelled;
         private SocketId _origin;
         private PendingConnection? _pending;
 
@@ -123,6 +124,7 @@ namespace FastNodes.Core
             if (button != EPointerButton.Left)
             {
                 _panStart = Viewport;
+                _panTravelled = false;
                 _mode = EInteractionMode.Panning;
                 return true;
             }
@@ -166,11 +168,16 @@ namespace FastNodes.Core
             {
                 case EInteractionMode.Panning:
                     SetViewport(_panStart.PanBy(screen - _pressScreen));
+                    if (!_panTravelled && (screen - _pressScreen).LengthSquared >= Options.DragThreshold * Options.DragThreshold)
+                    {
+                        _panTravelled = true;
+                    }
                     break;
                 case EInteractionMode.PressingNode:
                     if ((screen - _pressScreen).LengthSquared >= Options.DragThreshold * Options.DragThreshold)
                     {
                         _mode = EInteractionMode.DraggingNodes;
+                        _host.OnDragStarted(_dragNodes, _dragStart);
                         DragTo(world);
                     }
                     break;
@@ -207,9 +214,51 @@ namespace FastNodes.Core
                 case EInteractionMode.Selecting:
                     _host.OnSelectionRectChanged(null);
                     break;
+                case EInteractionMode.DraggingNodes:
+                    _mode = EInteractionMode.Idle;
+                    _host.OnDragEnded(_dragNodes, _dragStart, false);
+                    break;
+                case EInteractionMode.Panning:
+                    _mode = EInteractionMode.Idle;
+                    if (button == EPointerButton.Right && !_panTravelled)
+                    {
+                        if (Viewport.Offset != _panStart.Offset)
+                        {
+                            SetViewport(_panStart);
+                        }
+                        RequestContext(screen);
+                    }
+                    break;
             }
             _mode = EInteractionMode.Idle;
         }
+
+        /// <summary>
+        /// Raises a context request for what lies at a screen point, as a right click there does. A node that is not selected
+        /// becomes the only selection first, so a command run from its menu acts on it.
+        /// </summary>
+        public void RequestContext(Vec screen)
+        {
+            HitResult hit = _graph.HitTest(Viewport.ScreenToWorld(screen), WorldTolerance);
+            if (hit.Kind == EHitKind.Node && !_selectedNodes.Contains(hit.Node))
+            {
+                _selectedNodes.Clear();
+                _selectedConnections.Clear();
+                _selectedNodes.Add(hit.Node);
+                _host.OnSelectionChanged();
+            }
+            else if (hit.Kind == EHitKind.Connection && !_selectedConnections.Contains(hit.Connection))
+            {
+                _selectedNodes.Clear();
+                _selectedConnections.Clear();
+                _selectedConnections.Add(hit.Connection);
+                _host.OnSelectionChanged();
+            }
+            _host.OnContextRequested(screen, hit);
+        }
+
+        /// <summary>What lies at a screen point, with the same tolerance a press uses.</summary>
+        public HitResult HitTest(Vec screen) => _graph.HitTest(Viewport.ScreenToWorld(screen), WorldTolerance);
 
         public void Wheel(Vec screen, double delta)
         {
@@ -279,6 +328,8 @@ namespace FastNodes.Core
                         _graph.MoveNode(_dragNodes[i], _dragStart[i]);
                     }
                     _host.OnNodesMoved(_dragNodes);
+                    _mode = EInteractionMode.Idle;
+                    _host.OnDragEnded(_dragNodes, _dragStart, true);
                     break;
                 case EInteractionMode.Panning:
                     SetViewport(_panStart);
