@@ -16,10 +16,10 @@ namespace FastNodes
             Bind(t, NodeGraphCommands.ClearSelection, (v, _) => v.ClearSelection(), (v, _) => v._ctl.SelectedNodes.Count + v._ctl.SelectedConnections.Count > 0);
             Bind(t, NodeGraphCommands.FitToSelection, (v, _) => v.FitToSelection(), (v, _) => v._ctl.SelectedNodes.Count > 0);
             Bind(t, NodeGraphCommands.FitToContent, (v, _) => v.FitToContent(), (v, _) => v._graph.NodeCount > 0);
-            Bind(t, ApplicationCommands.Copy, (v, _) => v.Forward(v.CopyCommand, v.SelectionParameter()), (v, _) => v.CanForwardSelection(v.CopyCommand));
-            Bind(t, ApplicationCommands.Cut, (v, _) => v.ForwardInBatch(UndoBatch.Cut, v.CutCommand, v.SelectionParameter()), (v, _) => v.CanForwardSelection(v.CutCommand));
+            Bind(t, ApplicationCommands.Copy, (v, _) => v.RunCopy(), (v, _) => v.CanCopy(v.CopyCommand));
+            Bind(t, ApplicationCommands.Cut, (v, _) => v.RunCut(), (v, _) => v.CanCopy(v.CutCommand));
             Bind(t, NodeGraphCommands.Duplicate, (v, _) => v.ForwardInBatch(UndoBatch.Duplicate, v.DuplicateCommand, v.SelectionParameter()), (v, _) => v.CanForwardSelection(v.DuplicateCommand));
-            Bind(t, ApplicationCommands.Paste, (v, p) => v.ForwardInBatch(UndoBatch.Paste, v.PasteCommand, v.PastePoint(p)), (v, p) => v.CanForward(v.PasteCommand, v.PastePoint(p)));
+            Bind(t, ApplicationCommands.Paste, (v, p) => v.RunPaste(v.PastePoint(p)), (v, p) => v.PasteRequested != null || v.CanForward(v.PasteCommand, v.PastePoint(p)));
             Bind(t, ApplicationCommands.Undo, (v, p) => v.Forward(v.UndoCommand, p), (v, p) => v.CanForward(v.UndoCommand, p));
             Bind(t, ApplicationCommands.Redo, (v, p) => v.Forward(v.RedoCommand, p), (v, p) => v.CanForward(v.RedoCommand, p));
         }
@@ -142,6 +142,8 @@ namespace FastNodes
             }
             return ScreenToWorld(new Point(ActualWidth / 2, ActualHeight / 2));
         }
+
+        private bool CanCopy(ICommand? command) => (CopyRequested != null && _ctl.SelectedNodes.Count > 0) || CanForwardSelection(command);
 
         private bool CanForwardSelection(ICommand? command)
         {
