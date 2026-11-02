@@ -740,6 +740,28 @@ namespace FastNodes.Wpf.Tests
         });
 
         [Fact]
+        public void Drawn_nodes_switch_to_the_overview_look_below_the_overview_zoom_and_back_above_it() => Sta(f =>
+        {
+            var drawer = new TOverviewDrawer();
+            f.Editor.NodeDrawer = drawer;
+            f.Editor.OverviewZoom = 0.4;
+            f.Settle();
+            Assert.Equal(0, drawer.Overviews);
+            long images = f.Editor.Diagnostics.NodeImageDraws;
+            f.Editor.Zoom = 0.3;
+            f.Settle();
+            Wait(300);
+            Assert.True(drawer.Overviews >= 3, "the nodes did not switch to the overview look");
+            Assert.Equal(images, f.Editor.Diagnostics.NodeImageDraws); // overview nodes are not imaged
+            int overviews = drawer.Overviews, full = drawer.Inner.Draws;
+            f.Editor.Zoom = 0.5;
+            f.Settle();
+            Wait(300);
+            Assert.True(drawer.Inner.Draws - full >= 3, "the nodes did not switch back to the full look");
+            Assert.Equal(overviews, drawer.Overviews);
+        }, nodes: 3);
+
+        [Fact]
         public void Zoomed_out_drawn_nodes_draw_as_one_image_that_matches_the_vector_drawing() => Sta(f =>
         {
             // Perf guard (03bd1c5): at each new zoom the render thread re-realized node text and pens, about 160 ms a zoom-out

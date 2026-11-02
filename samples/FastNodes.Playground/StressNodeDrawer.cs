@@ -10,7 +10,7 @@ namespace FastNodes.Playground
     /// Draws an idle stress node as its container would render: the NodeContainer chrome (Generic.xaml: 1.5 border,
     /// corner radius 6), the <see cref="StressFace"/>, and the eight Socket dots (12 x 12, border 2, at margin -7 off each side).
     /// </summary>
-    public sealed class StressNodeDrawer : INodeSelectionDrawer
+    public sealed class StressNodeDrawer : INodeSelectionDrawer, INodeOverviewDrawer
     {
         private const double Border = 1.5, Corner = 6, SocketSize = 12, SocketBorder = 2, SocketOut = 7;
         private static readonly Brush Fill = Frozen(0x2B, 0x2F, 0x38);
@@ -53,6 +53,18 @@ namespace FastNodes.Playground
                 DrawSocket(dc, n.Inputs[i], new Point(InX, SocketY(i)), context);
                 DrawSocket(dc, n.Outputs[i], new Point(OutX, SocketY(i)), context);
             }
+        }
+
+        /// <summary>
+        /// Body and header as two plain rects: at overview zoom the node is about 18 px wide, so its text, sockets, rounded
+        /// corners and edge are a pixel or less, and every extra primitive costs render-thread time on each of thousands of
+        /// nodes (10 000-node pan: rounded body, edge and header path ran 122 ms a frame, one rect 33 ms).
+        /// </summary>
+        public void DrawOverview(DrawingContext dc, object item, NodeDrawContext context)
+        {
+            var n = (StressNode)item;
+            dc.DrawRectangle(Fill, null, new Rect(Outer));
+            dc.DrawRectangle(StressFace.HeaderBrush(n), null, new Rect(Border, Border, StressFace.Width0, StressFace.HeaderH));
         }
 
         /// <summary>The selected edge over the unselected one: the same rounded rect in the selected color, one drawing for all.</summary>

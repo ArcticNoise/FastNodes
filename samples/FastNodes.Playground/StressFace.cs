@@ -43,7 +43,7 @@ namespace FastNodes.Playground
         /// <summary>The face at the origin. <see cref="StressNodeDrawer"/> draws the same, so a drawn node matches its control.</summary>
         internal static void Draw(DrawingContext dc, StressNode node, FormattedText title, double dip)
         {
-            dc.DrawGeometry(Headers[(uint)node.Kind % Headers.Length], null, HeaderShape);
+            dc.DrawGeometry(HeaderBrush(node), null, HeaderShape);
             dc.DrawText(title, new Point(10, (HeaderH - title.Height) / 2));
             for (int i = 0; i < 4; i++)
             {
@@ -54,6 +54,9 @@ namespace FastNodes.Playground
                 dc.DrawText(r, new Point(Width0 - Pad - r.Width, y + (RowH - r.Height) / 2));
             }
         }
+
+        /// <summary>The header band's brush for the node's kind.</summary>
+        internal static Brush HeaderBrush(StressNode node) => Headers[(uint)node.Kind % Headers.Length];
 
         private static FormattedText Label(string s, double dip)
         {

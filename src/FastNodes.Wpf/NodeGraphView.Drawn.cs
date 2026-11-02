@@ -111,6 +111,20 @@ namespace FastNodes
             set => SetValue(RealizeLingerMsProperty, value);
         }
 
+        public static readonly DependencyProperty OverviewZoomProperty = DependencyProperty.Register(
+            nameof(OverviewZoom), typeof(double), typeof(NodeGraphView),
+            new PropertyMetadata(0.3, (d, e) => ((NodeGraphView)d).MarkCull()));
+
+        /// <summary>
+        /// Below this zoom a <see cref="NodeDrawer"/> that is an <see cref="INodeOverviewDrawer"/> draws idle nodes with
+        /// <see cref="INodeOverviewDrawer.DrawOverview"/>. 0 turns the overview look off.
+        /// </summary>
+        public double OverviewZoom
+        {
+            get => (double)GetValue(OverviewZoomProperty);
+            set => SetValue(OverviewZoomProperty, value);
+        }
+
         /// <summary>Selected nodes get controls while at most this many are selected; past it they stay drawn.</summary>
         public int RealizeSelectedLimit { get; set; } = 16;
 
@@ -894,6 +908,10 @@ namespace FastNodes
         /// </summary>
         private double? DrawnImageScale()
         {
+            if (OverviewActive)
+            {
+                return null; // a few shapes render cheaper than a texture, and cost no GDI objects
+            }
             double scale = TargetNodeCacheScale();
             if (!CacheNodes || scale > NodeCacheMaxScale)
             {
@@ -913,6 +931,7 @@ namespace FastNodes
             {
                 return;
             }
+            SwitchOverview();
             double? want = DrawnImageScale();
             if (want is not double at)
             {
@@ -965,6 +984,32 @@ namespace FastNodes
             }
         }
 
+        /// <summary>Whether drawn nodes show the <see cref="INodeOverviewDrawer"/> look at the current zoom.</summary>
+        private bool OverviewActive => NodeDrawer is INodeOverviewDrawer && _ctl.Viewport.Zoom < OverviewZoom;
+
+        private void MarkCull()
+        {
+            _cullDirty = true;
+            Schedule();
+        }
+
+        /// <summary>
+        /// Redraws the drawn nodes in view whose look (overview or full) does not match the zoom. Off-view nodes switch when
+        /// they come into view. Unbudgeted: an overview drawing is a few shapes, and a full one is imaged after, within the budget.
+        /// </summary>
+        private void SwitchOverview()
+        {
+            bool overview = OverviewActive;
+            foreach (var id in _viewNodes)
+            {
+                if (RecOf(id) is { Shown: true, FromSnapshot: false } r && r.V != null && r.Overview != overview && CanDraw(r))
+                {
+                    DrawRec(r);
+                    Diagnostics.NodeOverviewSwitches++;
+                }
+            }
+        }
+
         private bool CanDraw(NodeRec r) => r.Layout != null && (r.FromSnapshot ? r.Snapshot != null : NodeDrawer != null);
 
         /// <param name="image">Draw as an image even if the node shows vectors now. A first show draws vectors: imaging all
@@ -994,12 +1039,17 @@ namespace FastNodes
             ctx.IsSelected = selected && over == null;
             ctx.PixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             long t0 = EditorDiagnostics.Now();
+            bool overview = !r.FromSnapshot && OverviewActive;
             double? imageAt = r.FromSnapshot || !(image || (r.ImageScale != null && !restale)) ? null : DrawnImageScale();
             using (var dc = r.V.RenderOpen())
             {
                 if (r.FromSnapshot)
                 {
                     dc.DrawImage(r.Snapshot, r.SnapshotRect);
+                }
+                else if (overview)
+                {
+                    ((INodeOverviewDrawer)NodeDrawer!).DrawOverview(dc, r.Item, ctx);
                 }
                 else if (imageAt is double s)
                 {
@@ -1012,6 +1062,7 @@ namespace FastNodes
             }
             _imageCount += (imageAt != null ? 1 : 0) - (r.ImageScale != null ? 1 : 0);
             r.ImageScale = imageAt;
+            r.Overview = overview;
             r.V.CacheMode = null;
             Diagnostics.NodeDraws++;
             Diagnostics.NodeDrawMs += EditorDiagnostics.Since(t0);
