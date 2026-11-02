@@ -24,7 +24,8 @@ namespace FastNodes.Core
         public static Vec InputOffset(int i) => new Vec(0, HeaderHeight + SocketPitch * (i + 0.5));
         public static Vec OutputOffset(int i) => new Vec(NodeWidth, HeaderHeight + SocketPitch * (i + 0.5));
 
-        public static SyntheticGraph Generate(int nodeCount, int linkCount, int seed = 42, int kinds = 4)
+        /// <param name="longLinkFraction">Share of links whose target may sit in any later column and any row, so they span the graph.</param>
+        public static SyntheticGraph Generate(int nodeCount, int linkCount, int seed = 42, int kinds = 4, double longLinkFraction = 0)
         {
             if (nodeCount < 2 && linkCount > 0)
             {
@@ -54,10 +55,20 @@ namespace FastNodes.Core
                 {
                     continue;
                 }
-                int dstCol = Math.Min(cols - 1, srcCol + 1 + rng.Next(Math.Min(3, cols - 1 - srcCol)));
                 int rows = (nodeCount + cols - 1) / cols;
-                int srcRow = src / cols;
-                int dstRow = Math.Max(0, Math.Min(rows - 1, srcRow + rng.Next(-3, 4)));
+                int dstCol, dstRow;
+                // The fraction check draws from rng only when long links are on, so default graphs keep their shape.
+                if (longLinkFraction > 0 && rng.NextDouble() < longLinkFraction)
+                {
+                    dstCol = srcCol + 1 + rng.Next(cols - 1 - srcCol);
+                    dstRow = rng.Next(rows);
+                }
+                else
+                {
+                    dstCol = Math.Min(cols - 1, srcCol + 1 + rng.Next(Math.Min(3, cols - 1 - srcCol)));
+                    int srcRow = src / cols;
+                    dstRow = Math.Max(0, Math.Min(rows - 1, srcRow + rng.Next(-3, 4)));
+                }
                 int dst = dstRow * cols + dstCol;
                 if (dst >= nodeCount)
                 {

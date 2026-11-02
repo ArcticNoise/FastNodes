@@ -23,6 +23,7 @@ namespace FastNodes.Demo
             ShowcaseCommand = new RelayCommand(_ => LoadShowcase());
             Stress100Command = new RelayCommand(_ => LoadStress(100, 1000));
             Stress500Command = new RelayCommand(_ => LoadStress(500, 5000));
+            Stress10kCommand = new RelayCommand(_ => LoadStress(10_000, 100_000, longLinkFraction: 0.05));
         }
 
         public ObservableCollection<NodeViewModel> Nodes { get => _nodes; private set => Set(ref _nodes, value); }
@@ -35,6 +36,7 @@ namespace FastNodes.Demo
         public ICommand ShowcaseCommand { get; }
         public ICommand Stress100Command { get; }
         public ICommand Stress500Command { get; }
+        public ICommand Stress10kCommand { get; }
 
         // Showcase handles the scenario uses.
         public NumberNode? NumberA { get; private set; }
@@ -103,9 +105,9 @@ namespace FastNodes.Demo
             Connections = new ObservableCollection<ConnectionViewModel>();
         }
 
-        public void LoadStress(int nodeCount, int linkCount)
+        public void LoadStress(int nodeCount, int linkCount, double longLinkFraction = 0)
         {
-            var spec = SyntheticGraph.Generate(nodeCount, linkCount);
+            var spec = SyntheticGraph.Generate(nodeCount, linkCount, longLinkFraction: longLinkFraction);
             var nodes = new List<StressNode>(nodeCount);
             for (int i = 0; i < spec.Nodes.Count; i++)
             {

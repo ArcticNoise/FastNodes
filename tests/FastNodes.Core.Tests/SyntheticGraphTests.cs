@@ -63,6 +63,26 @@ public class SyntheticGraphTests
     }
 
     [Fact]
+    public void Ten_thousand_node_preset_is_deterministic_forward_and_spans_the_graph()
+    {
+        var a = SyntheticGraph.Generate(10_000, 100_000, longLinkFraction: 0.05);
+        var b = SyntheticGraph.Generate(10_000, 100_000, longLinkFraction: 0.05);
+        Assert.Equal(100_000, a.Links.Count);
+        Assert.Equal(a.Links, b.Links);
+        int longLinks = 0;
+        foreach (var l in a.Links)
+        {
+            int span = l.TargetNode % a.Columns - l.SourceNode % a.Columns;
+            Assert.True(span > 0, "links go left to right");
+            if (span > 3 || Math.Abs(l.TargetNode / a.Columns - l.SourceNode / a.Columns) > 3)
+            {
+                longLinks++;
+            }
+        }
+        Assert.InRange(longLinks, 2_000, 10_000);
+    }
+
+    [Fact]
     public void Rejects_impossible_requests()
     {
         Assert.Throws<ArgumentException>(() => SyntheticGraph.Generate(1, 1));
