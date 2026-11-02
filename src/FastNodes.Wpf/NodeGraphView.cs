@@ -293,6 +293,36 @@ namespace FastNodes
         /// <summary>World-to-screen transform. Bind a background TileBrush's Transform to it for a grid that pans and zooms.</summary>
         public Transform ViewTransform => (Transform)GetValue(ViewTransformProperty);
 
+        public static readonly DependencyProperty ConnectionValidatorProperty = DependencyProperty.Register(
+            nameof(ConnectionValidator), typeof(IConnectionValidator), typeof(NodeGraphView), new PropertyMetadata(null));
+
+        /// <summary>Optional rule checked before <see cref="ConnectCommand"/>; its reason shows in <see cref="PendingRejectReason"/>.</summary>
+        public IConnectionValidator? ConnectionValidator
+        {
+            get => (IConnectionValidator?)GetValue(ConnectionValidatorProperty);
+            set => SetValue(ConnectionValidatorProperty, value);
+        }
+
+        private static readonly DependencyPropertyKey PendingRejectReasonKey = DependencyProperty.RegisterReadOnly(
+            nameof(PendingRejectReason), typeof(string), typeof(NodeGraphView), new PropertyMetadata(null));
+
+        public static readonly DependencyProperty PendingRejectReasonProperty = PendingRejectReasonKey.DependencyProperty;
+
+        /// <summary>While a dragged link is over a socket the <see cref="ConnectionValidator"/> rejects, its reason; else null.</summary>
+        public string? PendingRejectReason => (string?)GetValue(PendingRejectReasonProperty);
+
+        private void SetRejectReason(string? reason)
+        {
+            if (!string.Equals(PendingRejectReason, reason, StringComparison.Ordinal))
+            {
+                SetValue(PendingRejectReasonKey, reason);
+            }
+        }
+
+        /// <summary>How many connections end at the socket item, or 0 when it is unknown.</summary>
+        public int GetConnectionCount(object socket) =>
+            socket != null && _socketIdByItem.TryGetValue(socket, out var id) ? _graph.ConnectionCountOf(id) : 0;
+
         public static readonly DependencyProperty ConnectCommandProperty = DependencyProperty.Register(
             nameof(ConnectCommand), typeof(ICommand), typeof(NodeGraphView), new PropertyMetadata(null));
 
@@ -1281,14 +1311,22 @@ namespace FastNodes
         {
             var cmd = ConnectCommand;
             var req = MakeRequest(source, target);
-            return cmd != null && req != null && cmd.CanExecute(req);
+            if (req == null)
+            {
+                return false;
+            }
+            var v = Validate(req);
+            SetRejectReason(v.Allowed ? null : v.Reason);
+            return v.Allowed && cmd != null && cmd.CanExecute(req);
         }
+
+        private ConnectVerdict Validate(ConnectionRequest req) => ConnectionValidator?.Validate(req) ?? ConnectVerdict.Allow;
 
         void IInteractionHost.OnConnectRequested(SocketId source, SocketId target)
         {
             var cmd = ConnectCommand;
             var req = MakeRequest(source, target);
-            if (cmd != null && req != null && cmd.CanExecute(req))
+            if (cmd != null && req != null && Validate(req).Allowed && cmd.CanExecute(req))
             {
                 EnsureBatch();
                 cmd.Execute(req);
@@ -1332,6 +1370,10 @@ namespace FastNodes
         void IInteractionHost.OnPendingConnectionChanged(PendingConnection? pending)
         {
             _pending = pending;
+            if (pending?.Target == null)
+            {
+                SetRejectReason(null);
+            }
             Socket? target = pending?.Target is SocketId t ? _sockets[t.Value] : null;
             if (_dropTarget != null && _dropTarget != target)
             {
