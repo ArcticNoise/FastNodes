@@ -113,11 +113,12 @@ namespace FastNodes
 
         public static readonly DependencyProperty OverviewZoomProperty = DependencyProperty.Register(
             nameof(OverviewZoom), typeof(double), typeof(NodeGraphView),
-            new PropertyMetadata(0.3, (d, e) => ((NodeGraphView)d).MarkCull()));
+            new PropertyMetadata(0.16, (d, e) => ((NodeGraphView)d).MarkCull()));
 
         /// <summary>
         /// Below this zoom a <see cref="NodeDrawer"/> that is an <see cref="INodeOverviewDrawer"/> draws idle nodes with
-        /// <see cref="INodeOverviewDrawer.DrawOverview"/>. 0 turns the overview look off.
+        /// <see cref="INodeOverviewDrawer.DrawOverview"/>. 0 turns the overview look off. The default 0.16 keeps the full
+        /// look down to about a sixth of full size; a fitted 10 000-node scene (zoom 0.1) stays in the overview look.
         /// </summary>
         public double OverviewZoom
         {

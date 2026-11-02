@@ -742,6 +742,7 @@ namespace FastNodes.Wpf.Tests
         [Fact]
         public void Drawn_nodes_switch_to_the_overview_look_below_the_overview_zoom_and_back_above_it() => Sta(f =>
         {
+            Assert.Equal(0.16, f.Editor.OverviewZoom); // the default
             var drawer = new TOverviewDrawer();
             f.Editor.NodeDrawer = drawer;
             f.Editor.OverviewZoom = 0.4;
