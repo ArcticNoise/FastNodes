@@ -276,7 +276,7 @@ namespace FastNodes
             var cur = _tileCur!;
             foreach (var c in connections)
             {
-                Box b = _graph.GetCurve(c).Bounds.Inflate(TileStrokeReach);
+                Box b = _graph.GetConnectionBounds(c).Inflate(TileStrokeReach);
                 _tileDrop.Clear();
                 TilePlan.Enumerate(cur.Local(b), cur.World, _tileDrop);
                 foreach (var k in _tileDrop)
@@ -296,7 +296,7 @@ namespace FastNodes
             var cur = _tileCur!;
             for (int i = 0; i < connections.Count; i++)
             {
-                Box b = _graph.GetCurve(new ConnectionId(connections[i])).Bounds.Inflate(TileStrokeReach);
+                Box b = _graph.GetConnectionBounds(new ConnectionId(connections[i])).Inflate(TileStrokeReach);
                 _tileDrop.Clear();
                 TilePlan.Enumerate(cur.Local(b), cur.World, _tileDrop);
                 foreach (var k in _tileDrop)

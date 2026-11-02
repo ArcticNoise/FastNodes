@@ -213,6 +213,27 @@ namespace FastNodes
             set => SetValue(ConnectionThicknessProperty, value);
         }
 
+        public static readonly DependencyProperty WireRouterProperty = DependencyProperty.Register(
+            nameof(WireRouter), typeof(IWireRouter), typeof(NodeGraphView),
+            new PropertyMetadata(null, (d, e) => { var ed = (NodeGraphView)d; ed._graph.Router = (IWireRouter?)e.NewValue; ed.MarkAllConnectionsDirty(); }));
+
+        /// <summary>
+        /// Optional polyline router. Drawing, culling and hit-testing use its points; null keeps the Bezier curves.
+        /// The pending (being dragged) link still draws as a curve.
+        /// </summary>
+        public IWireRouter? WireRouter
+        {
+            get => (IWireRouter?)GetValue(WireRouterProperty);
+            set => SetValue(WireRouterProperty, value);
+        }
+
+        /// <summary>Asks the <see cref="WireRouter"/> again for every connection.</summary>
+        public void InvalidateWireRoutes()
+        {
+            _graph.RerouteAll();
+            MarkAllConnectionsDirty();
+        }
+
         public static readonly DependencyProperty CurvatureProperty = DependencyProperty.Register(
             nameof(Curvature), typeof(double), typeof(NodeGraphView),
             new PropertyMetadata(0.5, (d, e) => { var ed = (NodeGraphView)d; ed._graph.Curvature = (double)e.NewValue; ed.MarkAllConnectionsDirty(); }));
@@ -2372,7 +2393,7 @@ namespace FastNodes
                 BeginBatches(_rigidPlan.Cached);
                 for (int i = 0; i < _drag.Rigid.Count; i++)
                 {
-                    if (_rigidPlan.Region.Intersects(_graph.GetCurve(_drag.Rigid[i]).Bounds))
+                    if (_rigidPlan.Region.Intersects(_graph.GetConnectionBounds(_drag.Rigid[i])))
                     {
                         AddCurve(_drag.Rigid[i]);
                     }
@@ -2657,6 +2678,16 @@ namespace FastNodes
             {
                 batch.Geometry = new StreamGeometry();
                 batch.Context = batch.Geometry.Open();
+            }
+            var path = _graph.GetPath(id);
+            if (path != null)
+            {
+                batch.Context.BeginFigure(new Point(path[0].X, path[0].Y), false, false);
+                for (int i = 1; i < path.Length; i++)
+                {
+                    batch.Context.LineTo(new Point(path[i].X, path[i].Y), true, true);
+                }
+                return;
             }
             var c = _graph.GetCurve(id);
             batch.Context.BeginFigure(new Point(c.P0.X, c.P0.Y), false, false);

@@ -31,6 +31,8 @@ namespace FastNodes.Core
             public int Source;
             public int Target;
             public CubicBezier Curve;
+            public Vec[]? Path;
+            public Box Bounds;
         }
 
         private readonly SlotStore<NodeRec> _nodes = new SlotStore<NodeRec>();
@@ -44,6 +46,7 @@ namespace FastNodes.Core
         private int _visit;
         private int _topZ;
         private double _curvature = 0.5;
+        private IWireRouter? _router;
 
         public Graph() : this(new GridIndex(), new GridIndex()) { }
 
@@ -59,6 +62,40 @@ namespace FastNodes.Core
 
         /// <summary>Incremented on any change that alters how connections render.</summary>
         public int ConnectionVersion { get; private set; }
+
+        /// <summary>Optional polyline router; null keeps the Bezier curves.</summary>
+        public IWireRouter? Router
+        {
+            get => _router;
+            set
+            {
+                if (ReferenceEquals(_router, value))
+                {
+                    return;
+                }
+                _router = value;
+                RerouteAll();
+            }
+        }
+
+        /// <summary>Asks the <see cref="Router"/> again for every connection.</summary>
+        public void RerouteAll()
+        {
+            for (int c = 0; c < _conns.HighWater; c++)
+            {
+                if (_conns.IsAlive(c))
+                {
+                    RecomputeCurve(c);
+                }
+            }
+            ConnectionVersion++;
+        }
+
+        /// <summary>Routed polyline of a connection, or null when it draws as <see cref="GetCurve"/>.</summary>
+        public Vec[]? GetPath(ConnectionId connection) => _conns[connection.Value].Path;
+
+        /// <summary>Conservative world bounds of what the connection draws.</summary>
+        public Box GetConnectionBounds(ConnectionId connection) => _conns[connection.Value].Bounds;
 
         /// <summary>Horizontal tangent factor for connection curves.</summary>
         public double Curvature
@@ -391,7 +428,8 @@ namespace FastNodes.Core
             double bestConnD = tolerance * tolerance;
             for (int i = 0; i < _scratch.Count; i++)
             {
-                double d = _conns[_scratch[i]].Curve.DistanceSquaredTo(world);
+                ref ConnRec cr = ref _conns[_scratch[i]];
+                double d = cr.Path == null ? cr.Curve.DistanceSquaredTo(world) : PolylineDistanceSquared(cr.Path, world);
                 if (d <= bestConnD)
                 {
                     bestConnD = d;
@@ -454,7 +492,36 @@ namespace FastNodes.Core
             Vec a = GetSocketPosition(new SocketId(rec.Source));
             Vec b = GetSocketPosition(new SocketId(rec.Target));
             rec.Curve = CubicBezier.Connection(a, b, _curvature);
-            _connIndex.Set(c, rec.Curve.Bounds);
+            rec.Path = _router?.Route(a, b);
+            if (rec.Path != null && rec.Path.Length < 2)
+            {
+                rec.Path = null;
+            }
+            rec.Bounds = rec.Path == null ? rec.Curve.Bounds : PolylineBounds(rec.Path);
+            _connIndex.Set(c, rec.Bounds);
+        }
+
+        private static Box PolylineBounds(Vec[] path)
+        {
+            double minX = path[0].X, minY = path[0].Y, maxX = minX, maxY = minY;
+            for (int i = 1; i < path.Length; i++)
+            {
+                minX = Math.Min(minX, path[i].X);
+                minY = Math.Min(minY, path[i].Y);
+                maxX = Math.Max(maxX, path[i].X);
+                maxY = Math.Max(maxY, path[i].Y);
+            }
+            return new Box(minX, minY, maxX - minX, maxY - minY);
+        }
+
+        private static double PolylineDistanceSquared(Vec[] path, Vec p)
+        {
+            double best = double.MaxValue;
+            for (int i = 1; i < path.Length; i++)
+            {
+                best = Math.Min(best, CubicBezier.SegmentDistanceSquared(p, path[i - 1], path[i]));
+            }
+            return best;
         }
 
         private bool PathExists(int fromNode, int toNode)
