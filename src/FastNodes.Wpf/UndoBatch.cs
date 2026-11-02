@@ -12,6 +12,15 @@ namespace FastNodes
         /// <summary>An Alt-click that disconnects a connection or every connection of a socket.</summary>
         public const string Disconnect = "Disconnect";
 
+        /// <summary>The cut command.</summary>
+        public const string Cut = "Cut";
+
+        /// <summary>The paste command.</summary>
+        public const string Paste = "Paste";
+
+        /// <summary>The duplicate command.</summary>
+        public const string Duplicate = "Duplicate";
+
         /// <summary>A drop that connects two sockets.</summary>
         public const string Connect = "Connect";
     }

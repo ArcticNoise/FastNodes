@@ -32,6 +32,7 @@ namespace FastNodes
         {
             DefaultStyleKeyProperty.OverrideMetadata(typeof(NodeGraphView), new FrameworkPropertyMetadata(typeof(NodeGraphView)));
             FocusableProperty.OverrideMetadata(typeof(NodeGraphView), new FrameworkPropertyMetadata(true));
+            RegisterCommands();
         }
 
         private readonly Graph _graph = new Graph();
@@ -1326,9 +1327,7 @@ namespace FastNodes
 
         void IInteractionHost.OnDragEnded(IReadOnlyList<NodeId> nodes, IReadOnlyList<Vec> from, bool cancelled) => OnDragEndedCore(nodes, from, cancelled);
 
-        void IInteractionHost.OnContextRequested(Vec screen, HitResult hit)
-        {
-        }
+        void IInteractionHost.OnContextRequested(Vec screen, HitResult hit) => OnContextRequestedCore(screen, hit);
 
         void IInteractionHost.OnSelectionRectChanged(Box? worldRect)
         {
@@ -1452,10 +1451,6 @@ namespace FastNodes
             bool handled = false;
             switch (e.Key)
             {
-                case Key.Delete:
-                case Key.Back:
-                    handled = InGesture(UndoBatch.Delete, () => _ctl.KeyDown(EEditorKey.Delete));
-                    break;
                 case Key.Escape:
                     handled = _ctl.KeyDown(EEditorKey.Escape);
                     if (handled && _activeButton.HasValue)
@@ -1463,9 +1458,6 @@ namespace FastNodes
                         _activeButton = null;
                         ReleaseMouseCapture();
                     }
-                    break;
-                case Key.A when (Keyboard.Modifiers & ModifierKeys.Control) != 0:
-                    handled = _ctl.KeyDown(EEditorKey.SelectAll);
                     break;
             }
             if (handled)

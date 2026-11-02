@@ -108,7 +108,7 @@ namespace FastNodes.Wpf.Tests
             Assert.Equal(new[] { "begin Delete", "end" }, sink.Log);
 
             sink.Log.Clear();
-            Assert.False(f.Key(System.Windows.Input.Key.Delete));
+            f.Key(System.Windows.Input.Key.Delete);
             Assert.Empty(sink.Log);
         });
 
