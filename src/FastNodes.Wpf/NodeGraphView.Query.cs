@@ -85,6 +85,25 @@ namespace FastNodes
             return null;
         }
 
+        /// <summary>World bounds enclosing every node, or null for an empty editor.</summary>
+        public Rect? ContentBounds => _graph.ContentBounds()?.ToRect();
+
+        /// <summary>Appends the world bounds of every node the editor knows to <paramref name="results"/>.</summary>
+        public void CopyNodeBounds(List<Rect> results)
+        {
+            foreach (var r in _recByItem.Values)
+            {
+                results.Add(_graph.GetNodeBounds(r.Id).ToRect());
+            }
+        }
+
+        /// <summary>Pans, keeping the zoom, so a world point sits at the center of the editor.</summary>
+        public void CenterOnPoint(Point world)
+        {
+            var vp = _ctl.Viewport;
+            _ctl.SetViewport(new Viewport(vp.Zoom, new Vec(ActualWidth / 2 - world.X * vp.Zoom, ActualHeight / 2 - world.Y * vp.Zoom)));
+        }
+
         /// <summary>Pans, keeping the zoom, so a node item sits at the center of the editor. Returns false for an unknown item.</summary>
         public bool CenterOn(object item)
         {

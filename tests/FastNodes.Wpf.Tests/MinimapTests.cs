@@ -1,0 +1,53 @@
+using System.Windows;
+using Xunit;
+
+namespace FastNodes.Wpf.Tests
+{
+    public class MinimapTests
+    {
+        private static NodeGraphMinimap Attach(TEditor f)
+        {
+            var m = new NodeGraphMinimap { Target = f.Editor };
+            m.Measure(new Size(200, 100));
+            m.Arrange(new Rect(0, 0, 200, 100));
+            return m;
+        }
+
+        [Fact]
+        public void Clicking_the_minimap_centers_the_editor_on_that_world_point() => TEditor.Run(f =>
+        {
+            var m = Attach(f);
+            var area = m.WorldArea;
+            Assert.Equal(f.Editor.ContentBounds, area);
+            var center = new Point(area.X + area.Width / 2, area.Y + area.Height / 2);
+            Assert.Equal(center.X, m.MinimapToWorld(new Point(100, 50))!.Value.X, 6);
+
+            Assert.True(m.PanTo(new Point(100, 50)));
+            f.Settle();
+            var v = f.Editor.VisibleWorld;
+            Assert.Equal(center.X, v.X + v.Width / 2, 3);
+            Assert.Equal(center.Y, v.Y + v.Height / 2, 3);
+        });
+
+        [Fact]
+        public void Node_boxes_rebuild_on_move_but_not_on_pan() => TEditor.Run(f =>
+        {
+            var m = Attach(f);
+            _ = m.WorldArea;
+            int built = m.Rebuilds;
+            f.Editor.CenterOnPoint(new Point(0, 0));
+            f.Settle();
+            _ = m.WorldArea;
+            Assert.Equal(built, m.Rebuilds);
+            m.Refresh();
+            _ = m.WorldArea;
+            Assert.Equal(built + 1, m.Rebuilds);
+        });
+
+        [Fact]
+        public void Without_a_target_nothing_is_mapped() => TEditor.Run(_ =>
+        {
+            Assert.Null(new NodeGraphMinimap().MinimapToWorld(new Point(1, 1)));
+        });
+    }
+}
