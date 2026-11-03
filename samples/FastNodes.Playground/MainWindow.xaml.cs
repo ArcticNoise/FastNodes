@@ -13,6 +13,7 @@ namespace FastNodes.Playground
         {
             InitializeComponent();
             var vm = new MainViewModel();
+            _vm = vm;
             _subgraphs = new SubgraphController(Editor);
             Editor.SubgraphHost = _subgraphs;
             Editor.UndoSink = _subgraphs;
@@ -46,6 +47,8 @@ namespace FastNodes.Playground
 
         private readonly PlaygroundDemos _demos;
 
+        private readonly MainViewModel _vm;
+
         private readonly SubgraphController _subgraphs;
 
         private Point? _mouse;
@@ -64,6 +67,13 @@ namespace FastNodes.Playground
             string m = _mouse is Point p ? string.Create(CultureInfo.InvariantCulture, $"{(p.X - o.X) / z:F1}, {(p.Y - o.Y) / z:F1}") : "-";
             ViewInfo.Text = string.Create(CultureInfo.InvariantCulture,
                 $"zoom {z:F3}\ntop-left {-o.X / z:F1}, {-o.Y / z:F1}\noffset {o.X:F1}, {o.Y:F1}\nmouse {m}");
+        }
+
+        private void OnExperiment(object sender, RoutedEventArgs e)
+        {
+            _vm.Clear();
+            ExperimentScene.Build(_vm.Nodes, _vm.Connections);
+            _subgraphs.Reset(_vm.Nodes, _vm.Connections);
         }
 
         private void OnFit(object sender, RoutedEventArgs e) => Editor.FitToContent();

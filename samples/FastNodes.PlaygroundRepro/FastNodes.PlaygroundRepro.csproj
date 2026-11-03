@@ -37,6 +37,7 @@
     <Compile Include="..\FastNodes.Playground\SubgraphNode.cs" Link="SubgraphNode.cs" />
     <Compile Include="..\FastNodes.Playground\BoundaryNode.cs" Link="BoundaryNode.cs" />
     <Compile Include="..\FastNodes.Playground\SubgraphController.cs" Link="SubgraphController.cs" />
+    <Compile Include="..\FastNodes.Playground\ExperimentScene.cs" Link="ExperimentScene.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\FastNodes.Wpf\FastNodes.Wpf.csproj" />
