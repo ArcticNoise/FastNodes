@@ -218,8 +218,8 @@ namespace FastNodes
             new PropertyMetadata(null, (d, e) => { var ed = (NodeGraphView)d; ed._graph.Router = (IWireRouter?)e.NewValue; ed.MarkAllConnectionsDirty(); }));
 
         /// <summary>
-        /// Optional polyline router. Drawing, culling and hit-testing use its points; null keeps the Bezier curves.
-        /// The pending (being dragged) link still draws as a curve.
+        /// Optional polyline router. Drawing, culling, hit-testing and the pending (being dragged) link use its points;
+        /// null keeps the Bezier curves.
         /// </summary>
         public IWireRouter? WireRouter
         {
@@ -2610,8 +2610,20 @@ namespace FastNodes
                         var geo = new StreamGeometry();
                         using (var ctx = geo.Open())
                         {
-                            ctx.BeginFigure(p.Curve.P0.ToPoint(), false, false);
-                            ctx.BezierTo(p.Curve.P1.ToPoint(), p.Curve.P2.ToPoint(), p.Curve.P3.ToPoint(), true, false);
+                            var route = WireRouter?.Route(p.Curve.P0, p.Curve.P3);
+                            if (route != null && route.Length >= 2)
+                            {
+                                ctx.BeginFigure(route[0].ToPoint(), false, false);
+                                for (int i = 1; i < route.Length; i++)
+                                {
+                                    ctx.LineTo(route[i].ToPoint(), true, false);
+                                }
+                            }
+                            else
+                            {
+                                ctx.BeginFigure(p.Curve.P0.ToPoint(), false, false);
+                                ctx.BezierTo(p.Curve.P1.ToPoint(), p.Curve.P2.ToPoint(), p.Curve.P3.ToPoint(), true, false);
+                            }
                         }
                         geo.Freeze();
                         dc.DrawGeometry(null, pen, geo);
