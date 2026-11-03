@@ -33,6 +33,10 @@
     <Compile Include="..\FastNodes.Playground\StressFace.cs" Link="StressFace.cs" />
     <Compile Include="..\FastNodes.Playground\StressNodeDrawer.cs" Link="StressNodeDrawer.cs" />
     <Compile Include="..\FastNodes.Playground\PlaygroundDemos.cs" Link="PlaygroundDemos.cs" />
+    <Compile Include="..\FastNodes.Playground\GraphLevel.cs" Link="GraphLevel.cs" />
+    <Compile Include="..\FastNodes.Playground\SubgraphNode.cs" Link="SubgraphNode.cs" />
+    <Compile Include="..\FastNodes.Playground\BoundaryNode.cs" Link="BoundaryNode.cs" />
+    <Compile Include="..\FastNodes.Playground\SubgraphController.cs" Link="SubgraphController.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\FastNodes.Wpf\FastNodes.Wpf.csproj" />

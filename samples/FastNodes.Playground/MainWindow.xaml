@@ -76,6 +76,17 @@
                 <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Width="220" MinHeight="60" />
             </ContentControl>
         </DataTemplate>
+        <!-- Subgraphs: the meganode shows its boundary sockets; boundary nodes are the inside ends of those sockets. -->
+        <DataTemplate DataType="{x:Type pg:SubgraphNode}">
+            <ContentControl Template="{StaticResource NodeShell}" Background="#FF2F7F86" Focusable="False">
+                <TextBlock Text="{Binding Inner.Nodes.Count, StringFormat='{}{0} inner nodes, Ctrl+Enter to open'}" Foreground="{StaticResource Muted}" Margin="4" />
+            </ContentControl>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type pg:BoundaryNode}">
+            <ContentControl Template="{StaticResource NodeShell}" Background="#FF55606E" Focusable="False">
+                <FrameworkElement Width="40" />
+            </ContentControl>
+        </DataTemplate>
         <!-- Stress nodes: one flat Grid, no nested ItemsControls. About 30 elements per node instead of about 60.
              Sockets name their identity with Item, so they need no per-socket DataContext. -->
         <DataTemplate DataType="{x:Type local:StressNode}">
@@ -123,6 +134,15 @@
             <Button Content="Fit" Click="OnFit" />
             <Button Content="Auto layout" ToolTip="Ctrl+L: the selection when two or more nodes are selected, else every node"
                     Command="fn:NodeGraphCommands.AutoLayout" CommandTarget="{Binding ElementName=Editor}" />
+            <TextBlock Text="Subgraph:" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0" />
+            <Button Content="Collapse" ToolTip="Ctrl+G: put the selected nodes into a subgraph" Command="fn:NodeGraphCommands.CreateSubgraph" CommandTarget="{Binding ElementName=Editor}" />
+            <Button Content="Expand" ToolTip="Ctrl+Shift+G: put the selected subgraph's nodes back" Command="fn:NodeGraphCommands.ExpandSubgraph" CommandTarget="{Binding ElementName=Editor}" />
+            <Button Content="Merge" ToolTip="Ctrl+Shift+M: move the other selected nodes into the selected subgraph" Command="fn:NodeGraphCommands.MergeIntoSubgraph" CommandTarget="{Binding ElementName=Editor}" />
+            <Button Content="Enter" ToolTip="Ctrl+Enter" Command="fn:NodeGraphCommands.EnterSubgraph" CommandTarget="{Binding ElementName=Editor}" />
+            <Button Content="Exit" ToolTip="Ctrl+Backspace" Command="fn:NodeGraphCommands.ExitSubgraph" CommandTarget="{Binding ElementName=Editor}" />
+            <Button Content="+ In" ToolTip="Add an input socket to the subgraph being shown" Command="fn:NodeGraphCommands.AddSubgraphInput" CommandTarget="{Binding ElementName=Editor}" />
+            <Button Content="+ Out" ToolTip="Add an output socket to the subgraph being shown" Command="fn:NodeGraphCommands.AddSubgraphOutput" CommandTarget="{Binding ElementName=Editor}" />
+            <TextBlock x:Name="Breadcrumb" Text="{Binding Breadcrumb}" Foreground="{StaticResource Text}" VerticalAlignment="Center" Margin="8,0" />
             <TextBlock Text="Demos:" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0" />
             <CheckBox Content="Events" Tag="Events" Checked="OnDemo" Unchecked="OnDemo" />
             <CheckBox Content="Menu" Tag="Menu" Checked="OnDemo" Unchecked="OnDemo" />
@@ -136,15 +156,10 @@
         </StackPanel>
 
         <fn:NodeGraphView x:Name="Editor" Grid.Row="1"
-                       ItemsSource="{Binding Nodes}"
-                       ConnectionsSource="{Binding Connections}"
                        ConnectionSourcePath="Source"
                        ConnectionTargetPath="Target"
                        ConnectionStrokePath="Stroke"
                        ConnectionThickness="2.5"
-                       ConnectCommand="{Binding ConnectCommand}"
-                       DisconnectCommand="{Binding DisconnectCommand}"
-                       DeleteNodesCommand="{Binding DeleteNodesCommand}"
                        SelectedConnectionStroke="#FFFFB03B"
                        Background="#FF1B1D22"
                        GridSpacing="32"

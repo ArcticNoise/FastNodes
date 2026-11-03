@@ -13,8 +13,21 @@ namespace FastNodes.Playground
         {
             InitializeComponent();
             var vm = new MainViewModel();
+            _subgraphs = new SubgraphController(Editor);
+            Editor.SubgraphHost = _subgraphs;
+            Editor.UndoSink = _subgraphs;
+            Editor.ConnectCommand = _subgraphs.ConnectCommand;
+            Editor.DisconnectCommand = _subgraphs.DisconnectCommand;
+            Editor.DeleteNodesCommand = _subgraphs.DeleteNodesCommand;
+            Editor.UndoCommand = _subgraphs.UndoCommand;
+            Editor.RedoCommand = _subgraphs.RedoCommand;
+            Breadcrumb.DataContext = _subgraphs;
             vm.PropertyChanged += (_, e) =>
             {
+                if (e.PropertyName is nameof(MainViewModel.Nodes) or nameof(MainViewModel.Connections))
+                {
+                    _subgraphs.Reset(vm.Nodes, vm.Connections);
+                }
                 if (e.PropertyName == nameof(MainViewModel.Nodes))
                 {
                     Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => Editor.FitToContent()));
@@ -32,6 +45,8 @@ namespace FastNodes.Playground
         }
 
         private readonly PlaygroundDemos _demos;
+
+        private readonly SubgraphController _subgraphs;
 
         private Point? _mouse;
 

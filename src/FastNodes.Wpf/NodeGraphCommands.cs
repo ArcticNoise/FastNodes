@@ -26,6 +26,32 @@ namespace FastNodes
         public static readonly RoutedUICommand AutoLayout = new RoutedUICommand(
             "Auto layout", nameof(AutoLayout), typeof(NodeGraphCommands), new InputGestureCollection { new KeyGesture(Key.L, ModifierKeys.Control) });
 
+        /// <summary>Makes a subgraph of the selected nodes with <see cref="NodeGraphView.CreateSubgraph"/>. Ctrl+G.</summary>
+        public static readonly RoutedUICommand CreateSubgraph = new RoutedUICommand(
+            "Create subgraph", nameof(CreateSubgraph), typeof(NodeGraphCommands), new InputGestureCollection { new KeyGesture(Key.G, ModifierKeys.Control) });
+
+        /// <summary>Dissolves the selected subgraphs with <see cref="NodeGraphView.ExpandSubgraph"/>. Ctrl+Shift+G.</summary>
+        public static readonly RoutedUICommand ExpandSubgraph = new RoutedUICommand(
+            "Expand subgraph", nameof(ExpandSubgraph), typeof(NodeGraphCommands), new InputGestureCollection { new KeyGesture(Key.G, ModifierKeys.Control | ModifierKeys.Shift) });
+
+        /// <summary>Moves the selected nodes into the one selected subgraph with <see cref="NodeGraphView.MergeIntoSubgraph"/>. Ctrl+Shift+M.</summary>
+        public static readonly RoutedUICommand MergeIntoSubgraph = new RoutedUICommand(
+            "Merge into subgraph", nameof(MergeIntoSubgraph), typeof(NodeGraphCommands), new InputGestureCollection { new KeyGesture(Key.M, ModifierKeys.Control | ModifierKeys.Shift) });
+
+        /// <summary>Shows the inside of the selected subgraph with <see cref="NodeGraphView.EnterSubgraph"/>. Ctrl+Enter.</summary>
+        public static readonly RoutedUICommand EnterSubgraph = new RoutedUICommand(
+            "Enter subgraph", nameof(EnterSubgraph), typeof(NodeGraphCommands), new InputGestureCollection { new KeyGesture(Key.Enter, ModifierKeys.Control) });
+
+        /// <summary>Goes back to the parent level with <see cref="NodeGraphView.ExitSubgraph"/>. Ctrl+Backspace.</summary>
+        public static readonly RoutedUICommand ExitSubgraph = new RoutedUICommand(
+            "Exit subgraph", nameof(ExitSubgraph), typeof(NodeGraphCommands), new InputGestureCollection { new KeyGesture(Key.Back, ModifierKeys.Control) });
+
+        /// <summary>Adds an input to the subgraph being shown with <see cref="NodeGraphView.AddSubgraphPort"/>.</summary>
+        public static readonly RoutedUICommand AddSubgraphInput = new RoutedUICommand("Add subgraph input", nameof(AddSubgraphInput), typeof(NodeGraphCommands));
+
+        /// <summary>Adds an output to the subgraph being shown with <see cref="NodeGraphView.AddSubgraphPort"/>.</summary>
+        public static readonly RoutedUICommand AddSubgraphOutput = new RoutedUICommand("Add subgraph output", nameof(AddSubgraphOutput), typeof(NodeGraphCommands));
+
         /// <summary>Clears the selection.</summary>
         public static readonly RoutedUICommand ClearSelection = new RoutedUICommand("Clear selection", nameof(ClearSelection), typeof(NodeGraphCommands));
     }

@@ -17,6 +17,13 @@ namespace FastNodes
             Bind(t, NodeGraphCommands.FitToSelection, (v, _) => v.FitToSelection(), (v, _) => v._ctl.SelectedNodes.Count > 0);
             Bind(t, NodeGraphCommands.FitToContent, (v, _) => v.FitToContent(), (v, _) => v._graph.NodeCount > 0);
             Bind(t, NodeGraphCommands.AutoLayout, (v, _) => v.AutoLayout(v._ctl.SelectedNodes.Count > 1), (v, _) => v._ctl.Mode == EInteractionMode.Idle && v._graph.NodeCount > 1);
+            Bind(t, NodeGraphCommands.CreateSubgraph, (v, _) => v.CreateSubgraph(), (v, _) => v.CanEditSubgraphs() && v._ctl.SelectedNodes.Count > 0);
+            Bind(t, NodeGraphCommands.ExpandSubgraph, (v, _) => v.ExpandSubgraph(), (v, _) => v.CanEditSubgraphs() && v.SelectedSubgraphs(v.SubgraphHost!).Count > 0);
+            Bind(t, NodeGraphCommands.MergeIntoSubgraph, (v, _) => v.MergeIntoSubgraph(), (v, _) => v.CanEditSubgraphs() && v._ctl.SelectedNodes.Count > 1 && v.SelectedSubgraphs(v.SubgraphHost!).Count == 1);
+            Bind(t, NodeGraphCommands.EnterSubgraph, (v, _) => v.EnterSubgraph(), (v, _) => v.CanEnterSubgraph());
+            Bind(t, NodeGraphCommands.ExitSubgraph, (v, _) => v.ExitSubgraph(), (v, _) => v.CanEditSubgraphs());
+            Bind(t, NodeGraphCommands.AddSubgraphInput, (v, _) => v.AddSubgraphPort(ESocketDirection.Input), (v, _) => v.CanEditSubgraphs());
+            Bind(t, NodeGraphCommands.AddSubgraphOutput, (v, _) => v.AddSubgraphPort(ESocketDirection.Output), (v, _) => v.CanEditSubgraphs());
             Bind(t, ApplicationCommands.Copy, (v, _) => v.RunCopy(), (v, _) => v.CanCopy(v.CopyCommand));
             Bind(t, ApplicationCommands.Cut, (v, _) => v.RunCut(), (v, _) => v.CanCopy(v.CutCommand));
             Bind(t, NodeGraphCommands.Duplicate, (v, _) => v.ForwardInBatch(UndoBatch.Duplicate, v.DuplicateCommand, v.SelectionParameter()), (v, _) => v.CanForwardSelection(v.DuplicateCommand));

@@ -26,5 +26,17 @@ namespace FastNodes
 
         /// <summary>An <see cref="NodeGraphView.AutoLayout"/> call: every node location it writes.</summary>
         public const string Layout = "Layout";
+
+        /// <summary>A <see cref="NodeGraphView.CreateSubgraph"/> call.</summary>
+        public const string CreateSubgraph = "CreateSubgraph";
+
+        /// <summary>One subgraph that <see cref="NodeGraphView.ExpandSubgraph"/> dissolves.</summary>
+        public const string ExpandSubgraph = "ExpandSubgraph";
+
+        /// <summary>A <see cref="NodeGraphView.MergeIntoSubgraph"/> call.</summary>
+        public const string MergeSubgraph = "MergeSubgraph";
+
+        /// <summary>A <see cref="NodeGraphView.AddSubgraphPort"/> call.</summary>
+        public const string AddPort = "AddPort";
     }
 }
