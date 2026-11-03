@@ -4,19 +4,38 @@ namespace FastNodes
 {
     public partial class NodeGraphView
     {
-        public static readonly DependencyProperty NodeThemeProperty = DependencyProperty.Register(
+        /// <summary>
+        /// Inherited, so live node templates inside the view can bind to it with
+        /// <c>{Binding (fn:NodeGraphView.NodeTheme), RelativeSource={RelativeSource Self}}</c>.
+        /// </summary>
+        public static readonly DependencyProperty NodeThemeProperty = DependencyProperty.RegisterAttached(
             nameof(NodeTheme), typeof(object), typeof(NodeGraphView),
-            new PropertyMetadata(null, (d, e) => ((NodeGraphView)d).InvalidateNodeDrawing()));
+            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.Inherits, OnNodeThemeChanged));
 
         /// <summary>
         /// Any object drawers read through <see cref="NodeDrawContext.Theme"/>, for example a resource dictionary or a
-        /// palette class. Setting it redraws every drawn node once; mutate a theme in place and call
+        /// palette class. Setting it redraws every drawn node once and flows to realized containers, whose templates
+        /// read it through <see cref="GetNodeTheme"/>; mutate a theme in place and call
         /// <see cref="InvalidateNodeDrawing"/> yourself.
         /// </summary>
         public object? NodeTheme
         {
             get => GetValue(NodeThemeProperty);
             set => SetValue(NodeThemeProperty, value);
+        }
+
+        /// <summary>The theme inherited by <paramref name="element"/>, such as a node container or its template.</summary>
+        public static object? GetNodeTheme(DependencyObject element) => element.GetValue(NodeThemeProperty);
+
+        /// <summary>Sets the theme on <paramref name="element"/> and everything below it.</summary>
+        public static void SetNodeTheme(DependencyObject element, object? value) => element.SetValue(NodeThemeProperty, value);
+
+        private static void OnNodeThemeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is NodeGraphView view)
+            {
+                view.InvalidateNodeDrawing();
+            }
         }
 
         public static readonly DependencyProperty NodeBadgeDrawerProperty = DependencyProperty.Register(

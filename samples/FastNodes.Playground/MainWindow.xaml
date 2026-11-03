@@ -7,6 +7,7 @@
         WindowState="Maximized"
         Title="FastNodes playground" Width="1280" Height="800" Background="#FF15171B">
     <Window.Resources>
+        <SolidColorBrush x:Key="NodeBody" Color="#FF2B2F38" />
         <SolidColorBrush x:Key="Text" Color="#FFE6E8EC" />
         <SolidColorBrush x:Key="Muted" Color="#FF9AA4B5" />
 
@@ -155,6 +156,8 @@
                 <Style TargetType="fn:NodeContainer" BasedOn="{StaticResource {x:Type fn:NodeContainer}}">
                     <Setter Property="Location" Value="{Binding Position}" />
                     <Setter Property="IsSelected" Value="{Binding IsSelected}" />
+                    <!-- The editor's NodeTheme (a body brush in the Theme demo) reaches live nodes too; null keeps the default. -->
+                    <Setter Property="Background" Value="{Binding Path=(fn:NodeGraphView.NodeTheme), RelativeSource={RelativeSource Self}, TargetNullValue={StaticResource NodeBody}}" />
                     <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
                     <Setter Property="RenderTransform"><Setter.Value><ScaleTransform /></Setter.Value></Setter>
                     <Style.Triggers>
