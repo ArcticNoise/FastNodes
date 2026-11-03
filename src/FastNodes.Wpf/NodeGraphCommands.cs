@@ -19,6 +19,13 @@ namespace FastNodes
         /// <summary>Zooms to every node.</summary>
         public static readonly RoutedUICommand FitToContent = new RoutedUICommand("Fit to content", nameof(FitToContent), typeof(NodeGraphCommands));
 
+        /// <summary>
+        /// Arranges the nodes left to right with <see cref="NodeGraphView.AutoLayout"/>: the selected nodes when two or more
+        /// are selected, else every node. Ctrl+L.
+        /// </summary>
+        public static readonly RoutedUICommand AutoLayout = new RoutedUICommand(
+            "Auto layout", nameof(AutoLayout), typeof(NodeGraphCommands), new InputGestureCollection { new KeyGesture(Key.L, ModifierKeys.Control) });
+
         /// <summary>Clears the selection.</summary>
         public static readonly RoutedUICommand ClearSelection = new RoutedUICommand("Clear selection", nameof(ClearSelection), typeof(NodeGraphCommands));
     }

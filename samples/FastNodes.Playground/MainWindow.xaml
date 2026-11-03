@@ -121,6 +121,8 @@
             <Button Content="500 / 5000" Command="{Binding Stress500Command}" />
             <Button Content="Stress 10 000 / 100 000" Command="{Binding Stress10kCommand}" />
             <Button Content="Fit" Click="OnFit" />
+            <Button Content="Auto layout" ToolTip="Ctrl+L: the selection when two or more nodes are selected, else every node"
+                    Command="fn:NodeGraphCommands.AutoLayout" CommandTarget="{Binding ElementName=Editor}" />
             <TextBlock Text="Demos:" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0" />
             <CheckBox Content="Events" Tag="Events" Checked="OnDemo" Unchecked="OnDemo" />
             <CheckBox Content="Menu" Tag="Menu" Checked="OnDemo" Unchecked="OnDemo" />

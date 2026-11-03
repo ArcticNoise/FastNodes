@@ -16,6 +16,7 @@ namespace FastNodes
             Bind(t, NodeGraphCommands.ClearSelection, (v, _) => v.ClearSelection(), (v, _) => v._ctl.SelectedNodes.Count + v._ctl.SelectedConnections.Count > 0);
             Bind(t, NodeGraphCommands.FitToSelection, (v, _) => v.FitToSelection(), (v, _) => v._ctl.SelectedNodes.Count > 0);
             Bind(t, NodeGraphCommands.FitToContent, (v, _) => v.FitToContent(), (v, _) => v._graph.NodeCount > 0);
+            Bind(t, NodeGraphCommands.AutoLayout, (v, _) => v.AutoLayout(v._ctl.SelectedNodes.Count > 1), (v, _) => v._ctl.Mode == EInteractionMode.Idle && v._graph.NodeCount > 1);
             Bind(t, ApplicationCommands.Copy, (v, _) => v.RunCopy(), (v, _) => v.CanCopy(v.CopyCommand));
             Bind(t, ApplicationCommands.Cut, (v, _) => v.RunCut(), (v, _) => v.CanCopy(v.CutCommand));
             Bind(t, NodeGraphCommands.Duplicate, (v, _) => v.ForwardInBatch(UndoBatch.Duplicate, v.DuplicateCommand, v.SelectionParameter()), (v, _) => v.CanForwardSelection(v.DuplicateCommand));

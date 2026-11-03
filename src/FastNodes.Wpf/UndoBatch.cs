@@ -23,5 +23,8 @@ namespace FastNodes
 
         /// <summary>A drop that connects two sockets.</summary>
         public const string Connect = "Connect";
+
+        /// <summary>An <see cref="NodeGraphView.AutoLayout"/> call: every node location it writes.</summary>
+        public const string Layout = "Layout";
     }
 }
