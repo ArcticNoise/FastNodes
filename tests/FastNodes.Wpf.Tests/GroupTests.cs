@@ -43,5 +43,50 @@ namespace FastNodes.Wpf.Tests
             Assert.Equal(0, f.Editor.Diagnostics.GroupDraws);
             Assert.Null(f.Editor.GroupHeaderAt(new Point(10, 10)));
         });
+
+        [Fact]
+        public void An_empty_frame_drags_on_its_own_and_reports_the_offset() => TEditor.Run(f =>
+        {
+            var e = f.Editor;
+            var drawer = new TGroupDrawer { Bounds = new Rect(600, 200, 150, 100) };
+            var group = new object();
+            e.GroupDrawer = drawer;
+            e.GroupsSource = new[] { group };
+            f.Settle();
+            Assert.Empty(e.GetGroupNodes(group));
+            GroupMovedEventArgs? moved = null;
+            e.GroupMoved += (_, a) => moved = a;
+
+            var press = f.Screen(610, 210);
+            bool began = (bool)typeof(NodeGraphView).GetMethod("TryPressGroup", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(e, new object[] { new Point(press.X, press.Y), EPointerButton.Left })!;
+            Assert.True(began);
+            f.Ctl.PointerMove(f.Screen(630, 220));
+            Assert.Equal(new Rect(620, 210, 150, 100), drawer.LastDrawn);
+            f.Ctl.PointerUp(f.Screen(640, 250), EPointerButton.Left);
+
+            Assert.Equal(new Vector(30, 40), moved!.Offset);
+            Assert.Equal(EInteractionMode.Idle, f.Ctl.Mode);
+            Assert.Equal(new Point(40, 40), f.Nodes[0].Position);
+        });
+
+        [Fact]
+        public void Escape_cancels_an_empty_frame_drag_without_GroupMoved() => TEditor.Run(f =>
+        {
+            var e = f.Editor;
+            var drawer = new TGroupDrawer { Bounds = new Rect(600, 200, 150, 100) };
+            e.GroupDrawer = drawer;
+            e.GroupsSource = new[] { new object() };
+            f.Settle();
+            bool raised = false;
+            e.GroupMoved += (_, _) => raised = true;
+            var press = f.Screen(610, 210);
+            typeof(NodeGraphView).GetMethod("TryPressGroup", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(e, new object[] { new Point(press.X, press.Y), EPointerButton.Left });
+            f.Ctl.PointerMove(f.Screen(650, 260));
+            Assert.True(f.Ctl.Cancel());
+            Assert.False(raised);
+            Assert.Equal(new Rect(600, 200, 150, 100), drawer.LastDrawn);
+        });
     }
 }

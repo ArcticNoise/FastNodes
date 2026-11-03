@@ -20,7 +20,7 @@ namespace FastNodes
 
         /// <summary>
         /// Group frames drawn below the connections by <see cref="GroupDrawer"/>. Dragging a frame's header drags the nodes
-        /// that lie fully inside it, then raises <see cref="GroupMoved"/>. A frame with no nodes inside does not drag.
+        /// that lie fully inside it, then raises <see cref="GroupMoved"/>. A frame with no nodes inside drags on its own.
         /// </summary>
         public IEnumerable? GroupsSource
         {
@@ -153,7 +153,15 @@ namespace FastNodes
                 return false;
             }
             var group = GroupHeaderAt(ScreenToWorld(screen));
-            if (group == null || !_ctl.BeginNodeDrag(GroupNodeIds(group), screen.ToVec(), button))
+            if (group == null)
+            {
+                return false;
+            }
+            var ids = GroupNodeIds(group);
+            bool began = ids.Count > 0
+                ? _ctl.BeginNodeDrag(ids, screen.ToVec(), button)
+                : _ctl.BeginTool(new EmptyFrameTool(this, ScreenToWorld(screen).ToVec()), screen.ToVec());
+            if (!began)
             {
                 return false;
             }
@@ -188,6 +196,36 @@ namespace FastNodes
                 GroupMoved?.Invoke(this, new GroupMovedEventArgs(group, offset));
             }
             InvalidateGroups();
+        }
+
+        /// <summary>Moves a frame that holds no nodes: the frame follows the pointer and drops through GroupMoved.</summary>
+        private sealed class EmptyFrameTool : IInteractionTool
+        {
+            private readonly NodeGraphView _view;
+            private readonly Vec _start;
+
+            public EmptyFrameTool(NodeGraphView view, Vec start)
+            {
+                _view = view;
+                _start = start;
+            }
+
+            public bool TryBegin(HitResult hit, Vec world, EPointerButton button, EInputModifiers modifiers) => false;
+
+            public void Move(Vec world)
+            {
+                _view._groupOffset = new Vector(world.X - _start.X, world.Y - _start.Y);
+                _view.InvalidateGroups();
+            }
+
+            public void End(Vec world, bool cancelled)
+            {
+                if (!cancelled)
+                {
+                    Move(world);
+                }
+                _view.EndGroupDrag(cancelled);
+            }
         }
 
         private void OnGroupsSourceChanged(IEnumerable? oldValue, IEnumerable? newValue)

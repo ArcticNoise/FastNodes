@@ -67,4 +67,18 @@ public class InteractionToolTests
         Assert.Equal(new[] { "begin None", "cancel" }, _knife.Log);
         Assert.Null(_c.ActiveTool);
     }
+    [Fact]
+    public void BeginTool_starts_a_host_tool_without_asking_the_list()
+    {
+        var host = new Knife();
+        Assert.True(_c.BeginTool(host, new Vec(500, 500)));
+        Assert.False(_c.BeginTool(_knife, new Vec(500, 500)));
+        Assert.Same(host, _c.ActiveTool);
+        _c.PointerMove(new Vec(520, 500));
+        Assert.True(_c.Cancel());
+
+        Assert.Equal(new[] { "move 520", "cancel" }, host.Log);
+        Assert.Empty(_knife.Log);
+        Assert.Equal(EInteractionMode.Idle, _c.Mode);
+    }
 }

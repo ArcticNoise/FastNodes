@@ -175,6 +175,24 @@ namespace FastNodes.Core
         }
 
         /// <summary>
+        /// Starts <paramref name="tool"/> as the active gesture without asking <see cref="Tools"/>, for example a host
+        /// gesture that is not hit-tested by the graph. Returns false when another gesture is running.
+        /// </summary>
+        public bool BeginTool(IInteractionTool tool, Vec screen)
+        {
+            if (tool == null || _mode != EInteractionMode.Idle)
+            {
+                return false;
+            }
+            _pressScreen = screen;
+            _pressWorld = Viewport.ScreenToWorld(screen);
+            _tool = tool;
+            _toolWorld = _pressWorld;
+            _mode = EInteractionMode.Tool;
+            return true;
+        }
+
+        /// <summary>
         /// Selects exactly <paramref name="nodes"/> and starts pressing them as a node press does, so moving the pointer
         /// drags them. Used for gestures such as dragging a group frame. Returns false when busy or given no nodes.
         /// </summary>
