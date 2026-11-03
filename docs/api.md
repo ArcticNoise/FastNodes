@@ -21,6 +21,7 @@ sample project that was compiled against the library; they use the view models f
 - [Groups](#groups)
 - [Minimap](#minimap)
 - [Auto layout](#auto-layout)
+- [Subgraphs](#subgraphs)
 - [Serialization](#serialization)
 - [Performance notes](#performance-notes)
 
@@ -112,7 +113,7 @@ view.ContextRequested += (s, e) =>
 Undo stays in the view model. `UndoSink` (`IEditorUndoSink`) tells it which view-model changes belong to one
 gesture: the editor calls `BeginBatch(name)` before the first change and `EndBatch()` after the last, in pairs and
 never nested. `name` is one of the `UndoBatch` constants: `Move`, `Delete`, `Disconnect`, `Cut`, `Paste`,
-`Duplicate`, `Connect`.
+`Duplicate`, `Connect`, `Layout`, `CreateSubgraph`, `ExpandSubgraph`, `MergeSubgraph`, `AddPort`.
 
 ```csharp
 public sealed class UndoLog : IEditorUndoSink
@@ -186,12 +187,18 @@ view as target.
 | `NodeGraphCommands.FitToContent` | | `FitToContent()` |
 | `NodeGraphCommands.ClearSelection` | | `ClearSelection()` |
 | `NodeGraphCommands.AutoLayout` | Ctrl+L | `AutoLayout()`: the selection when two or more nodes are selected, else every node |
+| `NodeGraphCommands.CreateSubgraph` | Ctrl+G | `CreateSubgraph()` from the selection |
+| `NodeGraphCommands.ExpandSubgraph` | Ctrl+Shift+G | `ExpandSubgraph()` for each selected subgraph |
+| `NodeGraphCommands.MergeIntoSubgraph` | Ctrl+Shift+M | `MergeIntoSubgraph()`: the other selected nodes into the one selected subgraph |
+| `NodeGraphCommands.EnterSubgraph` | Ctrl+Enter | `EnterSubgraph()` when one subgraph is the whole selection |
+| `NodeGraphCommands.ExitSubgraph` | Ctrl+Backspace | `ExitSubgraph()` |
+| `NodeGraphCommands.AddSubgraphInput`, `AddSubgraphOutput` | | `AddSubgraphPort(ESocketDirection.Input / Output)` |
 
 ```csharp
 NodeGraphCommands.FitToContent.Execute(null, view);
 ```
 
-Cut, Paste, Duplicate, Delete and Auto layout run inside an undo batch.
+Cut, Paste, Duplicate, Delete, Auto layout and the subgraph edits (not Enter and Exit) run inside an undo batch.
 
 ## Viewport helpers
 
@@ -472,6 +479,45 @@ Measured on the development PC (Release, median of 5 calls after a warm-up, Synt
 
 `NodeGraphView.AutoLayout()` with drawn nodes, including the location writes, one call: 8.8 ms for 500 nodes /
 998 links and 152 ms for 10 000 nodes / 19 998 links.
+
+## Subgraphs
+
+A subgraph (meganode) is a node with a graph inside. Its sockets are boundary sockets: inside, each one is a named
+boundary node with one socket of the opposite direction, so a subgraph input is a node with one output inside.
+
+The editor shows one level at a time and works out what changes; the view model owns the levels and makes the
+changes. Set `SubgraphHost` to an `ISubgraphHost`; with it null (the default) the subgraph commands are off.
+
+```csharp
+view.SubgraphHost = mySubgraphs;
+view.CreateSubgraph();              // Ctrl+G: the selection becomes one subgraph
+view.MergeIntoSubgraph();           // Ctrl+Shift+M: the other selected nodes move into the selected subgraph
+view.ExpandSubgraph();              // Ctrl+Shift+G: the selected subgraph's nodes go back into this level
+view.AddSubgraphPort(ESocketDirection.Input); // an unconnected socket on the subgraph being shown
+view.EnterSubgraph();               // Ctrl+Enter: show the inside of the selected subgraph
+view.ExitSubgraph();                // Ctrl+Backspace: back to the parent, with the viewport it had
+```
+
+The editor reads the shown level's connections from `ConnectionsSource`, turns them into `GraphLink`s, and hands the
+host a plan from `SubgraphPlanner` (Core, no WPF):
+
+| Call | Plan | What the host does |
+|---|---|---|
+| `CreateSubgraph(plan, bounds)` | `CollapsePlan`: `Nodes`, `Inside` links, `Removed` crossing links, `Ports` | makes the subgraph, moves `Nodes` and `Inside` in, removes `Removed`, and for each `SubgraphPort` adds a socket plus a boundary node, links `Outer` to the socket outside and the boundary node to `Inner` inside |
+| `ExpandSubgraph(sub, plan)` | `ExpandPlan`: `Removed`, `Outside` inner links to keep, `Added` bridged links | removes the subgraph and `Removed`, moves the inner nodes (not the boundary nodes) and `Outside` out, adds `Added` |
+| `MergeIntoSubgraph(sub, plan)` | `MergePlan`: `Nodes`, `Inside`, `Removed`, `Added` inner links, `Dropped` ports, new `Ports` | moves `Nodes` and `Inside` in, removes `Removed`, adds `Added` inside, removes `Dropped`, adds `Ports` as for a collapse |
+
+Ports: one input per distinct outside source that feeds the selection, one output per inside source that feeds the
+outside. A merge reuses the input an outside source already feeds, and drops a port whose outer links all moved
+inside. `GetPorts` reports a subgraph's sockets as `PortBinding`s (outer socket, inner boundary socket, direction),
+`GetInnerLinks` its inner connections, `GetSocketNode` the node a socket item belongs to.
+
+Collapse then expand gives back the same topology: every original connection, no boundary nodes. That holds after
+merges and for nested subgraphs too (`SubgraphPlannerTests`). Each edit is one undo batch; entering and exiting are
+navigation, not undo steps. Copy and paste, validators and serialization work per level as before: the level shown is
+an ordinary `ItemsSource` and `ConnectionsSource`, and a subgraph is an ordinary node item that serializes with its
+inner level in the view model. The Playground has a full host (`SubgraphController`) with snapshot undo and a
+breadcrumb.
 
 ## Serialization
 
