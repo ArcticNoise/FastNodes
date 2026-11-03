@@ -9,6 +9,12 @@ namespace FastNodes
 
         public bool IsSelected { get; internal set; }
 
+        /// <summary>
+        /// How much to draw. <see cref="EDetailLevel.NoText"/> reaches only an <see cref="INodeDetailDrawer"/> that supports it;
+        /// <see cref="EDetailLevel.Overview"/> is set while <see cref="INodeOverviewDrawer.DrawOverview"/> runs.
+        /// </summary>
+        public EDetailLevel DetailLevel { get; internal set; }
+
         /// <summary>Device pixels per DIP of the editor, for FormattedText.</summary>
         public double PixelsPerDip { get; internal set; } = 1;
 

@@ -55,6 +55,9 @@ namespace FastNodes.Playground
             }
         }
 
+        /// <summary>The header band alone, for <see cref="EDetailLevel.NoText"/>.</summary>
+        internal static void DrawHeader(DrawingContext dc, StressNode node) => dc.DrawGeometry(HeaderBrush(node), null, HeaderShape);
+
         /// <summary>The header band's brush for the node's kind.</summary>
         internal static Brush HeaderBrush(StressNode node) => Headers[(uint)node.Kind % Headers.Length];
 

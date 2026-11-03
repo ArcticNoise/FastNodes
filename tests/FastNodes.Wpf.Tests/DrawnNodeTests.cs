@@ -793,6 +793,61 @@ namespace FastNodes.Wpf.Tests
         }, nodes: 3);
 
         [Fact]
+        public void A_detail_drawer_draws_without_text_below_the_label_zoom_and_with_it_above() => Sta(f =>
+        {
+            Assert.Equal(0.3, f.Editor.LabelZoom); // the default
+            var drawer = new TDetailDrawer();
+            f.Editor.NodeDrawer = drawer;
+            f.Editor.LabelZoom = 0.6;
+            f.Editor.Zoom = 0.8;
+            f.Settle(); Wait(300); f.Settle();
+            Assert.NotEmpty(drawer.Levels);
+            Assert.All(drawer.Levels, l => Assert.Equal(EDetailLevel.Full, l));
+            drawer.Levels.Clear();
+            f.Editor.Zoom = 0.5;
+            f.Settle(); Wait(300); f.Settle();
+            Assert.True(drawer.Levels.Count >= 3, "the nodes were not redrawn below the label zoom");
+            Assert.All(drawer.Levels, l => Assert.Equal(EDetailLevel.NoText, l));
+            drawer.Levels.Clear();
+            f.Editor.Zoom = 0.8;
+            f.Settle(); Wait(300); f.Settle();
+            Assert.True(drawer.Levels.Count >= 3, "the nodes were not redrawn above the label zoom");
+            Assert.All(drawer.Levels, l => Assert.Equal(EDetailLevel.Full, l));
+        }, nodes: 3);
+
+        [Fact]
+        public void A_drawer_without_detail_support_keeps_the_full_look_below_the_label_zoom() => Sta(f =>
+        {
+            var drawer = new TNodeDrawer();
+            f.Editor.NodeDrawer = drawer;
+            f.Editor.LabelZoom = 0.6;
+            f.Editor.Zoom = 0.5;
+            f.Settle(); Wait(300); f.Settle();
+            Assert.True(drawer.Draws >= 3);
+            Hover(f.Editor, new Point(90 * 0.5, 70 * 0.5));
+            f.Settle();
+            Assert.Equal(1, f.Editor.RealizedNodeCount); // no text-free level, so hover realizes as before
+        }, nodes: 3);
+
+        [Fact]
+        public void Below_the_label_zoom_hover_and_selection_keep_the_text_free_look() => Sta(f =>
+        {
+            var drawer = new TDetailDrawer();
+            f.Editor.NodeDrawer = drawer;
+            f.Editor.LabelZoom = 0.6;
+            f.Editor.Zoom = 0.5;
+            f.Settle(); Wait(300); f.Settle();
+            Hover(f.Editor, new Point(90 * 0.5, 70 * 0.5));
+            f.Settle(); Wait(100); f.Settle();
+            Assert.Equal(0, f.Editor.RealizedNodeCount);
+            drawer.Levels.Clear();
+            f.Nodes[1].IsSelected = true;
+            f.Settle(); Wait(100); f.Settle();
+            Assert.Equal(0, f.Editor.RealizedNodeCount);
+            Assert.All(drawer.Levels, l => Assert.Equal(EDetailLevel.NoText, l));
+        }, nodes: 3);
+
+        [Fact]
         public void Zoomed_out_drawn_nodes_draw_as_one_image_that_matches_the_vector_drawing() => Sta(f =>
         {
             // Perf guard (03bd1c5): at each new zoom the render thread re-realized node text and pens, about 160 ms a zoom-out

@@ -126,6 +126,21 @@ namespace FastNodes
             set => SetValue(OverviewZoomProperty, value);
         }
 
+        public static readonly DependencyProperty LabelZoomProperty = DependencyProperty.Register(
+            nameof(LabelZoom), typeof(double), typeof(NodeGraphView),
+            new PropertyMetadata(0.3, (d, e) => ((NodeGraphView)d).MarkCull()));
+
+        /// <summary>
+        /// Below this zoom (and at or above <see cref="OverviewZoom"/>) a <see cref="NodeDrawer"/> that supports
+        /// <see cref="EDetailLevel.NoText"/> through <see cref="INodeDetailDrawer"/> draws idle nodes without text. Hover, a near
+        /// socket or a selection then does not realize a node, as in the overview. 0 turns the level off.
+        /// </summary>
+        public double LabelZoom
+        {
+            get => (double)GetValue(LabelZoomProperty);
+            set => SetValue(LabelZoomProperty, value);
+        }
+
         /// <summary>Selected nodes get controls while at most this many are selected; past it they stay drawn.</summary>
         public int RealizeSelectedLimit { get; set; } = 16;
 
@@ -711,7 +726,7 @@ namespace FastNodes
 
             _wanted.Clear();
             double? next = _tracker.Collect(now, _wanted);
-            if (OverviewActive)
+            if (CurrentDetail != EDetailLevel.Full)
             {
                 DropOverviewOnlyWants();
             }
@@ -949,7 +964,7 @@ namespace FastNodes
             {
                 return;
             }
-            SwitchOverview();
+            SwitchDetail();
             double? want = DrawnImageScale();
             if (want is not double at)
             {
@@ -1003,7 +1018,7 @@ namespace FastNodes
         }
 
         /// <summary>
-        /// Below <see cref="OverviewZoom"/> a hover, a near socket or a selection does not realize a node: its control draws
+        /// Below <see cref="OverviewZoom"/> (or <see cref="LabelZoom"/> for a drawer that hides text) a hover, a near socket or a selection does not realize a node: its control draws
         /// the full look, so a band over overview nodes flashed their labels under the cursor (V on dffbc1d). The selection
         /// overlay still shows. A drag, focus or pinned node keeps its control.
         /// </summary>
@@ -1016,6 +1031,21 @@ namespace FastNodes
         /// <summary>Whether drawn nodes show the <see cref="INodeOverviewDrawer"/> look at the current zoom.</summary>
         private bool OverviewActive => NodeDrawer is INodeOverviewDrawer && _ctl.Viewport.Zoom < OverviewZoom;
 
+        /// <summary>The detail level drawn nodes show at the current zoom.</summary>
+        private EDetailLevel CurrentDetail
+        {
+            get
+            {
+                if (OverviewActive)
+                {
+                    return EDetailLevel.Overview;
+                }
+                return _ctl.Viewport.Zoom < LabelZoom && NodeDrawer is INodeDetailDrawer d && d.SupportsDetail(EDetailLevel.NoText)
+                    ? EDetailLevel.NoText
+                    : EDetailLevel.Full;
+            }
+        }
+
         private void MarkCull()
         {
             _cullDirty = true;
@@ -1023,15 +1053,15 @@ namespace FastNodes
         }
 
         /// <summary>
-        /// Redraws the drawn nodes in view whose look (overview or full) does not match the zoom. Off-view nodes switch when
+        /// Redraws the drawn nodes in view whose detail level does not match the zoom. Off-view nodes switch when
         /// they come into view. Unbudgeted: an overview drawing is a few shapes, and a full one is imaged after, within the budget.
         /// </summary>
-        private void SwitchOverview()
+        private void SwitchDetail()
         {
-            bool overview = OverviewActive;
+            var detail = CurrentDetail;
             foreach (var id in _viewNodes)
             {
-                if (RecOf(id) is { Shown: true, FromSnapshot: false } r && r.V != null && r.Overview != overview && CanDraw(r))
+                if (RecOf(id) is { Shown: true, FromSnapshot: false } r && r.V != null && r.Detail != detail && CanDraw(r))
                 {
                     DrawRec(r);
                     Diagnostics.NodeOverviewSwitches++;
@@ -1069,7 +1099,9 @@ namespace FastNodes
             ctx.PixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             ctx.Theme = NodeTheme;
             long t0 = EditorDiagnostics.Now();
-            bool overview = !r.FromSnapshot && OverviewActive;
+            var detail = r.FromSnapshot ? EDetailLevel.Full : CurrentDetail;
+            bool overview = detail == EDetailLevel.Overview;
+            ctx.DetailLevel = detail;
             double? imageAt = r.FromSnapshot || !(image || (r.ImageScale != null && !restale)) ? null : DrawnImageScale();
             using (var dc = r.V.RenderOpen())
             {
@@ -1092,7 +1124,7 @@ namespace FastNodes
             }
             _imageCount += (imageAt != null ? 1 : 0) - (r.ImageScale != null ? 1 : 0);
             r.ImageScale = imageAt;
-            r.Overview = overview;
+            r.Detail = detail;
             r.V.CacheMode = null;
             Diagnostics.NodeDraws++;
             Diagnostics.NodeDrawMs += EditorDiagnostics.Since(t0);

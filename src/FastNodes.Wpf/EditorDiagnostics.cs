@@ -84,7 +84,7 @@ namespace FastNodes
         public long NodeImageFailures { get; internal set; }
         /// <summary>Drawn nodes outside the kept area whose drawing and image were released to bound the image count.</summary>
         public long NodeImagesEvicted { get; internal set; }
-        /// <summary>Drawn nodes redrawn because the zoom crossed <see cref="NodeGraphView.OverviewZoom"/>.</summary>
+        /// <summary>Drawn nodes redrawn because the zoom crossed <see cref="NodeGraphView.OverviewZoom"/> or <see cref="NodeGraphView.LabelZoom"/>.</summary>
         public long NodeOverviewSwitches { get; internal set; }
         /// <summary>Selection overlays drawn over drawn nodes (see <see cref="INodeSelectionDrawer"/>).</summary>
         public long NodeSelectionDraws { get; internal set; }

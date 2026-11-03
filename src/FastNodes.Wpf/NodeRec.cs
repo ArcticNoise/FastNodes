@@ -35,7 +35,7 @@ namespace FastNodes
         public long DrawnFrame = -10;
         /// <summary>Scale of the bitmap <see cref="V"/> shows, or null while it holds the drawer's vectors.</summary>
         public double? ImageScale;
-        /// <summary>Whether <see cref="V"/> holds the <see cref="INodeOverviewDrawer.DrawOverview"/> look.</summary>
-        public bool Overview;
+        /// <summary>The detail level <see cref="V"/> was drawn at.</summary>
+        public EDetailLevel Detail;
     }
 }

@@ -10,7 +10,7 @@ namespace FastNodes.Playground
     /// Draws an idle stress node as its container would render: the NodeContainer chrome (Generic.xaml: 1.5 border,
     /// corner radius 6), the <see cref="StressFace"/>, and the eight Socket dots (12 x 12, border 2, at margin -7 off each side).
     /// </summary>
-    public sealed class StressNodeDrawer : INodeSelectionDrawer, INodeOverviewDrawer
+    public sealed class StressNodeDrawer : INodeSelectionDrawer, INodeOverviewDrawer, INodeDetailDrawer
     {
         private const double Border = 1.5, Corner = 6, SocketSize = 12, SocketBorder = 2, SocketOut = 7;
         private static readonly Brush Fill = Frozen(0x2B, 0x2F, 0x38);
@@ -46,7 +46,14 @@ namespace FastNodes.Playground
             double h = Border / 2;
             dc.DrawRoundedRectangle(null, context.IsSelected ? SelectedEdge : Edge, new Rect(h, h, Outer.Width - Border, Outer.Height - Border), Corner - h, Corner - h);
             dc.PushTransform(new TranslateTransform(Border, Border));
-            StressFace.Draw(dc, n, StressFace.Title(n, context.PixelsPerDip), context.PixelsPerDip);
+            if (context.DetailLevel == EDetailLevel.NoText)
+            {
+                StressFace.DrawHeader(dc, n);
+            }
+            else
+            {
+                StressFace.Draw(dc, n, StressFace.Title(n, context.PixelsPerDip), context.PixelsPerDip);
+            }
             dc.Pop();
             for (int i = 0; i < 4; i++)
             {
@@ -66,6 +73,9 @@ namespace FastNodes.Playground
             dc.DrawRectangle(context.Theme as Brush ?? Fill, null, new Rect(Outer));
             dc.DrawRectangle(StressFace.HeaderBrush(n), null, new Rect(Border, Border, StressFace.Width0, StressFace.HeaderH));
         }
+
+        /// <summary>Text-free drawing below <see cref="NodeGraphView.LabelZoom"/>: labels are unreadable there.</summary>
+        public bool SupportsDetail(EDetailLevel level) => level == EDetailLevel.NoText;
 
         /// <summary>The selected edge over the unselected one: the same rounded rect in the selected color, one drawing for all.</summary>
         public Drawing? GetSelectionDrawing(object item) => SelectionDrawing;
