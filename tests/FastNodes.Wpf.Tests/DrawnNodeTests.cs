@@ -1500,5 +1500,43 @@ namespace FastNodes.Wpf.Tests
             Assert.True(f.Drawer.Draws >= before + f.Nodes.Count);
             Assert.Same(theme, f.Drawer.LastTheme);
         });
+
+        [Fact]
+        public void A_socket_added_to_a_drawn_node_wires_after_InvalidateNodeDrawing_and_a_removed_one_unwires() => Sta(f =>
+        {
+            var extra = new TSocket("in2");
+            f.Nodes[1].Inputs.Add(extra);
+            f.Links.Add(new TLink(f.Nodes[0].Outputs[0], extra));
+            f.Settle();
+            Assert.Equal(0, f.Editor.ConnectionCount); // the node was described before the socket existed
+
+            f.Editor.InvalidateNodeDrawing(f.Nodes[1]);
+            f.Settle();
+            Assert.Equal(0, f.Editor.RealizedNodeCount);
+            Assert.Equal(1, f.Editor.ConnectionCount);
+            var p = f.Editor.GetSocketPosition(extra)!.Value;
+            Assert.Equal(240 + TNodeDrawer.InCenter.X, p.X, 3);
+            Assert.Equal(40 + TNodeDrawer.InCenter.Y + 20, p.Y, 3);
+
+            f.Nodes[1].Inputs.Remove(extra);
+            f.Editor.InvalidateNodeDrawing(f.Nodes[1]);
+            f.Settle();
+            Assert.Equal(0, f.Editor.ConnectionCount);
+            Assert.Null(f.Editor.GetSocketPosition(extra));
+            Assert.NotNull(f.Editor.GetSocketPosition(f.Nodes[1].Inputs[0]));
+        });
+
+        [Fact]
+        public void A_socket_added_to_a_drawn_node_wires_when_the_node_reports_the_change() => Sta(f =>
+        {
+            var extra = new TSocket("in2");
+            f.Nodes[1].Inputs.Add(extra);
+            f.Links.Add(new TLink(f.Nodes[0].Outputs[0], extra));
+            f.Nodes[1].RaiseInputsChanged();
+            f.Settle();
+            Assert.Equal(0, f.Editor.RealizedNodeCount);
+            Assert.Equal(1, f.Editor.ConnectionCount);
+            Assert.Equal(40 + TNodeDrawer.InCenter.Y + 20, f.Editor.GetSocketPosition(extra)!.Value.Y, 3);
+        });
     }
 }

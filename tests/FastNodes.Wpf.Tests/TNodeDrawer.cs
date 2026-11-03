@@ -21,11 +21,14 @@ namespace FastNodes.Wpf.Tests
         public NodeLayout? Describe(object item)
         {
             var n = (TNode)item;
-            return new NodeLayout(new Vec(W + 2 * B, H + 2 * B), new[]
+            // Extra inputs stack below the first one, 20 apart.
+            var specs = new List<SocketSpec>();
+            for (int i = 0; i < n.Inputs.Count; i++)
             {
-                new SocketSpec(n.Inputs[0], ESocketDirection.Input, InCenter, 6),
-                new SocketSpec(n.Outputs[0], ESocketDirection.Output, OutCenter, 6),
-            });
+                specs.Add(new SocketSpec(n.Inputs[i], ESocketDirection.Input, InCenter + new Vec(0, i * 20), 6));
+            }
+            specs.Add(new SocketSpec(n.Outputs[0], ESocketDirection.Output, OutCenter, 6));
+            return new NodeLayout(new Vec(W + 2 * B, H + 2 * B), specs);
         }
 
         public void Draw(DrawingContext dc, object item, NodeDrawContext context)

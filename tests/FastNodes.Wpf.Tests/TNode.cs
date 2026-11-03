@@ -14,6 +14,7 @@ namespace FastNodes.Wpf.Tests
         public bool IsSelected { get => _isSelected; set { _isSelected = value; Raise(); } }
         public ObservableCollection<TSocket> Inputs { get; } = new ObservableCollection<TSocket> { new TSocket("in") };
         public ObservableCollection<TSocket> Outputs { get; } = new ObservableCollection<TSocket> { new TSocket("out") };
+        public void RaiseInputsChanged() => Raise(nameof(Inputs));
         private void Raise([CallerMemberName] string? n = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(n));
     }
 }

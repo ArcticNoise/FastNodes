@@ -155,13 +155,17 @@ namespace FastNodes
         /// <summary>Nodes shown by their drawing (no control, or a control not rendered yet).</summary>
         public int DrawnNodeCount => _shownCount;
 
-        /// <summary>Redraws one drawn item, or all of them. Call it when a change the item does not report alters its look.</summary>
+        /// <summary>
+        /// Describes and redraws one drawn item again, or all of them. Call it when a change the item does not report alters
+        /// its look, size or sockets, such as a port added to or removed from a collection.
+        /// </summary>
         public void InvalidateNodeDrawing(object? item = null)
         {
             if (item != null)
             {
                 if (_recByItem.TryGetValue(item, out var r))
                 {
+                    Redescribe(r);
                     MarkStale(r);
                 }
             }
@@ -169,6 +173,7 @@ namespace FastNodes
             {
                 foreach (var r in _recByItem.Values)
                 {
+                    Redescribe(r);
                     MarkStale(r);
                 }
             }
@@ -441,6 +446,70 @@ namespace FastNodes
 
         private bool IsDescribedSocket(SocketId id) => _describedSockets.Contains(id.Value);
 
+        /// <summary>
+        /// Asks the drawer for the item's layout again and brings the node's size and described sockets in line with it:
+        /// new sockets are added (their waiting connections resolve), gone ones are removed, kept ones take the new anchor.
+        /// A socket a realized element owns keeps its element anchor.
+        /// </summary>
+        private void Redescribe(NodeRec r)
+        {
+            if (r.FromSnapshot || NodeDrawer == null || !DrawingActive)
+            {
+                return;
+            }
+            var layout = NodeDrawer.Describe(r.Item);
+            if (layout == null)
+            {
+                return;
+            }
+            var keep = new HashSet<object>();
+            foreach (var spec in layout.Sockets)
+            {
+                keep.Add(spec.Identity);
+            }
+            foreach (int sv in new List<int>(_graph.SocketsOfNodeRaw(r.Id)))
+            {
+                var identity = _socketItems[sv];
+                if (identity != null && !keep.Contains(identity) && _describedSockets.Contains(sv))
+                {
+                    _describedSockets.Remove(sv);
+                    if (_sockets[sv] == null)
+                    {
+                        RemoveGraphSocket(new SocketId(sv), identity);
+                    }
+                }
+            }
+            r.Layout = layout;
+            foreach (var spec in layout.Sockets)
+            {
+                if (_socketIdByItem.TryGetValue(spec.Identity, out var sid) && _graph.GetSocketNode(sid) == r.Id)
+                {
+                    _describedSockets.Add(sid.Value);
+                    if (_sockets[sid.Value] == null)
+                    {
+                        RestoreSpecAnchor(sid);
+                    }
+                    continue;
+                }
+                sid = _graph.AddSocket(r.Id, spec.Direction, spec.Center, spec.Radius);
+                SetAt(_sockets, sid.Value, null);
+                SetAt(_socketItems, sid.Value, spec.Identity);
+                _socketIdByItem[spec.Identity] = sid;
+                _describedSockets.Add(sid.Value);
+                ResolveWaiting(spec.Identity);
+            }
+            if (r.C == null)
+            {
+                var b = _graph.GetNodeBounds(r.Id);
+                if (b.Width != layout.Size.X || b.Height != layout.Size.Y)
+                {
+                    _graph.SetNodeBounds(r.Id, new Box(b.X, b.Y, layout.Size.X, layout.Size.Y));
+                    RaiseGraphNodesChanged();
+                }
+            }
+            MarkAllConnectionsDirty();
+        }
+
         private void RestoreSpecAnchor(SocketId id)
         {
             var layout = RecOf(_graph.GetSocketNode(id))?.Layout;
@@ -491,12 +560,22 @@ namespace FastNodes
 
         private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
-            if (sender == null || !_recByItem.TryGetValue(sender, out var r) || r.C != null)
+            if (sender == null || !_recByItem.TryGetValue(sender, out var r))
             {
-                return; // a container binds it
+                return;
             }
             string? name = e.PropertyName;
             bool all = string.IsNullOrEmpty(name);
+            bool placement = !all && ((_locPath != null && name == _locPath.FirstName) || (_selPath != null && name == _selPath.FirstName));
+            if (!placement)
+            {
+                // Any other change may add or drop sockets or resize the node, realized or not.
+                Redescribe(r);
+            }
+            if (r.C != null)
+            {
+                return; // a container binds it
+            }
             if (_locPath != null && (all || name == _locPath.FirstName))
             {
                 var p = ReadLocation(sender);
