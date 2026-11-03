@@ -133,7 +133,8 @@ namespace FastNodes
         /// <summary>
         /// Below this zoom (and at or above <see cref="OverviewZoom"/>) a <see cref="NodeDrawer"/> that supports
         /// <see cref="EDetailLevel.NoText"/> through <see cref="INodeDetailDrawer"/> draws idle nodes without text. Hover, a near
-        /// socket or a selection then does not realize a node, as in the overview. 0 turns the level off.
+        /// socket or a selection then does not realize a node, as in the overview. With an <see cref="INodeOverviewDrawer"/>, a
+        /// node not imaged yet below this zoom shows its overview look until its image is ready. 0 turns both off.
         /// </summary>
         public double LabelZoom
         {
@@ -726,7 +727,7 @@ namespace FastNodes
 
             _wanted.Clear();
             double? next = _tracker.Collect(now, _wanted);
-            if (CurrentDetail != EDetailLevel.Full)
+            if (CurrentDetail != EDetailLevel.Full || PlaceholderActive)
             {
                 DropOverviewOnlyWants();
             }
@@ -1018,7 +1019,7 @@ namespace FastNodes
         }
 
         /// <summary>
-        /// Below <see cref="OverviewZoom"/> (or <see cref="LabelZoom"/> for a drawer that hides text) a hover, a near socket or a selection does not realize a node: its control draws
+        /// Below <see cref="OverviewZoom"/> (or <see cref="LabelZoom"/> for a drawer that hides text or shows placeholders) a hover, a near socket or a selection does not realize a node: its control draws
         /// the full look, so a band over overview nodes flashed their labels under the cursor (V on dffbc1d). The selection
         /// overlay still shows. A drag, focus or pinned node keeps its control.
         /// </summary>
@@ -1030,6 +1031,13 @@ namespace FastNodes
 
         /// <summary>Whether drawn nodes show the <see cref="INodeOverviewDrawer"/> look at the current zoom.</summary>
         private bool OverviewActive => NodeDrawer is INodeOverviewDrawer && _ctl.Viewport.Zoom < OverviewZoom;
+
+        /// <summary>
+        /// Below <see cref="LabelZoom"/> a drawn node that is not an image yet shows the <see cref="INodeOverviewDrawer"/> look
+        /// until <see cref="CacheDrawn"/> images it within its budget. Full vectors there cost the first frame of a 10 000-node
+        /// pan at zoom 0.2 about 1.4 s, and vectors kept 110-170 ms frames (3d32fb7, 7363e91).
+        /// </summary>
+        private bool PlaceholderActive => NodeDrawer is INodeOverviewDrawer && _ctl.Viewport.Zoom < LabelZoom && DrawnImageScale() != null;
 
         /// <summary>The detail level drawn nodes show at the current zoom.</summary>
         private EDetailLevel CurrentDetail
@@ -1109,7 +1117,7 @@ namespace FastNodes
                 {
                     dc.DrawImage(r.Snapshot, r.SnapshotRect);
                 }
-                else if (overview)
+                else if (overview || (imageAt == null && PlaceholderActive))
                 {
                     ((INodeOverviewDrawer)NodeDrawer!).DrawOverview(dc, r.Item, ctx);
                 }

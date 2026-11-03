@@ -848,6 +848,43 @@ namespace FastNodes.Wpf.Tests
         }, nodes: 3);
 
         [Fact]
+        public void Below_the_label_zoom_nodes_show_the_overview_look_until_their_image_is_ready() => Sta(f =>
+        {
+            var drawer = new TOverviewDrawer();
+            f.Editor.NodeDrawer = drawer;
+            f.Editor.NodeCacheMinVisible = 1;
+            f.Editor.LabelZoom = 0.6;
+            f.Editor.Zoom = 0.5;
+            f.Settle(); Wait(600); f.Settle();
+            int full = drawer.Inner.Draws, before = drawer.Overviews;
+            for (int i = 0; i < 3; i++)
+            {
+                f.Nodes.Add(new TNode { Position = new Point(400 + i * 200, 300) });
+            }
+            f.Settle();
+            Assert.True(drawer.Overviews - before >= 3, "the first show drew full vectors, not placeholders");
+            Wait(600); f.Settle();
+            Assert.True(drawer.Inner.Draws - full >= 3, "the placeholders were not imaged with the full look");
+            Assert.True(f.Editor.Diagnostics.NodeImageDraws >= 3);
+            int overviews = drawer.Overviews;
+            Wait(300); f.Settle();
+            Assert.Equal(overviews, drawer.Overviews); // imaged nodes stay images
+        }, nodes: 3);
+
+        [Fact]
+        public void Without_node_images_below_the_label_zoom_nodes_keep_full_vectors() => Sta(f =>
+        {
+            var drawer = new TOverviewDrawer();
+            f.Editor.NodeDrawer = drawer;
+            f.Editor.CacheNodes = false;
+            f.Editor.LabelZoom = 0.6;
+            f.Editor.Zoom = 0.5;
+            f.Settle(); Wait(300); f.Settle();
+            Assert.Equal(0, drawer.Overviews);
+            Assert.True(drawer.Inner.Draws >= 3);
+        }, nodes: 3);
+
+        [Fact]
         public void Zoomed_out_drawn_nodes_draw_as_one_image_that_matches_the_vector_drawing() => Sta(f =>
         {
             // Perf guard (03bd1c5): at each new zoom the render thread re-realized node text and pens, about 160 ms a zoom-out
