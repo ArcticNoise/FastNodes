@@ -362,8 +362,13 @@ namespace FastNodes
 
         private readonly List<TileKey> _tileProbe = new List<TileKey>();
 
-        /// <summary>Opacity of a tile hidden behind <paramref name="prev"/>: cached before the reveal only at the same scale.</summary>
-        private static double HiddenOpacity(TileLevel level, TileLevel prev) => level.Scale == prev.Scale ? HiddenTileOpacity : 0;
+        /// <summary>
+        /// Opacity of a tile hidden behind <paramref name="prev"/>. At the same scale, or once no zoom is settling (<paramref name="settled"/>), it caches as it
+        /// is drawn: a level that finished behind the old one while the view panned revealed 44 never-cached tiles at once, one
+        /// 1.4 s render frame (10k pan@0.2). Mid-zoom a hidden level at another scale stays at 0: caching those cost zoom-out
+        /// frames (Task E).
+        /// </summary>
+        private static double HiddenOpacity(TileLevel level, TileLevel prev, bool settled) => level.Scale == prev.Scale || settled ? HiddenTileOpacity : 0;
 
         private void Reveal(TileLevel level)
         {
@@ -536,7 +541,7 @@ namespace FastNodes
             // caching them cost zoom-out frames (Task E, 6 runs: p95 43.3-57.2 ms at 1/512, 42.0-48.6 at 0).
             if (!level.Revealed && _tilePrev != null && CoversBox(_tilePrev, box))
             {
-                visual.Opacity = HiddenOpacity(level, _tilePrev);
+                visual.Opacity = HiddenOpacity(level, _tilePrev, !ZoomSettling);
             }
             if (level.Tiles.TryGetValue(k, out var old))
             {

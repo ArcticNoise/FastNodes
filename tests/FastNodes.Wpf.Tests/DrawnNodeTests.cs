@@ -646,16 +646,20 @@ namespace FastNodes.Wpf.Tests
         }, nodes: 3);
 
         [Fact]
-        public void Only_a_level_rebuilt_at_the_same_scale_caches_its_hidden_tiles()
+        public void Mid_zoom_only_a_level_rebuilt_at_the_same_scale_caches_its_hidden_tiles()
         {
             // Perf guard (Task E): caching a zoom level's hidden tiles cost zoom-out frames. A level rebuilt behind a rebased one
             // still caches them, or its reveal rasterizes them all in one render frame (run D: 250 ms after a select-all drop).
+            // Once settled every hidden tile caches: a level finished behind the old one during a pan revealed 44 uncached
+            // tiles in one 1.4 s frame (10k pan@0.2).
             var lt = typeof(NodeGraphView).GetNestedType("TileLevel", BindingFlags.NonPublic)!;
             var m = typeof(NodeGraphView).GetMethod("HiddenOpacity", BindingFlags.NonPublic | BindingFlags.Static)!;
             object L(double s) => Activator.CreateInstance(lt, s)!;
-            Assert.Equal(1.0 / 512, (double)m.Invoke(null, new[] { L(1), L(1) })!);
-            Assert.Equal(0.0, (double)m.Invoke(null, new[] { L(0.5), L(1) })!);
-            Assert.Equal(0.0, (double)m.Invoke(null, new[] { L(2), L(1) })!);
+            Assert.Equal(1.0 / 512, (double)m.Invoke(null, new[] { L(1), L(1), false })!);
+            Assert.Equal(0.0, (double)m.Invoke(null, new[] { L(0.5), L(1), false })!);
+            Assert.Equal(0.0, (double)m.Invoke(null, new[] { L(2), L(1), false })!);
+            Assert.Equal(1.0 / 512, (double)m.Invoke(null, new[] { L(0.5), L(1), true })!);
+            Assert.Equal(1.0 / 512, (double)m.Invoke(null, new[] { L(2), L(1), true })!);
         }
 
         [System.Runtime.InteropServices.DllImport("user32.dll")]
