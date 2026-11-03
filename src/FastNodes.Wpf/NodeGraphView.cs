@@ -837,7 +837,12 @@ namespace FastNodes
             }
             var id = c.Id.Value;
             var b = _graph.GetNodeBounds(id);
+            bool resized = b.Width != size.Width || b.Height != size.Height;
             _graph.SetNodeBounds(id, new Box(b.X, b.Y, size.Width, size.Height));
+            if (resized)
+            {
+                RaiseGraphNodesChanged();
+            }
             if (c.SizedFrame < 0)
             {
                 c.SizedFrame = _frame;

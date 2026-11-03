@@ -95,15 +95,13 @@ namespace FastNodes
             {
                 oldView.ViewportChanged -= OnViewportChanged;
                 oldView.NodesMoved -= OnNodesMoved;
-                oldView.NodeAdded -= OnNodesChanged;
-                oldView.NodeRemoved -= OnNodesChanged;
+                oldView.GraphNodesChanged -= OnGraphNodesChanged;
             }
             if (newView != null)
             {
                 newView.ViewportChanged += OnViewportChanged;
                 newView.NodesMoved += OnNodesMoved;
-                newView.NodeAdded += OnNodesChanged;
-                newView.NodeRemoved += OnNodesChanged;
+                newView.GraphNodesChanged += OnGraphNodesChanged;
             }
             Refresh();
         }
@@ -119,8 +117,10 @@ namespace FastNodes
 
         private void OnNodesMoved(object? sender, NodeDragEventArgs e) => Refresh();
 
-        // Only drops the cache: a burst of adds or removes still rebuilds once, at the next render.
-        private void OnNodesChanged(object? sender, GraphItemEventArgs e) => Refresh();
+        // Follows the graph, not the item events: a new ItemsSource reaches the graph a frame after NodeAdded, and a
+        // templated node (a subgraph, say) joins with a zero size and gets its real one once its container is measured.
+        // Only drops the cache, so a burst still rebuilds once, at the next render.
+        private void OnGraphNodesChanged(object? sender, EventArgs e) => Refresh();
 
         private void EnsureNodes()
         {

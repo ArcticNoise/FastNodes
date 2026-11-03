@@ -38,6 +38,14 @@ namespace FastNodes
         /// <summary>The selected nodes or connections changed; read them with <see cref="GetSelectedItems"/>.</summary>
         public event EventHandler? SelectionChanged;
 
+        /// <summary>
+        /// The view's graph gained, lost or resized a node. Raised when the graph changes, which for a new ItemsSource is
+        /// a frame after <see cref="NodeAdded"/>, and for a templated node again once its container is measured.
+        /// </summary>
+        internal event EventHandler? GraphNodesChanged;
+
+        private void RaiseGraphNodesChanged() => GraphNodesChanged?.Invoke(this, EventArgs.Empty);
+
         /// <summary><see cref="Zoom"/> or <see cref="ViewportOffset"/> changed.</summary>
         public event EventHandler? ViewportChanged;
 

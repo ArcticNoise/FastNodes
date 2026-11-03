@@ -357,6 +357,7 @@ namespace FastNodes
             r = new NodeRec { Id = id, Item = item, Layout = layout };
             SetAt(_recs, id.Value, r);
             _recByItem[item] = r;
+            RaiseGraphNodesChanged();
             if (layout != null)
             {
                 foreach (var spec in layout.Sockets)
@@ -435,6 +436,7 @@ namespace FastNodes
             }
             _graph.RemoveNode(id);
             _cullDirty = true;
+            RaiseGraphNodesChanged();
         }
 
         private bool IsDescribedSocket(SocketId id) => _describedSockets.Contains(id.Value);

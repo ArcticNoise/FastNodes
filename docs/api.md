@@ -436,7 +436,7 @@ and `GroupHeaderAt(Point world)` query groups. Call `InvalidateGroups()` after b
 ```
 
 `NodeGraphMinimap` shows node boxes and the visible area; click or drag to pan. Properties: `Target`, `NodeBrush`,
-`Background`, `ViewportPen`. Node boxes rebuild after nodes are added, removed or dragged; call `Refresh()` after
+`Background`, `ViewportPen`. Node boxes rebuild after nodes are added, removed, dragged or resized by their containers; call `Refresh()` after
 other edits, such as moving nodes from code. `MinimapToWorld(Point)`, `PanTo(Point)` and `WorldArea` map between
 the two.
 
