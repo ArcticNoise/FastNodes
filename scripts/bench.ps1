@@ -28,7 +28,11 @@ param(
     [string]$Root = 'C:\Users\ArcticNoise\FastNodes\bench',
     [string[]]$Commits = @('2b74af9', '5d0c3bf', 'b67ac2e', 'a89cadf', 'a8fffe5'),
     [int]$Repeats = 5,
-    [int]$BigRepeats = 3
+    [int]$BigRepeats = 3,
+    # Extra 10k ops, e.g. 'pan@0.2' pans after zooming to 0.2 about the center.
+    [string[]]$BigExtra = @(),
+    # When set, run only these ops (from either plan), e.g. -Only band,pan@0.2.
+    [string[]]$Only = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -43,6 +47,14 @@ $SummaryFile = Join-Path $Root 'summary.md'
 # 'offdrag' = select all then drag off screen, 'band' = rubber-band, 'rdrag' = drag right part past the edge.
 $SmallOps = @('drag1', 'drag', 'offdrag', 'band', 'zoomin', 'zoomout', 'rdrag', 'pan')
 $BigOps = @('drag1', 'pan')
+$BigExtra = @($BigExtra | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+$Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+$BigOps = @($BigOps + $BigExtra)
+if ($Only.Count -gt 0)
+{
+    $SmallOps = @($SmallOps | Where-Object { $Only -contains $_ })
+    $BigOps = @($BigOps | Where-Object { $Only -contains $_ })
+}
 
 function Write-Atomic([string]$Path, [string]$Text)
 {
@@ -445,7 +457,7 @@ switch ($PSCmdlet.ParameterSetName)
             exit 3
         }
         New-Item -ItemType Directory $Root -Force | Out-Null
-        $argList = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Run -Root `"$Root`" -Commits $($Commits -join ',') -Repeats $Repeats -BigRepeats $BigRepeats"
+        $argList = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Run -Root `"$Root`" -Commits $($Commits -join ',') -Repeats $Repeats -BigRepeats $BigRepeats -BigExtra '$($BigExtra -join ',')' -Only '$($Only -join ',')'"
         # Created through WMI so the runner is not a child of this shell and survives its exit.
         $r = Invoke-CimMethod Win32_Process -MethodName Create -Arguments @{ CommandLine = "powershell.exe -WindowStyle Hidden $argList" }
         Write-Host "Started runner PID $($r.ProcessId) (rc $($r.ReturnValue)). Poll with: scripts\bench.ps1 -Status"
