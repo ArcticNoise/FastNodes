@@ -1,10 +1,43 @@
 using System.Windows;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace FastNodes.Wpf.Tests
 {
     public class AutoLayoutTests
     {
+        private readonly ITestOutputHelper _out;
+
+        public AutoLayoutTests(ITestOutputHelper output) => _out = output;
+
+        [Theory]
+        [InlineData(500)]
+        [InlineData(10_000)]
+        public void Times_a_whole_graph_layout(int count)
+        {
+            string line = "";
+            TEditor.Run(f =>
+            {
+                var rng = new System.Random(1);
+                for (int i = 0; i < count * 2; i++)
+                {
+                    int a = rng.Next(count), b = rng.Next(count);
+                    if (a != b)
+                    {
+                        f.Links.Add(new TLink(f.Nodes[a].Outputs[0], f.Nodes[b].Inputs[0]));
+                    }
+                }
+                f.Settle();
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                Assert.True(f.Editor.AutoLayout());
+                sw.Stop();
+                double call = sw.Elapsed.TotalMilliseconds;
+                f.Settle();
+                line = System.FormattableString.Invariant($"VIEWLAYOUT {count} nodes / {f.Links.Count} links: AutoLayout() {call:F1} ms");
+            }, nodes: count);
+            _out.WriteLine(line);
+        }
+
         [Fact]
         public void Lays_out_along_the_links_in_one_undo_batch() => TEditor.Run(f =>
         {

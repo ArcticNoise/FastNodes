@@ -115,18 +115,20 @@ namespace FastNodes
             return edges;
         }
 
-        // The same paths a drag writes: a container's Location (bound to the item), else the item's location member.
+        // The same paths a drag writes: a container's Location (bound to the item) and, for a drawn node (realized or
+        // not), the item's location member.
         private void WriteLocation(NodeId id, Point p)
         {
             var c = ContainerOf(id);
             if (c != null)
             {
                 c.Location = p;
-                _graph.MoveNode(id, p.ToVec());
-                return;
             }
             _graph.MoveNode(id, p.ToVec());
-            MoveDrawn(id);
+            if (RecOf(id) != null)
+            {
+                MoveDrawn(id);
+            }
         }
     }
 }
