@@ -20,6 +20,7 @@ sample project that was compiled against the library; they use the view models f
 - [Custom gestures](#custom-gestures)
 - [Groups](#groups)
 - [Minimap](#minimap)
+- [Auto layout](#auto-layout)
 - [Serialization](#serialization)
 - [Performance notes](#performance-notes)
 
@@ -89,7 +90,7 @@ is a full control in every frame, so keep the limit small. `IsNodeLive(item)` an
 | `ConnectionAdded`, `ConnectionRemoved` | `GraphItemEventArgs.Item`, for `ConnectionsSource` |
 | `DragStarted` | `NodeDragEventArgs` (`Items`, `From`, `To`, `Cancelled`); raised once a drag passes the threshold |
 | `DragCompleted` | the drag ended, dropped or cancelled |
-| `NodesMoved` | the drag dropped the nodes at new positions; not raised for a cancelled drag |
+| `NodesMoved` | the drag dropped the nodes at new positions, or `AutoLayout()` moved them; not raised for a cancelled drag |
 | `SelectionChanged` | read `GetSelectedItems()` and `GetSelectedConnections()` |
 | `ViewportChanged` | `Zoom` or `ViewportOffset` changed |
 | `GroupMoved` | `GroupMovedEventArgs` (`Group`, `Offset`) |
@@ -184,12 +185,13 @@ view as target.
 | `NodeGraphCommands.FitToSelection` | | `FitToSelection()` |
 | `NodeGraphCommands.FitToContent` | | `FitToContent()` |
 | `NodeGraphCommands.ClearSelection` | | `ClearSelection()` |
+| `NodeGraphCommands.AutoLayout` | Ctrl+L | `AutoLayout()`: the selection when two or more nodes are selected, else every node |
 
 ```csharp
 NodeGraphCommands.FitToContent.Execute(null, view);
 ```
 
-Cut, Paste, Duplicate and Delete run inside an undo batch.
+Cut, Paste, Duplicate, Delete and Auto layout run inside an undo batch.
 
 ## Viewport helpers
 
@@ -430,6 +432,46 @@ and `GroupHeaderAt(Point world)` query groups. Call `InvalidateGroups()` after b
 `Background`, `ViewportPen`. Node boxes rebuild after nodes are added, removed or dragged; call `Refresh()` after
 other edits, such as moving nodes from code. `MinimapToWorld(Point)`, `PanTo(Point)` and `WorldArea` map between
 the two.
+
+## Auto layout
+
+```csharp
+view.AutoLayout();                       // every node, keeps the content's top-left corner
+view.AutoLayout(selectedOnly: true);     // only the selection, placed at its old top-left corner
+view.AutoLayout(options: new LayoutOptions { LayerSpacing = 120, NodeSpacing = 20 });
+```
+
+`AutoLayout` arranges nodes in layers so that connections flow left to right (Sugiyama style):
+
+1. Cycles are broken by reversing back edges found by a depth-first walk; self loops are ignored.
+2. Layers come from the longest path; a source node moves right to just before its nearest successor.
+3. Barycenter sweeps (down, then up; `LayoutOptions.Sweeps`, default 4) reorder each layer, and the order with the
+   fewest crossings between adjacent layers is kept.
+4. Each layer becomes a column as wide as its widest node plus `LayerSpacing` (default 80). Inside a column, nodes
+   keep their order and at least `NodeSpacing` (default 30) between them, and move toward the mean height of their
+   neighbors. Nodes never overlap.
+
+Edges that span several layers get no dummy nodes, so a long wire can pass behind a node in a middle column. The
+result depends only on the node sizes, the connections and the node order in `ItemsSource`; the same graph gives
+the same layout. With `selectedOnly`, only connections among the selected nodes count and the result can cover
+unselected nodes.
+
+The location writes form one `UndoBatch.Layout` batch on `UndoSink`, go through the same paths as a drag (container
+`Location` and `NodeLocationPath`), and raise `NodesMoved` with the old and new positions. `AutoLayout` returns
+false when fewer than two nodes take part.
+
+The algorithm is also available without a view: `LayeredLayout.Arrange(sizes, edges, options)` in FastNodes.Core
+takes node sizes and `LayoutEdge(source, target)` index pairs and returns top-left positions starting at (0, 0).
+
+Measured on the development PC (Release, median of 5 calls after a warm-up, SyntheticGraph):
+
+| Graph | `LayeredLayout.Arrange` |
+|---|---|
+| 500 nodes / 5 000 links | 1.6 ms |
+| 10 000 nodes / 100 000 links | 32.3 ms |
+
+`NodeGraphView.AutoLayout()` with drawn nodes, including the location writes, one call: 8.8 ms for 500 nodes /
+998 links and 152 ms for 10 000 nodes / 19 998 links.
 
 ## Serialization
 

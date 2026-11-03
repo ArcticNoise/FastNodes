@@ -14,7 +14,7 @@ A fast node editor control for WPF. Bring your own view models, templates, style
 * [Getting started](docs/getting-started.md): install, build, a first editor, a node drawer.
 * [API guide](docs/api.md): detail levels, live editors, events and undo, hit testing, context menus, commands,
   viewport, connection styling and validation, badges and themes, wire routing, copy and paste, custom tools,
-  groups, minimap, serialization, performance notes.
+  groups, minimap, auto layout, serialization, performance notes.
 
 ## Layout
 
@@ -114,6 +114,7 @@ The [API guide](docs/api.md) covers each feature with examples. Summary:
 | Decor | `NodeTheme` (inherited attached), `NodeBadgeDrawer`, `InvalidateNodeBadge()`, `ConnectionStyler`, `InvalidateConnectionStyles()`, `WireRouter`, `InvalidateWireRoutes()`, `GroupsSource`, `GroupDrawer`, `GroupHeaderHeight`, `InvalidateGroups()` |
 | Rules and undo | `ConnectionValidator`, `PendingRejectReason`, `GetConnectionCount()`, `UndoSink`, `CopyCommand`, `CutCommand`, `PasteCommand`, `DuplicateCommand`, `UndoCommand`, `RedoCommand`, `ClipboardFormat`, `DeleteSelection()` |
 | Query | `HitTest()`, `NodesIn()`, `GetNodeBounds()`, `ContentBounds`, `CopyNodeBounds()`, `GetSelectedItems()`, `GetSelectedConnections()`, `GetInnerConnections()`, `GetGroupNodes()`, `GroupHeaderAt()`, `GetContextMenu()`, `LastContextWorldPoint`, `InteractionTools` |
+| Layout | `AutoLayout(selectedOnly, options)`, `NodeGraphCommands.AutoLayout` (Ctrl+L), `LayoutOptions`; Core: `LayeredLayout.Arrange()` |
 | Viewport helpers | `CenterOn()`, `CenterOnPoint()`, `ZoomTo()`, `FitToSelection()`, `FitToContent()` |
 | Diagnostics | `NodeCount`, `ConnectionCount`, `DrawnConnectionCount`, `LiveConnectionCount`, `VisibleNodeCount`, `PendingNodeCount`, `LastConnectionRenderMilliseconds`, `Mode`, `GetSocketPosition(socketItem)`, `Diagnostics` (layout, arrange, socket and render counters; `Snapshot()`, `Reset()`) |
 
@@ -133,6 +134,7 @@ The [API guide](docs/api.md) covers each feature with examples. Summary:
 | Click connection, then Delete | disconnect |
 | Delete / Backspace | delete selected nodes via `DeleteNodesCommand` |
 | Ctrl+A, Escape | select all, cancel the current gesture |
+| Ctrl+L | auto layout (the selection, or every node) |
 | Right or middle drag | pan |
 | Wheel | zoom around the cursor |
 
