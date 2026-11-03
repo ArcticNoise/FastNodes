@@ -457,7 +457,16 @@ switch ($PSCmdlet.ParameterSetName)
             exit 3
         }
         New-Item -ItemType Directory $Root -Force | Out-Null
-        $argList = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Run -Root `"$Root`" -Commits $($Commits -join ',') -Repeats $Repeats -BigRepeats $BigRepeats -BigExtra '$($BigExtra -join ',')' -Only '$($Only -join ',')'"
+        $argList = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Run -Root `"$Root`" -Commits $($Commits -join ',') -Repeats $Repeats -BigRepeats $BigRepeats"
+        # powershell -File keeps single quotes, so pass these bare (they hold no spaces) and only when set.
+        if ($BigExtra.Count -gt 0)
+        {
+            $argList += " -BigExtra $($BigExtra -join ',')"
+        }
+        if ($Only.Count -gt 0)
+        {
+            $argList += " -Only $($Only -join ',')"
+        }
         # Created through WMI so the runner is not a child of this shell and survives its exit.
         $r = Invoke-CimMethod Win32_Process -MethodName Create -Arguments @{ CommandLine = "powershell.exe -WindowStyle Hidden $argList" }
         Write-Host "Started runner PID $($r.ProcessId) (rc $($r.ReturnValue)). Poll with: scripts\bench.ps1 -Status"
