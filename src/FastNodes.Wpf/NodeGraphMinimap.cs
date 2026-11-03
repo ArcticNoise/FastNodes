@@ -8,7 +8,8 @@ namespace FastNodes
 {
     /// <summary>
     /// Opt-in overview of a <see cref="NodeGraphView"/>: node boxes, the visible area, and click or drag to pan.
-    /// Node boxes are cached and rebuilt when nodes move or the node count changes; call <see cref="Refresh"/> after other edits.
+    /// Node boxes are cached and rebuilt lazily, once per render, after nodes are added, removed or dragged; call <see cref="Refresh"/> after
+    /// other edits, such as moving nodes from code.
     /// </summary>
     public sealed class NodeGraphMinimap : FrameworkElement
     {
@@ -94,11 +95,15 @@ namespace FastNodes
             {
                 oldView.ViewportChanged -= OnViewportChanged;
                 oldView.NodesMoved -= OnNodesMoved;
+                oldView.NodeAdded -= OnNodesChanged;
+                oldView.NodeRemoved -= OnNodesChanged;
             }
             if (newView != null)
             {
                 newView.ViewportChanged += OnViewportChanged;
                 newView.NodesMoved += OnNodesMoved;
+                newView.NodeAdded += OnNodesChanged;
+                newView.NodeRemoved += OnNodesChanged;
             }
             Refresh();
         }
@@ -113,6 +118,9 @@ namespace FastNodes
         }
 
         private void OnNodesMoved(object? sender, NodeDragEventArgs e) => Refresh();
+
+        // Only drops the cache: a burst of adds or removes still rebuilds once, at the next render.
+        private void OnNodesChanged(object? sender, GraphItemEventArgs e) => Refresh();
 
         private void EnsureNodes()
         {

@@ -45,6 +45,24 @@ namespace FastNodes.Wpf.Tests
         });
 
         [Fact]
+        public void A_burst_of_adds_and_removes_rebuilds_once_without_Refresh() => TEditor.Run(f =>
+        {
+            var m = Attach(f);
+            _ = m.WorldArea;
+            int built = m.Rebuilds;
+            for (int i = 0; i < 20; i++)
+            {
+                f.Nodes.Add(new TNode { Position = new Point(1000 + i * 10, 900) });
+            }
+            f.Nodes.RemoveAt(0);
+            f.Settle();
+            var area = m.WorldArea;
+            Assert.Equal(built + 1, m.Rebuilds);
+            Assert.Equal(f.Editor.ContentBounds, area);
+            Assert.True(area.Bottom > 900);
+        });
+
+        [Fact]
         public void Without_a_target_nothing_is_mapped() => TEditor.Run(_ =>
         {
             Assert.Null(new NodeGraphMinimap().MinimapToWorld(new Point(1, 1)));
