@@ -1,0 +1,459 @@
+# API guide
+
+Every member named here is public in `src/FastNodes.Wpf` or `src/FastNodes.Core`. The code samples are taken from a
+sample project that was compiled against the library; they use the view models from
+[Getting started](getting-started.md) (`NodeVM`, `SocketVM`, `ConnectionVM`, `GraphVM`). `view` is a
+`NodeGraphView`.
+
+- [Drawn nodes and detail levels](#drawn-nodes-and-detail-levels)
+- [Live editors](#live-editors)
+- [Events and undo](#events-and-undo)
+- [Hit testing and queries](#hit-testing-and-queries)
+- [Context menus](#context-menus)
+- [Routed commands](#routed-commands)
+- [Viewport helpers](#viewport-helpers)
+- [Connection styles](#connection-styles)
+- [Connection rules](#connection-rules)
+- [Badges and NodeTheme](#badges-and-nodetheme)
+- [Wire routing](#wire-routing)
+- [Copy and paste](#copy-and-paste)
+- [Custom gestures](#custom-gestures)
+- [Groups](#groups)
+- [Minimap](#minimap)
+- [Serialization](#serialization)
+- [Performance notes](#performance-notes)
+
+## Drawn nodes and detail levels
+
+`NodeDrawer` (`INodeDrawer`) draws nodes that have no control; see
+[Getting started](getting-started.md#draw-idle-nodes-with-inodedrawer). It needs `NodeLocationPath`;
+`NodeSelectedPath` is optional.
+
+```csharp
+public interface INodeDrawer
+{
+    NodeLayout? Describe(object item);
+    void Draw(DrawingContext dc, object item, NodeDrawContext context);
+}
+```
+
+`NodeDrawContext` gives `IsSelected`, `DetailLevel` (`EDetailLevel`), `PixelsPerDip`, `Theme` (the view's
+`NodeTheme`) and `IsConnected(object socketIdentity)`.
+
+Zoomed out, text and sockets are too small to read but still cost rasterization. Two optional interfaces give the
+drawer cheaper looks:
+
+| Zoom | Drawer | Look |
+|---|---|---|
+| below `OverviewZoom` (default 0.16) | `INodeOverviewDrawer` | `DrawOverview(dc, item, context)`: a few shapes, no text, within the full drawing's bounds |
+| from `OverviewZoom` to below `LabelZoom` (default 0.3) | `INodeDetailDrawer` with `SupportsDetail(EDetailLevel.NoText)` true | `Draw` with `context.DetailLevel == EDetailLevel.NoText` |
+| otherwise | any | `Draw` with `EDetailLevel.Full` |
+
+`EDetailLevel` has `Full`, `NoText` and `Overview`. Setting `OverviewZoom` or `LabelZoom` to 0 turns that level off.
+In both reduced levels hover, a near socket or a selection does not create a control. With an
+`INodeOverviewDrawer`, a node not imaged yet below `LabelZoom` shows its overview look until its image is ready.
+
+`INodeSelectionDrawer.GetSelectionDrawing(item)` returns a frozen drawing painted over the unselected drawing while
+a node is selected, so a selection change redraws no node. Return the same instance for items that look alike.
+
+When to create controls:
+
+- `RealizeZoomThreshold`: at or above this zoom every node in view gets its control. Default: never.
+- `RealizeSelectedLimit` (16): selected nodes get controls while at most this many are selected.
+- `RealizeLingerMs` (400): how long a node keeps its control after its last reason ends.
+- `InvalidateNodeDrawing(item)` redraws one drawn item (null: all) after a change the item does not report.
+- `RealizedNodeCount`, `DrawnNodeCount` report the current split.
+
+## Live editors
+
+A node with an inline editor needs no call to be edited: hover creates its control and focus keeps it. To keep a node
+a live control for another reason, such as an animation:
+
+```csharp
+var first = vm.Nodes[0];
+if (!view.SetNodeLive(first, true))
+{
+    Console.WriteLine($"more than {view.RealizeLiveLimit} live nodes");
+}
+view.SetNodeLive(first, false);
+```
+
+`SetNodeLive(item, live)` returns false when `RealizeLiveLimit` (default 16) nodes are already live. Each live node
+is a full control in every frame, so keep the limit small. `IsNodeLive(item)` and `LiveNodeCount` read the state.
+
+## Events and undo
+
+| Event | Args |
+|---|---|
+| `NodeAdded`, `NodeRemoved` | `GraphItemEventArgs.Item`, an item joined or left `ItemsSource` |
+| `ConnectionAdded`, `ConnectionRemoved` | `GraphItemEventArgs.Item`, for `ConnectionsSource` |
+| `DragStarted` | `NodeDragEventArgs` (`Items`, `From`, `To`, `Cancelled`); raised once a drag passes the threshold |
+| `DragCompleted` | the drag ended, dropped or cancelled |
+| `NodesMoved` | the drag dropped the nodes at new positions; not raised for a cancelled drag |
+| `SelectionChanged` | read `GetSelectedItems()` and `GetSelectedConnections()` |
+| `ViewportChanged` | `Zoom` or `ViewportOffset` changed |
+| `GroupMoved` | `GroupMovedEventArgs` (`Group`, `Offset`) |
+| `ContextRequested` | `ContextRequestedEventArgs` (`Hit`, `Screen`, `Handled`) |
+| `CopyRequested`, `PasteRequested` | see [Copy and paste](#copy-and-paste) |
+
+```csharp
+view.NodesMoved += (s, e) => Console.WriteLine($"{e.Items.Count} nodes moved");
+view.SelectionChanged += (s, e) => Console.WriteLine($"{view.GetSelectedItems().Count} selected");
+view.ContextRequested += (s, e) =>
+{
+    if (e.Hit.Kind == EHitKind.Node)
+    {
+        Console.WriteLine($"menu for {((NodeVM)e.Hit.Node!).Title} at {e.Hit.World}");
+    }
+};
+```
+
+Undo stays in the view model. `UndoSink` (`IEditorUndoSink`) tells it which view-model changes belong to one
+gesture: the editor calls `BeginBatch(name)` before the first change and `EndBatch()` after the last, in pairs and
+never nested. `name` is one of the `UndoBatch` constants: `Move`, `Delete`, `Disconnect`, `Cut`, `Paste`,
+`Duplicate`, `Connect`.
+
+```csharp
+public sealed class UndoLog : IEditorUndoSink
+{
+    public List<string> Steps { get; } = new();
+    private string? _open;
+
+    public void BeginBatch(string name) => _open = name;
+
+    public void EndBatch()
+    {
+        Steps.Add(_open!);
+        _open = null;
+    }
+}
+```
+
+Ctrl+Z and Ctrl+Y run `UndoCommand` and `RedoCommand` with the routed command's parameter.
+
+## Hit testing and queries
+
+```csharp
+EditorHit hit = view.HitTest(new Point(100, 100));
+IReadOnlyList<object> inBox = view.NodesIn(new Rect(0, 0, 500, 500));
+Rect? bounds = view.GetNodeBounds(first);
+view.CenterOn(first);
+view.ZoomTo(new Rect(0, 0, 1000, 800));
+view.FitToSelection();
+view.FitToContent();
+Point world = view.ScreenToWorld(new Point(10, 10));
+Point screen = view.WorldToScreen(world);
+Rect visible = view.VisibleWorld;
+```
+
+- `HitTest(Point screen)` returns an `EditorHit`: `Kind` (`EHitKind.None`, `Node`, `Socket`, `Connection`), the
+  matching `Node`, `Socket` or `Connection` item, and the `World` point. It uses the tolerance of a press.
+- `NodesIn(Rect world)`, `GetNodeBounds(item)`, `ContentBounds`, `CopyNodeBounds(List<Rect>)`.
+- `GetSocketPosition(socketItem)` is a socket's world position, or null.
+- `GetSelectedItems()`, `GetSelectedConnections()`, `GetInnerConnections()` (connections whose two nodes are
+  selected), `SelectAll()`, `ClearSelection()`, `DeleteSelection()`.
+
+## Context menus
+
+A right click without a pan raises `ContextRequested` and then opens the menu for what was hit:
+
+| Property | Opened on | DataContext |
+|---|---|---|
+| `NodeContextMenu` | a node | the node item |
+| `SocketContextMenu` | a socket | the socket item |
+| `ConnectionContextMenu` | a connection | the connection item |
+| `CanvasContextMenu` | empty canvas | inherited |
+
+Set `e.Handled = true` in `ContextRequested` to show your own menu instead. `GetContextMenu(EditorHit)` returns the
+property that applies to a hit. `LastContextWorldPoint` is the world point of the last request, for an add-node
+or paste command run from the menu.
+
+## Routed commands
+
+`NodeGraphView` binds these commands; put them on menu items or buttons inside the view, or execute them with the
+view as target.
+
+| Command | Keys | What it does |
+|---|---|---|
+| `ApplicationCommands.Delete` | Delete, Backspace | `DeleteSelection()` |
+| `ApplicationCommands.SelectAll` | Ctrl+A | `SelectAll()` |
+| `ApplicationCommands.Copy`, `Cut` | Ctrl+C, Ctrl+X | `CopyRequested`, then `CopyCommand` / `CutCommand` with an `IList` of the selected node items |
+| `ApplicationCommands.Paste` | Ctrl+V | `PasteRequested`, then `PasteCommand` with the world `Point` (the pointer, else the view center) |
+| `ApplicationCommands.Undo`, `Redo` | Ctrl+Z, Ctrl+Y | `UndoCommand`, `RedoCommand` |
+| `NodeGraphCommands.Duplicate` | Ctrl+D | `DuplicateCommand` with an `IList` of the selected node items |
+| `NodeGraphCommands.FitToSelection` | | `FitToSelection()` |
+| `NodeGraphCommands.FitToContent` | | `FitToContent()` |
+| `NodeGraphCommands.ClearSelection` | | `ClearSelection()` |
+
+```csharp
+NodeGraphCommands.FitToContent.Execute(null, view);
+```
+
+Cut, Paste, Duplicate and Delete run inside an undo batch.
+
+## Viewport helpers
+
+`Zoom` and `ViewportOffset` bind TwoWay, within `MinZoom` and `MaxZoom`. Helpers:
+
+- `CenterOn(item)` pans so a node is centered, keeping the zoom; false for an unknown item.
+- `CenterOnPoint(Point world)`.
+- `ZoomTo(Rect world, double padding = 40)` fits a world rectangle.
+- `FitToSelection(double padding = 40)`, false when nothing is selected; `FitToContent(double padding = 40)`.
+- `ScreenToWorld`, `WorldToScreen`, `VisibleWorld`, and `ViewTransform` (read only).
+
+## Connection styles
+
+Connections are not elements. Style them with `ConnectionStroke`, `SelectedConnectionStroke`,
+`PendingConnectionStroke`, `RejectedConnectionStroke`, `ConnectionThickness`, `Curvature`, per item with
+`ConnectionStrokePath`, or per connection with an `IConnectionStyler`:
+
+```csharp
+public sealed class KindStyler : IConnectionStyler
+{
+    private static readonly Brush Float = Brushes.SkyBlue, Other = Brushes.Orange, Selected = Brushes.White;
+
+    public ConnectionStyle GetStyle(object connection, bool isSelected)
+    {
+        var c = (ConnectionVM)connection;
+        return new ConnectionStyle(isSelected ? Selected : c.Source.Kind == "float" ? Float : Other, isSelected ? 3 : 0);
+    }
+}
+```
+
+```csharp
+view.ConnectionStyler = new KindStyler();
+```
+
+`ConnectionStyle(Brush? stroke, double thickness = 0, DashStyle? dash = null)`. The styler is called whenever
+connection geometry is rebuilt, so it must be cheap, must not allocate, and must answer the same for the same inputs.
+Use frozen brushes. After its answers change call `InvalidateConnectionStyles()`.
+
+## Connection rules
+
+`ConnectCommand.CanExecute` is the basic rule. `ConnectionValidator` (`IConnectionValidator`) adds a reason, checked
+before the command:
+
+```csharp
+public sealed class KindValidator : IConnectionValidator
+{
+    private readonly NodeGraphView _view;
+
+    public KindValidator(NodeGraphView view) => _view = view;
+
+    public ConnectVerdict Validate(ConnectionRequest request)
+    {
+        var s = (SocketVM)request.Source;
+        var t = (SocketVM)request.Target;
+        if (s.Kind != t.Kind)
+        {
+            return ConnectVerdict.Reject($"{s.Kind} does not connect to {t.Kind}");
+        }
+        if (_view.GetConnectionCount(t) >= 1)
+        {
+            return ConnectVerdict.Reject("input already connected");
+        }
+        return ConnectVerdict.Allow;
+    }
+}
+```
+
+`ConnectVerdict.Allow` or `ConnectVerdict.Reject(reason)`. While a link is dragged over a rejected socket the
+reason is in `PendingRejectReason` (bindable, read only) and the socket's `DropState` is `Rejected`. The validator
+runs during the drag, so keep it cheap. `GetConnectionCount(socket)` supports max-links rules. `AllowCycles` is
+true by default.
+
+## Badges and NodeTheme
+
+`NodeBadgeDrawer` (`INodeBadgeDrawer`) paints validation state over drawn nodes in its own layer, so a badge change
+redraws no node. `GetBadge(item)` returns a drawing in node coordinates, or null. Share frozen drawings.
+
+```csharp
+public sealed class ErrorBadges : INodeBadgeDrawer
+{
+    private static readonly Drawing Error = MakeError();
+    public HashSet<object> Failing { get; } = new();
+
+    public Drawing? GetBadge(object item) => Failing.Contains(item) ? Error : null;
+
+    private static Drawing MakeError()
+    {
+        var d = new GeometryDrawing(Brushes.Red, null, new EllipseGeometry(new Point(150, 0), 6, 6));
+        d.Freeze();
+        return d;
+    }
+}
+```
+
+```csharp
+view.NodeBadgeDrawer = badges;
+badges.Failing.Add(node);
+view.InvalidateNodeBadge(node);   // null: ask again for every item
+```
+
+Realized nodes show their template, so bind the same state there too.
+
+`NodeTheme` is any object, such as a palette class or a resource dictionary. Drawers read it through
+`NodeDrawContext.Theme`. It is an inherited attached property, so node templates can bind to it:
+
+```xml
+<Border Background="{Binding (fn:NodeGraphView.NodeTheme).NodeBrush, RelativeSource={RelativeSource Self}}" />
+```
+
+`NodeGraphView.GetNodeTheme(element)` and `SetNodeTheme(element, value)` read and set it in code. Setting the
+property redraws every drawn node once. If you change a theme object in place, call `InvalidateNodeDrawing()`.
+
+## Wire routing
+
+`WireRouter` (`IWireRouter`) replaces the Bezier curve with a polyline. Drawing, culling, hit-testing and the pending
+link all use the returned points.
+
+```csharp
+public sealed class ElbowRouter : IWireRouter
+{
+    public Vec[]? Route(Vec source, Vec target)
+    {
+        double midX = (source.X + target.X) / 2;
+        return new[] { source, new Vec(midX, source.Y), new Vec(midX, target.Y), target };
+    }
+}
+```
+
+Return null for the default curve. Call `InvalidateWireRoutes()` when the routes change for another reason than
+moved nodes.
+
+## Copy and paste
+
+The editor does not know your data. Copy and Cut raise `CopyRequested` with the selected `Nodes`, the inner
+`Connections` and `IsCut`; put your serialized form in `Data`. Paste raises `PasteRequested` with `WorldPoint` and
+`Data`.
+
+```csharp
+view.ClipboardFormat = "MyApp.Nodes";
+view.CopyRequested += (s, e) => { e.Data = Serialize(e.Nodes, e.Connections); };
+view.PasteRequested += (s, e) => { if (e.Data is string text) { Deserialize(vm, text, e.WorldPoint); e.Handled = true; } };
+```
+
+With `ClipboardFormat` set, `Data` goes to and comes from the system clipboard under that format. With it null (the
+default) the editor stays off the clipboard. `Handled = true` means the handler did the work: the editor skips
+`CopyCommand` and `PasteCommand`, and for a cut deletes the selection as the Delete key does instead of running
+`CutCommand`.
+
+## Custom gestures
+
+`InteractionTools` is a list of `IInteractionTool`. On each press while idle, the tools are asked in order, before the
+built-in gestures; the first that accepts owns the gesture until `End`.
+
+```csharp
+public interface IInteractionTool
+{
+    bool TryBegin(HitResult hit, Vec world, EPointerButton button, EInputModifiers modifiers);
+    void Move(Vec world);
+    void End(Vec world, bool cancelled);
+}
+```
+
+```csharp
+public sealed class KnifeTool : IInteractionTool
+{
+    private readonly List<Vec> _path = new();
+
+    public bool TryBegin(HitResult hit, Vec world, EPointerButton button, EInputModifiers modifiers)
+    {
+        if (button != EPointerButton.Left || (modifiers & EInputModifiers.Control) == 0 || hit.Kind != EHitKind.None)
+        {
+            return false;
+        }
+        _path.Clear();
+        _path.Add(world);
+        return true;
+    }
+
+    public void Move(Vec world) => _path.Add(world);
+
+    public void End(Vec world, bool cancelled)
+    {
+        if (!cancelled)
+        {
+            _path.Add(world); // cut the connections the path crosses in the view model
+        }
+    }
+}
+```
+
+```csharp
+view.InteractionTools.Add(new KnifeTool());
+```
+
+`End` gets `cancelled = true` on Escape or lost capture. Tools draw their own feedback (for example in an adorner)
+and change the view model themselves. `HitResult` is a `FastNodes.Core` struct with `Kind` and the graph id of what
+was hit; convert a screen point with `view.HitTest` when you need the items.
+
+## Groups
+
+`GroupsSource` is a list of your group objects; `GroupDrawer` (`INodeGroupDrawer`) gives each one's world bounds and
+draws its frame below the connections.
+
+```csharp
+public sealed class GroupVM
+{
+    public Rect Bounds { get; set; }
+    public string Title { get; set; } = "";
+}
+
+public sealed class FrameDrawer : INodeGroupDrawer
+{
+    private static readonly Pen Edge = new Pen(Brushes.Gray, 1);
+
+    public Rect GetBounds(object group) => ((GroupVM)group).Bounds;
+
+    public Drawing? Draw(object group, Rect bounds) => new GeometryDrawing(null, Edge, new RectangleGeometry(bounds));
+}
+```
+
+```csharp
+view.GroupDrawer = new FrameDrawer();
+view.GroupsSource = groups;
+view.GroupMoved += (s, e) => { var g = (GroupVM)e.Group; g.Bounds = Rect.Offset(g.Bounds, e.Offset); view.InvalidateGroups(); };
+```
+
+Dragging the top band of a frame (`GroupHeaderHeight`, world units) drags the nodes fully inside it, then raises
+`GroupMoved`; the view model moves the group. A frame with no nodes inside drags on its own. `GetGroupNodes(group)`
+and `GroupHeaderAt(Point world)` query groups. Call `InvalidateGroups()` after bounds or looks change.
+
+## Minimap
+
+```xml
+<fn:NodeGraphMinimap Target="{Binding ElementName=Editor}" Width="200" Height="140" />
+```
+
+`NodeGraphMinimap` shows node boxes and the visible area; click or drag to pan. Properties: `Target`, `NodeBrush`,
+`Background`, `ViewportPen`. Node boxes rebuild after nodes are added, removed or dragged; call `Refresh()` after
+other edits, such as moving nodes from code. `MinimapToWorld(Point)`, `PanTo(Point)` and `WorldArea` map between
+the two.
+
+## Serialization
+
+FastNodes has no file format. The graph is your view model: save and load `Nodes`, `Connections` and groups with any
+serializer, and the editor follows `ItemsSource`, `ConnectionsSource` and `GroupsSource` changes. To save the view,
+store `Zoom` and `ViewportOffset`. Copy and paste use the same view-model serialization through `CopyRequested`
+and `PasteRequested`.
+
+## Performance notes
+
+- Use an `INodeDrawer` for large graphs. Add `INodeOverviewDrawer` and `INodeDetailDrawer` so zoomed-out nodes skip
+  text, and `INodeSelectionDrawer` so selection changes redraw no node.
+- Keep drawers, stylers, validators and routers cheap and allocation-free. Return shared frozen brushes, pens and
+  drawings.
+- Keep node templates flat: each element is paid for once per realized node. Keep `RealizeLiveLimit` and
+  `RealizeSelectedLimit` small.
+- `CullNodes`, `CacheNodes`, `ConnectionRendering` (`EConnectionRenderFeatures`) and `PaceLoad` control the render
+  paths; the defaults turn them on. See the Performance section of the [README](../README.md#performance) for how
+  they work.
+- `Diagnostics`, `DrawnConnectionCount`, `VisibleNodeCount`, `PendingNodeCount` and
+  `LastConnectionRenderMilliseconds` help you measure your own app. Measured numbers for the library are in
+  `docs/bench` and in the output of `verify/run-verification.ps1`.
+
+## License
+
+FastNodes is source-available under the custom [FastNodes License](../LICENSE): MIT-based, free to use in
+commercial applications, but the library itself may not be sold. See the README's License section.

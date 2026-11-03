@@ -7,6 +7,14 @@ A fast node editor control for WPF. Bring your own view models, templates, style
 * Viewport culling for connections (uniform grid spatial index) and, optionally, for nodes.
 * One `MatrixTransform` for pan and zoom. Wheel zoom keeps the point under the cursor fixed.
 * Interaction (drag, connect, disconnect, rubber band, pan, zoom, keys) is a platform neutral state machine in `FastNodes.Core`, covered by unit tests.
+* Idle nodes can be drawn instead of created as controls (`INodeDrawer`), with cheaper looks when zoomed out.
+
+## Documentation
+
+* [Getting started](docs/getting-started.md): install, build, a first editor, a node drawer.
+* [API guide](docs/api.md): detail levels, live editors, events and undo, hit testing, context menus, commands,
+  viewport, connection styling and validation, badges and themes, wire routing, copy and paste, custom tools,
+  groups, minimap, serialization, performance notes.
 
 ## Layout
 
@@ -91,6 +99,8 @@ A `Socket`'s identity is its `DataContext` (or `Item` if set). Connection items 
 
 ## Public API
 
+The [API guide](docs/api.md) covers each feature with examples. Summary:
+
 `NodeGraphView : ItemsControl`
 
 | Group | Members |
@@ -98,8 +108,13 @@ A `Socket`'s identity is its `DataContext` (or `Item` if set). Connection items 
 | Data | `ItemsSource`, `ItemTemplate`, `ItemTemplateSelector`, `ItemContainerStyle` (inherited); `ConnectionsSource`, `ConnectionSourcePath`, `ConnectionTargetPath`, `ConnectionStrokePath` |
 | Look | `ConnectionStroke`, `SelectedConnectionStroke`, `PendingConnectionStroke`, `RejectedConnectionStroke`, `ConnectionThickness` (world units), `Curvature`, `SelectionFill`, `SelectionStroke`, `GridSpacing` (0 = no grid), `GridBrush` (dot fill), `Background`, `Template` |
 | View | `Zoom`, `ViewportOffset` (both TwoWay), `MinZoom`, `MaxZoom`, `ViewTransform` (read only, bind a grid brush to it), `FitToContent()`, `ScreenToWorld()`, `WorldToScreen()`, `VisibleWorld` |
-| Behaviour | `ConnectCommand` (parameter `ConnectionRequest`, CanExecute is the rule and drives live drop feedback), `DisconnectCommand` (connection item), `DeleteNodesCommand` (list of node items), `AllowCycles`, `GridSnap`, `CullNodes`, `CacheNodes`, `NodeCacheMaxScale`, `ConnectionRendering` (flags: `Cache`, `Batch`, `LiveDragLayer`, `RigidDrag`, `GridLayer`, `SplitCached`; default all), `NodeGraphView.MaxCachePixels` (static, default 4096), `PaceLoad` (default on), `NodeGraphView.NodeCacheChangesPerFrame` (static, default 16), `NodeGraphView.ZoomSettleDelay` and `NodeGraphView.DragMergeDelay` (static) |
+| Behaviour | `ConnectCommand` (parameter `ConnectionRequest`, CanExecute is the rule and drives live drop feedback), `DisconnectCommand` (connection item), `DeleteNodesCommand` (list of node items), `AllowCycles`, `GridSnap`, `CullNodes`, `CacheNodes`, `NodeCacheMaxScale`, `ConnectionRendering` (flags: `Cache`, `Batch`, `LiveDragLayer`, `RigidDrag`, `GridLayer`, `SplitCached`, `Tiles`; default `All`), `NodeGraphView.MaxCachePixels` (static, default 4096), `PaceLoad` (default on), `NodeGraphView.NodeCacheChangesPerFrame` (static, default 16), `NodeGraphView.ZoomSettleDelay` and `NodeGraphView.DragMergeDelay` (static) |
 | Selection | `SelectAll()`, `ClearSelection()`, `NodeContainer.IsSelected` |
+| Drawn nodes | `NodeDrawer`, `NodeLocationPath`, `NodeSelectedPath`, `DrawIdleNodes`, `OverviewZoom` (0.16), `LabelZoom` (0.3), `RealizeZoomThreshold`, `RealizeLingerMs`, `RealizeSelectedLimit`, `InvalidateNodeDrawing()`, `SetNodeLive()`, `IsNodeLive()`, `RealizeLiveLimit`, `LiveNodeCount`, `RealizedNodeCount`, `DrawnNodeCount` |
+| Decor | `NodeTheme` (inherited attached), `NodeBadgeDrawer`, `InvalidateNodeBadge()`, `ConnectionStyler`, `InvalidateConnectionStyles()`, `WireRouter`, `InvalidateWireRoutes()`, `GroupsSource`, `GroupDrawer`, `GroupHeaderHeight`, `InvalidateGroups()` |
+| Rules and undo | `ConnectionValidator`, `PendingRejectReason`, `GetConnectionCount()`, `UndoSink`, `CopyCommand`, `CutCommand`, `PasteCommand`, `DuplicateCommand`, `UndoCommand`, `RedoCommand`, `ClipboardFormat`, `DeleteSelection()` |
+| Query | `HitTest()`, `NodesIn()`, `GetNodeBounds()`, `ContentBounds`, `CopyNodeBounds()`, `GetSelectedItems()`, `GetSelectedConnections()`, `GetInnerConnections()`, `GetGroupNodes()`, `GroupHeaderAt()`, `GetContextMenu()`, `LastContextWorldPoint`, `InteractionTools` |
+| Viewport helpers | `CenterOn()`, `CenterOnPoint()`, `ZoomTo()`, `FitToSelection()`, `FitToContent()` |
 | Diagnostics | `NodeCount`, `ConnectionCount`, `DrawnConnectionCount`, `LiveConnectionCount`, `VisibleNodeCount`, `PendingNodeCount`, `LastConnectionRenderMilliseconds`, `Mode`, `GetSocketPosition(socketItem)`, `Diagnostics` (layout, arrange, socket and render counters; `Snapshot()`, `Reset()`) |
 
 `NodeContainer : ContentControl` has `Location` (TwoWay), `IsSelected` (TwoWay), `IsDragging` (read only), visual states `Selected/Unselected` and `Dragging/Idle`, and `InvalidateSocketAnchors()` for layouts that move sockets without re-arranging them.
@@ -127,7 +142,7 @@ Connections are not elements, by design: thousands of `Path` elements are the ma
 
 ## Performance
 
-Core micro benchmarks (Linux, .NET 8, BenchmarkDotNet) are in `docs/bench`. Every hot path allocates 0 bytes.
+Core micro benchmarks (Linux, .NET 8, BenchmarkDotNet) are in `docs/bench`. The `Allocated` column of each report is the measured allocation per call.
 Real frame times need Windows. Run `verify/run-verification.ps1`; it writes `perf-summary.md` with explicit budgets.
 
 What keeps frames cheap:
@@ -135,9 +150,9 @@ What keeps frames cheap:
 - Pan and zoom change one `MatrixTransform`. No node is measured or arranged.
 - Moving a node arranges only that node. The node panel does not re-arrange its other children.
 - Socket positions are cached relative to their node and recomputed only when the node's layout changes.
-- Nodes render through a `BitmapCache` at the current zoom (`CacheNodes`). A zoom-in re-renders it mid-gesture at 1.5 times the new zoom (capped at `NodeCacheMaxScale`), so the settle rarely needs another. After zooming settles it is refreshed if the zoom went out by more than 40%. Visible nodes switch to a new cache within a per-frame cost budget (`NodeCacheChangesPerFrame` nodes, fewer when they are large on screen), during the gesture too. Hidden nodes keep their old cache until they show. Nodes cache at any visible count by default (`NodeCacheMinVisible` 0). `Diagnostics.LastNodeSharpMs` is the time from the last zoom step until every visible node was sharp again.
+- Nodes render through a `BitmapCache` at the current zoom (`CacheNodes`). A zoom-in re-renders it mid-gesture at 1.5 times the new zoom (capped at `NodeCacheMaxScale`), so the settle may not need another. After zooming settles it is refreshed if the zoom went out by more than 40%. Visible nodes switch to a new cache within a per-frame cost budget (`NodeCacheChangesPerFrame` nodes, fewer when they are large on screen), during the gesture too. Hidden nodes keep their old cache until they show. Nodes cache at any visible count by default (`NodeCacheMinVisible` 0). `Diagnostics.LastNodeSharpMs` is the time from the last zoom step until every visible node was sharp again.
 - Connections are drawn into 512 px tiles anchored to the world origin, at the current zoom (`EConnectionRenderFeatures.Tiles`). Tiles in view draw first; the margin follows at about `StaticTileFrameBudget` connections a frame, never in a frame that also re-caches nodes. Mid-zoom the old tile level stays under the new one until the new one covers the view. Without `Tiles`, connections are drawn into one bitmap that covers the view plus a margin, at most `MaxCachePixels` per edge. The grid has its own bitmap of the same kind, so a connection change does not redraw it. Pan and zoom move both bitmaps. Each is redrawn when the view leaves it, mid-zoom once it is stretched twice, and at the new zoom once zooming has settled for `ZoomSettleDelay`.
-- Connections are batched into one geometry per stroke brush and thickness, except in cached layers while `SplitCached` is set: there each connection is its own drawing, which re-rasterized faster in run 6 (guess, see the `ablate_nosplit_*` phases).
+- Connections are batched into one geometry per stroke brush and thickness, except in cached layers while `SplitCached` is set: there each connection is its own drawing. Compare both settings with the `ablate_nosplit_*` verification phases.
 - While nodes are dragged, only their connections redraw, in a separate layer. Connections with both ends on moving nodes are drawn once and moved with a transform; only those crossing the selection edge redraw per step. The rest stay in the cached bitmap. After the drop they merge back into it once the editor has been idle for `DragMergeDelay`.
 - A load of more than 64 nodes (`PaceLoad`) shows 64 in its first frame and the rest over the next frames, those in view first. `PendingNodeCount` is 0 once all are shown. Their connections appear with them.
 - Keep node templates flat. Each element in a node template is paid for once per node.
