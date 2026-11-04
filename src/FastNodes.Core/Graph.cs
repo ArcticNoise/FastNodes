@@ -588,6 +588,22 @@ namespace FastNodes.Core
 
         private readonly HashSet<int> _crossSeen = new HashSet<int>();
 
+        /// <summary>The connection as drawn: its routed path, or its curve sampled as <see cref="ConnectionsCrossing"/> samples it.</summary>
+        public Vec[] GetConnectionPolyline(ConnectionId connection)
+        {
+            ref ConnRec c = ref _conns[connection.Value];
+            if (c.Path != null)
+            {
+                return c.Path;
+            }
+            var pts = new Vec[CrossingSteps + 1];
+            for (int i = 0; i <= CrossingSteps; i++)
+            {
+                pts[i] = c.Curve.PointAt(i / (double)CrossingSteps);
+            }
+            return pts;
+        }
+
         /// <summary>
         /// Appends every connection the polyline <paramref name="path"/> (world space) crosses, each once, in the order found.
         /// Each segment queries the connection index with its own bounds, so the cost follows the wires near the path, not the graph.

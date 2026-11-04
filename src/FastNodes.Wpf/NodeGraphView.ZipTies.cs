@@ -155,7 +155,14 @@ namespace FastNodes
             {
                 return 0;
             }
-            Vec center = (path[0] + path[path.Count - 1]) * 0.5;
+            // The tie sits where the stroke crossed the wires, not at the stroke's midpoint: a stroke drawn from the
+            // node's sockets outward put the tie on the sockets and bent every wire back into them.
+            var wires = new List<IReadOnlyList<Vec>>(_tieScratch.Count);
+            foreach (var id in _tieScratch)
+            {
+                wires.Add(_graph.GetConnectionPolyline(id));
+            }
+            Vec center = ZipTieLayout.CenterFor(path, wires) ?? (path[0] + path[path.Count - 1]) * 0.5;
             var req = new ZipTieRequest(items, center.ToPoint(), ZipTieLayout.AngleFor(ends, TieSnapDegrees));
             if (!create.CanExecute(req))
             {

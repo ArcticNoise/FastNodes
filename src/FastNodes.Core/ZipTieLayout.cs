@@ -16,7 +16,8 @@ namespace FastNodes.Core
         /// <summary>
         /// One waypoint per wire, in the order of <paramref name="ends"/> (source and target socket positions). Wires are
         /// spaced <paramref name="spacing"/> apart along the tie's normal, centered on <paramref name="center"/>, sorted by
-        /// where their ends sit across the tie so they do not swap sides.
+        /// where their ends sit across the tie so they do not swap sides. A wire whose source→target runs against the tie's
+        /// direction passes the tie the other way, so it is not forced to loop back.
         /// </summary>
         public static ZipWaypoint[] Plan(Vec center, double angleDegrees, IReadOnlyList<(Vec Source, Vec Target)> ends, double spacing)
         {
@@ -36,7 +37,10 @@ namespace FastNodes.Core
             for (int slot = 0; slot < n; slot++)
             {
                 double off = (slot - (n - 1) / 2.0) * spacing;
-                result[order[slot]] = new ZipWaypoint(center + normal * off, dir);
+                (Vec s, Vec t) = ends[order[slot]];
+                Vec d = t - s;
+                bool against = d.X * dir.X + d.Y * dir.Y < 0;
+                result[order[slot]] = new ZipWaypoint(center + normal * off, against ? dir * -1 : dir);
             }
             return result;
         }
@@ -53,8 +57,9 @@ namespace FastNodes.Core
         }
 
         /// <summary>
-        /// Angle for a new tie: the mean heading of its wires at the stroke, from source toward target, snapped to
-        /// <paramref name="snapDegrees"/> (0 for none).
+        /// Angle for a new tie: the mean axis of its wires' source→target headings, snapped to <paramref name="snapDegrees"/>
+        /// (0 for none). A wire running the other way (right to left) counts by its axis, not its sign: three wires into one
+        /// node from left, left and lower right averaged to a steep tie across nothing.
         /// </summary>
         public static double AngleFor(IReadOnlyList<(Vec Source, Vec Target)> ends, double snapDegrees)
         {
@@ -65,7 +70,10 @@ namespace FastNodes.Core
                 double len = d.Length;
                 if (len > 1e-9)
                 {
-                    sum += d / len;
+                    d /= len;
+                    // Against the running mean (or leftward for the first): the same axis, flipped.
+                    double side = sum.LengthSquared < 1e-12 ? d.X : d.X * sum.X + d.Y * sum.Y;
+                    sum += side < 0 ? d * -1 : d;
                 }
             }
             double deg = sum.LengthSquared < 1e-12 ? 0 : Math.Atan2(sum.Y, sum.X) * 180 / Math.PI;
@@ -87,6 +95,59 @@ namespace FastNodes.Core
                 double kb = (b.Point.X - source.X) * d.X + (b.Point.Y - source.Y) * d.Y;
                 return ka.CompareTo(kb);
             });
+        }
+
+        /// <summary>
+        /// Where a new tie sits: the mean of the points where the stroke first crosses each wire. Null when none cross; the
+        /// stroke's own start and end are not used, so a long or one-sided stroke does not move the tie off the wires.
+        /// </summary>
+        public static Vec? CenterFor(IReadOnlyList<Vec> stroke, IReadOnlyList<IReadOnlyList<Vec>> wires)
+        {
+            Vec sum = Vec.Zero;
+            int n = 0;
+            foreach (var wire in wires)
+            {
+                if (FirstCrossing(stroke, wire) is Vec p)
+                {
+                    sum += p;
+                    n++;
+                }
+            }
+            return n == 0 ? (Vec?)null : sum / n;
+        }
+
+        /// <summary>The first point, along <paramref name="stroke"/>, where it crosses the polyline <paramref name="wire"/>.</summary>
+        public static Vec? FirstCrossing(IReadOnlyList<Vec> stroke, IReadOnlyList<Vec> wire)
+        {
+            for (int i = 1; i < stroke.Count; i++)
+            {
+                Vec a = stroke[i - 1], b = stroke[i];
+                double best = double.MaxValue;
+                Vec? hit = null;
+                for (int j = 1; j < wire.Count; j++)
+                {
+                    Vec c = wire[j - 1], d = wire[j];
+                    Vec r = b - a, q = d - c;
+                    double den = r.X * q.Y - r.Y * q.X;
+                    if (Math.Abs(den) < 1e-12)
+                    {
+                        continue;
+                    }
+                    Vec w = c - a;
+                    double t = (w.X * q.Y - w.Y * q.X) / den;
+                    double u = (w.X * r.Y - w.Y * r.X) / den;
+                    if (t >= 0 && t <= 1 && u >= 0 && u <= 1 && t < best)
+                    {
+                        best = t;
+                        hit = a + r * t;
+                    }
+                }
+                if (hit != null)
+                {
+                    return hit;
+                }
+            }
+            return null;
         }
 
         /// <summary>True when the polyline <paramref name="path"/> crosses the segment <paramref name="a"/>–<paramref name="b"/>.</summary>
