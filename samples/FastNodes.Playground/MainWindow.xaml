@@ -216,25 +216,30 @@
                             <Setter Property="Padding" Value="0" />
                             <Setter Property="Background" Value="Transparent" />
                         </DataTrigger>
-                        <!-- Consumer-defined animation: a small lift while dragging. -->
-                        <Trigger Property="IsDragging" Value="True">
-                            <Trigger.EnterActions>
+                        <!-- Consumer-defined animation: a small lift while dragging. Pins are left out: the editor owns a pin
+                             container's RenderTransform (its rotation), so there is no ScaleTransform to animate. -->
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsDragging, RelativeSource={RelativeSource Self}}" Value="True" />
+                                <Condition Binding="{Binding Converter={x:Static pg:IsRerouteConverter.Instance}}" Value="False" />
+                            </MultiDataTrigger.Conditions>
+                            <MultiDataTrigger.EnterActions>
                                 <BeginStoryboard>
                                     <Storyboard>
                                         <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" To="1.04" Duration="0:0:0.12" />
                                         <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" To="1.04" Duration="0:0:0.12" />
                                     </Storyboard>
                                 </BeginStoryboard>
-                            </Trigger.EnterActions>
-                            <Trigger.ExitActions>
+                            </MultiDataTrigger.EnterActions>
+                            <MultiDataTrigger.ExitActions>
                                 <BeginStoryboard>
                                     <Storyboard>
                                         <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" To="1" Duration="0:0:0.12" />
                                         <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" To="1" Duration="0:0:0.12" />
                                     </Storyboard>
                                 </BeginStoryboard>
-                            </Trigger.ExitActions>
-                        </Trigger>
+                            </MultiDataTrigger.ExitActions>
+                        </MultiDataTrigger>
                     </Style.Triggers>
                 </Style>
             </fn:NodeGraphView.ItemContainerStyle>
