@@ -1585,6 +1585,18 @@ namespace FastNodes.Wpf.Tests
             ZoomAt(f, 0.5);
         }
 
+        /// <summary>Waits until no node images are drawn for a while: they are imaged over frames, a budget per frame.</summary>
+        private static void WaitForNodeImages(Fixture f)
+        {
+            long last = -1;
+            for (int i = 0; i < 50 && f.Editor.Diagnostics.NodeImageDraws != last; i++)
+            {
+                last = f.Editor.Diagnostics.NodeImageDraws;
+                Wait(200);
+                f.Settle();
+            }
+        }
+
         private static void ZoomAt(Fixture f, double z)
         {
             f.Editor.Zoom = z;
@@ -1697,6 +1709,7 @@ namespace FastNodes.Wpf.Tests
             ZoomAt(f, 4);
             Assert.Equal(0, f.Editor.ParkedTileLevelCount); // 0.5 is above OverviewZoom and drew under 2000 wires
             ZoomAt(f, 0.1);
+            WaitForNodeImages(f); // the level settles only after the frames that image the nodes in view
             ZoomAt(f, 4);
             Assert.Equal(1, f.Editor.ParkedTileLevelCount); // an overview level is always kept
         }, nodes: 3);

@@ -97,7 +97,8 @@ namespace FastNodes.Wpf.Tests
             Assert.True(editor.InsertReroute(wire, new Point((a.X + b.X) / 2, (a.Y + b.Y) / 2)));
             Settle(w);
             var pin = ((IEnumerable<NodeViewModel>)editor.ItemsSource).OfType<RerouteNode>().Single();
-            editor.CenterOn(pin);
+            // Zoom in on the pin: at the scene's overview zoom the socket pick tolerance (4 px / zoom) covers the whole 28x16 body.
+            editor.ZoomTo(new Rect(pin.Position.X - 100, pin.Position.Y - 100, RerouteNode.Width + 200, RerouteNode.Height + 200));
             Settle(w);
             return pin;
         }
@@ -112,8 +113,8 @@ namespace FastNodes.Wpf.Tests
             var body = editor.HitTest(center);
             Assert.Equal(EHitKind.Node, body.Kind);
             Assert.Same(pin, body.Node);
-            // Anywhere on the body away from the edges is still the body (the old centre circle was the only grab spot).
-            Assert.Equal(EHitKind.Node, editor.HitTest(editor.WorldToScreen(new Point(p.X + 9, p.Y + 3))).Kind);
+            // Anywhere on the body away from the sockets is still the body (the old centre circle was the only grab spot).
+            Assert.Equal(EHitKind.Node, editor.HitTest(editor.WorldToScreen(new Point(p.X + RerouteNode.Width / 2, p.Y + 2))).Kind);
             var input = editor.GetSocketPosition(pin.Input)!.Value;
             var output = editor.GetSocketPosition(pin.Output)!.Value;
             Assert.Equal(p.X, input.X, 1);
@@ -139,7 +140,10 @@ namespace FastNodes.Wpf.Tests
             Assert.Equal(c.Y - RerouteNode.Width / 2, input.Y, 1);
             Assert.Equal(c.X, output.X, 1);
             Assert.Equal(c.Y + RerouteNode.Width / 2, output.Y, 1);
-            // The whole container turns, chrome included, not just the template inside it.
+            // The whole container turns, chrome included, not just the template inside it. Pins draw as images below the
+            // realize zoom, so keep this one a live control to read its container.
+            Assert.True(editor.SetNodeLive(pin, true));
+            Settle(w);
             var box = (NodeContainer)editor.ItemContainerGenerator.ContainerFromItem(pin);
             Assert.Equal(90, Assert.IsType<RotateTransform>(box.RenderTransform).Angle);
             Assert.True(editor.RotateReroute(pin, -7));

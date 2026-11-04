@@ -12,10 +12,11 @@ namespace FastNodes.Wpf.Tests
         }
 
         [Fact]
-        public void Default_major_lines_are_clearly_brighter_than_minor_lines() => TEditor.Run(f =>
+        public void Default_major_lines_are_brighter_than_minor_lines() => TEditor.Run(f =>
         {
             var e = new NodeGraphView();
-            Assert.True(Luma(e.GridMajorBrush) > Luma(e.GridBrush) + 30);
+            // V asked for darker majors (#3A3E48 over #2A2D34 minors): about 17 luma apart, still visibly brighter.
+            Assert.True(Luma(e.GridMajorBrush) > Luma(e.GridBrush) + 10);
         });
 
         [Fact]
