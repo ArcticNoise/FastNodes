@@ -314,6 +314,28 @@ namespace FastNodes.Wpf.Tests
         });
 
         [Fact]
+        public void Switching_to_the_line_grid_and_its_settings_redraw_the_grid_once_each() => Sta(f =>
+        {
+            Assert.Equal(FastNodes.Core.EGridStyle.Dots, f.Editor.GridStyle);
+            f.Editor.GridSpacing = 16;
+            Frames(3);
+            long grid = f.Editor.Diagnostics.GridRenders;
+            f.Editor.GridStyle = FastNodes.Core.EGridStyle.Lines;
+            Frames(3);
+            Assert.True(f.Editor.Diagnostics.GridRenders > grid, "the line grid was not drawn");
+            grid = f.Editor.Diagnostics.GridRenders;
+            f.Editor.GridMajorEvery = 4;
+            f.Editor.GridMajorThickness = 3;
+            Frames(3);
+            Assert.True(f.Editor.Diagnostics.GridRenders > grid, "changing the major cells did not redraw");
+            grid = f.Editor.Diagnostics.GridRenders;
+            Frames(3);
+            Assert.Equal(grid, f.Editor.Diagnostics.GridRenders); // idle: no redraw
+            Assert.Throws<System.ArgumentException>(() => f.Editor.GridMajorEvery = 0);
+            Assert.Throws<System.ArgumentException>(() => f.Editor.GridLineThickness = 0);
+        });
+
+        [Fact]
         public void Wires_re_raster_at_the_final_zoom_after_a_zoom_settles_without_a_pan() => Sta(f =>
         {
             f.Link(0, 1);

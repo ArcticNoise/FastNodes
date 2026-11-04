@@ -74,6 +74,10 @@ namespace FastNodes
         private bool _hasGridPlan, _gridDirty;
         private double _gridTileSpacing, _gridTileDot;
         private Brush? _gridTileBrush;
+        private Brush? _gridTileMajorBrush;
+        private EGridStyle _gridTileStyle;
+        private int _gridTileEvery;
+        private double _gridTileMajorDot;
         private int _drawnConnVersion = -1;
         private PendingConnection? _pending;
         private Socket? _dropTarget;
@@ -500,6 +504,63 @@ namespace FastNodes
         {
             get => (Brush?)GetValue(GridBrushProperty);
             set => SetValue(GridBrushProperty, value);
+        }
+
+        public static readonly DependencyProperty GridStyleProperty = DependencyProperty.Register(
+            nameof(GridStyle), typeof(EGridStyle), typeof(NodeGraphView), new PropertyMetadata(EGridStyle.Dots, OnLookChanged));
+
+        /// <summary>
+        /// <see cref="EGridStyle.Dots"/> (default, the original look) or <see cref="EGridStyle.Lines"/>: Unreal-style minor lines
+        /// <see cref="GridSpacing"/> apart in <see cref="GridBrush"/> with a major line every <see cref="GridMajorEvery"/> cells in
+        /// <see cref="GridMajorBrush"/>. Either way the grid is one tiled brush drawn per viewport, never a visual per cell.
+        /// </summary>
+        public EGridStyle GridStyle
+        {
+            get => (EGridStyle)GetValue(GridStyleProperty);
+            set => SetValue(GridStyleProperty, value);
+        }
+
+        public static readonly DependencyProperty GridMajorEveryProperty = DependencyProperty.Register(
+            nameof(GridMajorEvery), typeof(int), typeof(NodeGraphView), new PropertyMetadata(8, OnLookChanged), v => v is int n && n >= 1 && n <= 64);
+
+        /// <summary>Lines style: minor cells per major cell, 1 to 64. Default 8. Zooming out folds by this factor.</summary>
+        public int GridMajorEvery
+        {
+            get => (int)GetValue(GridMajorEveryProperty);
+            set => SetValue(GridMajorEveryProperty, value);
+        }
+
+        public static readonly DependencyProperty GridMajorBrushProperty = DependencyProperty.Register(
+            nameof(GridMajorBrush), typeof(Brush), typeof(NodeGraphView),
+            new PropertyMetadata(Frozen(Color.FromRgb(0x1A, 0x1C, 0x21)), OnLookChanged));
+
+        /// <summary>Lines style: major line color; null draws only minor lines.</summary>
+        public Brush? GridMajorBrush
+        {
+            get => (Brush?)GetValue(GridMajorBrushProperty);
+            set => SetValue(GridMajorBrushProperty, value);
+        }
+
+        private static bool IsThickness(object v) => v is double d && d > 0 && d <= 16;
+
+        public static readonly DependencyProperty GridLineThicknessProperty = DependencyProperty.Register(
+            nameof(GridLineThickness), typeof(double), typeof(NodeGraphView), new PropertyMetadata(1.0, OnLookChanged), IsThickness);
+
+        /// <summary>Lines style: minor line thickness in screen pixels (constant while zooming). Default 1.</summary>
+        public double GridLineThickness
+        {
+            get => (double)GetValue(GridLineThicknessProperty);
+            set => SetValue(GridLineThicknessProperty, value);
+        }
+
+        public static readonly DependencyProperty GridMajorThicknessProperty = DependencyProperty.Register(
+            nameof(GridMajorThickness), typeof(double), typeof(NodeGraphView), new PropertyMetadata(2.0, OnLookChanged), IsThickness);
+
+        /// <summary>Lines style: major line thickness in screen pixels. Default 2.</summary>
+        public double GridMajorThickness
+        {
+            get => (double)GetValue(GridMajorThicknessProperty);
+            set => SetValue(GridMajorThicknessProperty, value);
         }
 
         /// <summary>Grid dot edge in screen pixels.</summary>
@@ -2566,38 +2627,85 @@ namespace FastNodes
             changed = false;
             var brush = GridBrush;
             double zoom = _ctl.Viewport.Zoom;
-            double spacing = LayerCache.GridSpacing(GridSpacing, zoom);
-            if (brush == null || spacing <= 0)
+            var style = GridStyle;
+            int every = GridMajorEvery;
+            var major = style == EGridStyle.Lines ? GridMajorBrush : null;
+            // Lines: the tile is one major cell; dots: one cell.
+            double minor = style == EGridStyle.Lines ? GridLines.MinorSpacing(GridSpacing, every, zoom) : LayerCache.GridSpacing(GridSpacing, zoom);
+            if (brush == null || minor <= 0)
             {
                 changed = _gridTile != null;
                 _gridTile = null;
                 return null;
             }
-            double dot = GridDotPixels / zoom;
-            if (_gridTile == null || _gridTileSpacing != spacing || _gridTileDot != dot || !ReferenceEquals(_gridTileBrush, brush))
+            double dot = (style == EGridStyle.Lines ? GridLineThickness : GridDotPixels) / zoom;
+            double majorDot = GridMajorThickness / zoom;
+            if (_gridTile == null || _gridTileSpacing != minor || _gridTileDot != dot || !ReferenceEquals(_gridTileBrush, brush)
+                || _gridTileStyle != style || (style == EGridStyle.Lines && (_gridTileEvery != every || _gridTileMajorDot != majorDot || !ReferenceEquals(_gridTileMajorBrush, major))))
             {
-                // One tile in world units, anchored at the world origin, so dots stay put as the view moves.
+                double size = style == EGridStyle.Lines ? minor * every : minor;
+                // One tile in world units, anchored at the world origin, so the grid stays put as the view moves.
                 var group = new DrawingGroup();
-                group.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, spacing, spacing))));
-                group.Children.Add(new GeometryDrawing(brush, null, new RectangleGeometry(new Rect(0, 0, dot, dot))));
+                group.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, size, size))));
+                if (style == EGridStyle.Lines)
+                {
+                    var lines = new StreamGeometry();
+                    using (var ctx = lines.Open())
+                    {
+                        for (int i = major == null ? 0 : 1; i < every; i++)
+                        {
+                            AddRect(ctx, new Rect(i * minor, 0, dot, size));
+                            AddRect(ctx, new Rect(0, i * minor, size, dot));
+                        }
+                    }
+                    lines.Freeze();
+                    group.Children.Add(new GeometryDrawing(brush, null, lines));
+                    if (major != null)
+                    {
+                        var majors = new StreamGeometry();
+                        using (var ctx = majors.Open())
+                        {
+                            AddRect(ctx, new Rect(0, 0, majorDot, size));
+                            AddRect(ctx, new Rect(0, 0, size, majorDot));
+                        }
+                        majors.Freeze();
+                        group.Children.Add(new GeometryDrawing(major, null, majors));
+                    }
+                }
+                else
+                {
+                    group.Children.Add(new GeometryDrawing(brush, null, new RectangleGeometry(new Rect(0, 0, dot, dot))));
+                }
                 var tile = new DrawingBrush(group)
                 {
                     TileMode = TileMode.Tile,
-                    Viewport = new Rect(0, 0, spacing, spacing),
+                    Viewport = new Rect(0, 0, size, size),
                     ViewportUnits = BrushMappingMode.Absolute,
-                    Viewbox = new Rect(0, 0, spacing, spacing),
+                    Viewbox = new Rect(0, 0, size, size),
                     ViewboxUnits = BrushMappingMode.Absolute,
                     Stretch = Stretch.Fill,
                 };
                 RenderOptions.SetCachingHint(tile, CachingHint.Cache);
                 tile.Freeze();
                 _gridTile = tile;
-                _gridTileSpacing = spacing;
+                _gridTileSpacing = minor;
                 _gridTileDot = dot;
                 _gridTileBrush = brush;
+                _gridTileMajorBrush = major;
+                _gridTileStyle = style;
+                _gridTileEvery = every;
+                _gridTileMajorDot = majorDot;
                 changed = true;
             }
             return _gridTile;
+        }
+
+        private static void AddRect(StreamGeometryContext ctx, Rect r)
+        {
+            ctx.BeginFigure(r.TopLeft, true, true);
+            ctx.LineTo(r.TopRight, false, false);
+            ctx.LineTo(r.BottomRight, false, false);
+            ctx.LineTo(r.BottomLeft, false, false);
         }
 
         private void RenderOverlay()

@@ -43,6 +43,7 @@ namespace FastNodes.Playground
                 case "Theme": _editor.NodeTheme = on ? ThemeFill : null; break;
                 case "Groups": SetGroups(on); break;
                 case "Minimap": SetMinimap(on); break;
+                case "GridLines": SetGridLines(on); break;
                 default: break;
             }
         }
@@ -278,6 +279,14 @@ namespace FastNodes.Playground
             private static readonly Drawing Dot = Freeze(new GeometryDrawing(Brushes.OrangeRed, new Pen(Brushes.White, 1.5), new EllipseGeometry(new Point(0, 0), 7, 7)));
 
             public Drawing? GetBadge(object item) => (RuntimeHelpers.GetHashCode(item) & 7) == 0 ? Dot : null;
+        }
+
+        /// <summary>Unreal-style background: 16-unit minor cells, a darker major line every 8.</summary>
+        private void SetGridLines(bool on)
+        {
+            _editor.GridStyle = on ? Core.EGridStyle.Lines : Core.EGridStyle.Dots;
+            _editor.GridSpacing = on ? 16 : 32;
+            _editor.GridMajorEvery = 8;
         }
     }
 }

@@ -154,6 +154,7 @@
             <CheckBox Content="Badges" Tag="Badges" Checked="OnDemo" Unchecked="OnDemo" />
             <CheckBox Content="Theme" Tag="Theme" Checked="OnDemo" Unchecked="OnDemo" />
             <CheckBox Content="Groups" Tag="Groups" Checked="OnDemo" Unchecked="OnDemo" />
+            <CheckBox Content="Grid lines" Tag="GridLines" ToolTip="GridStyle=Lines, GridSpacing=16, GridMajorEvery=8" Checked="OnDemo" Unchecked="OnDemo" />
             <CheckBox Content="Minimap" Tag="Minimap" Checked="OnDemo" Unchecked="OnDemo" />
             <TextBlock Text="{Binding Preset}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0" />
         </StackPanel>
