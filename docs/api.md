@@ -465,10 +465,10 @@ output. Because it is your own view-model node, it saves, copies and pastes with
 |---|---|
 | `InsertRerouteCommand` (DP) | Runs with a `RerouteRequest` when a wire is double-clicked (left button, no modifiers). Null turns the gesture off. |
 | `InsertReroute(object connectionItem, Point world)` | The same from code. Returns false when the command did not run. |
-| `RerouteRequest` | `Connection`, `Source`, `Target`, `SourceNode`, `TargetNode`, `WorldPoint`. |
+| `RerouteRequest` | `Connection`, `Source`, `Target`, `SourceNode`, `TargetNode`, `WorldPoint`, `WorldPoints` (pin centres source → target; one for a double-click, a chain from auto-layout). |
 | `UndoBatch.InsertReroute` | The batch name for both. |
 
-Your command adds the pin at `WorldPoint`, removes `Connection` and adds `Source → pin` and `pin → Target`.
+Your command adds one pin per entry in `WorldPoints`, removes `Connection` and chains `Source → pin 1 → … → pin n → Target`.
 
 When pins are deleted (Delete key or `DeleteNodesCommand`), the editor plans the bypass first: every output that fed a chain
 of deleted pins is connected to every input that the chain fed. After `DeleteNodesCommand` runs, it sends those pairs to
@@ -589,17 +589,17 @@ Measured on the development PC (Release, median of 5 calls after a warm-up, Synt
 
 `LayoutOptions.Algorithm` (`EAutoLayoutAlgorithm`) picks what `AutoLayout` and Ctrl+L do. Ctrl+L uses the `AutoLayoutOptions` DP;
 null means the defaults. The planner is pure Core: `AutoLayoutPlanner.Plan(sizes, edges, options)` returns a `LayoutPlan` with
-`Positions`, `Reroutes` (`LayoutReroute`: edge index, pin centre) and `Ties` (`LayoutTie`: edge indices, centre, angle).
+`Positions`, `Reroutes` (`LayoutReroute`: edge index, plus `Points`, the pin centres from source to target) and `Ties` (`LayoutTie`: edge indices, centre, angle).
 
 | Value | What it does |
 |---|---|
 | `Layered` (default) | `LayeredLayout`, as before. |
-| `LayeredWithReroutes` | Adds one reroute pin per forward edge that skips at least one layer. The pin goes in the gap after the source's layer, at a height clear of the skipped layers' nodes. |
+| `LayeredWithReroutes` | Gives every forward edge that skips layers a chain of pins, two per skipped layer, at that column's left and right edges. The height is the gap nearest the straight line from source to target, at least half a `NodeSpacing` from every node in the column. Inside a column the wire runs straight and horizontal; it bends only in the empty gaps between columns, so it crosses no node between its end layers. A pin can share a gap with another edge's pin. |
 | `LayeredWithZipTies` | Adds one zip tie per bundle of at least `ZipTieMinWires` (default 3) forward edges between the same two layers. The tie goes in the gap after the source layer, at the bundle's mean height, and is vertical. |
 | `LayeredWithReroutesAndZipTies` | Both. A rerouted edge is never tied, because the pin replaces it with two wires. |
 | `Grid` | Square-ish grid of equal cells in node order; edges are ignored. |
 
-Suggestions go through `CreateZipTieCommand` (ties first) and then `InsertRerouteCommand`, inside the same `Layout` undo batch.
+Suggestions go through `CreateZipTieCommand` (ties first), then `InsertRerouteCommand` with one `RerouteRequest` per edge whose `WorldPoints` lists the chain, inside the same `Layout` undo batch.
 When a command is unset, or refuses, that suggestion is skipped.
 
 ## Subgraphs

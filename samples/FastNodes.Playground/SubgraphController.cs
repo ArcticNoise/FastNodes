@@ -305,12 +305,17 @@ namespace FastNodes.Playground
             var source = (SocketViewModel)r.Source;
             var target = (SocketViewModel)r.Target;
             var level = Current;
-            // The pin is about 16 units across; center it on the click.
-            var pin = new RerouteNode(source.Type, new Point(r.WorldPoint.X - 8, r.WorldPoint.Y - 8));
-            level.Nodes.Add(pin);
             level.Connections.Remove((ConnectionViewModel)r.Connection);
-            level.Connections.Add(new ConnectionViewModel(source, pin.Input));
-            level.Connections.Add(new ConnectionViewModel(pin.Output, target));
+            // Each pin is about 16 units across; center it on its point and chain source → pins → target.
+            var from = source;
+            foreach (var p in r.WorldPoints)
+            {
+                var pin = new RerouteNode(source.Type, new Point(p.X - 8, p.Y - 8));
+                level.Nodes.Add(pin);
+                level.Connections.Add(new ConnectionViewModel(from, pin.Input));
+                from = pin.Output;
+            }
+            level.Connections.Add(new ConnectionViewModel(from, target));
         }
 
         private void DeleteNodes(IReadOnlyCollection<NodeViewModel> nodes)

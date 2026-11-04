@@ -7,7 +7,7 @@ namespace FastNodes.Wpf.Tests
     public class AutoLayoutAlgorithmTests
     {
         [Fact]
-        public void LayeredWithReroutes_asks_for_a_pin_on_the_layer_skipping_wire_inside_the_Layout_batch() => TEditor.Run(f =>
+        public void LayeredWithReroutes_asks_for_a_two_pin_chain_on_the_layer_skipping_wire_inside_the_Layout_batch() => TEditor.Run(f =>
         {
             var e = f.Editor;
             var skip = new TLink(f.Nodes[0].Outputs[0], f.Nodes[2].Inputs[0]);
@@ -24,6 +24,9 @@ namespace FastNodes.Wpf.Tests
 
             var r = Assert.Single(asked);
             Assert.Same(skip, r.Connection);
+            Assert.Equal(2, r.WorldPoints.Count);
+            Assert.Equal(r.WorldPoints[0].Y, r.WorldPoints[1].Y);
+            Assert.True(r.WorldPoints[0].X < r.WorldPoints[1].X);
             Assert.Equal(new[] { "begin Layout", "end" }, sink.Log);
         });
 

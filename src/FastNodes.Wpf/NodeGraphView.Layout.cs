@@ -167,7 +167,12 @@ namespace FastNodes
             {
                 foreach (var r in plan.Reroutes)
                 {
-                    var req = RerouteRequestFor(conns[r.Edge], (r.Position + offset).ToPoint());
+                    var points = new List<Point>(r.Points.Count);
+                    foreach (var p in r.Points)
+                    {
+                        points.Add((p + offset).ToPoint());
+                    }
+                    var req = points.Count > 0 ? RerouteRequestFor(conns[r.Edge], points) : null;
                     if (req != null && reroute.CanExecute(req))
                     {
                         reroute.Execute(req);

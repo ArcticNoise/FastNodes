@@ -33,7 +33,7 @@ namespace FastNodes
         private bool InsertRerouteAt(ConnectionId id, Point worldPoint)
         {
             var cmd = InsertRerouteCommand;
-            var req = RerouteRequestFor(id, worldPoint);
+            var req = RerouteRequestFor(id, new[] { worldPoint });
             if (cmd == null || req == null || !cmd.CanExecute(req))
             {
                 return false;
@@ -46,7 +46,7 @@ namespace FastNodes
             });
         }
 
-        private RerouteRequest? RerouteRequestFor(ConnectionId id, Point worldPoint)
+        private RerouteRequest? RerouteRequestFor(ConnectionId id, IReadOnlyList<Point> worldPoints)
         {
             var item = id.Value < _connItems.Count ? _connItems[id.Value] : null;
             var s = _graph.GetSource(id);
@@ -57,7 +57,7 @@ namespace FastNodes
             {
                 return null;
             }
-            return new RerouteRequest(item, source, target, RecOf(_graph.GetSocketNode(s))?.Item, RecOf(_graph.GetSocketNode(t))?.Item, worldPoint);
+            return new RerouteRequest(item, source, target, RecOf(_graph.GetSocketNode(s))?.Item, RecOf(_graph.GetSocketNode(t))?.Item, worldPoints);
         }
 
         /// <summary>A left double-click on a wire inserts a reroute pin there. True when it did.</summary>

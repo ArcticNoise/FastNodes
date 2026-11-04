@@ -120,31 +120,66 @@ namespace FastNodes.Core
                 {
                     continue;
                 }
-                // Start level with the target and step out of any node in the skipped layers, into the gap above or below it.
-                double y = Center(sizes, at, t).Y;
-                for (int pass = 0; pass < 4; pass++)
+                // Two pins per skipped layer, at the column's left and right edges and at one free height, so the wire
+                // crosses each column on a straight horizontal run between nodes and bends only in the gaps.
+                double ys = Center(sizes, at, s).Y, yt = Center(sizes, at, t).Y;
+                var points = new List<Vec>(2 * (layer[t] - layer[s] - 1));
+                for (int k = layer[s] + 1; k < layer[t]; k++)
                 {
-                    bool moved = false;
-                    for (int k = layer[s] + 1; k < layer[t]; k++)
+                    double want = ys + (yt - ys) * (k - layer[s]) / (layer[t] - layer[s]);
+                    double y = FreeHeight(columns[k], at, sizes, want, half);
+                    double left = at[columns[k][0]].X;
+                    points.Add(new Vec(left, y));
+                    points.Add(new Vec(right[k], y));
+                }
+                plan.Reroutes.Add(new LayoutReroute(e, points));
+            }
+        }
+
+        // The height nearest to want that sits in a gap of the column: at least half the node spacing from every node.
+        private static double FreeHeight(List<int> column, Vec[] at, IReadOnlyList<Vec> sizes, double want, double half)
+        {
+            double best = want;
+            bool inside = false;
+            foreach (int v in column)
+            {
+                if (want > at[v].Y - half && want < at[v].Y + sizes[v].Y + half)
+                {
+                    inside = true;
+                    break;
+                }
+            }
+            if (!inside)
+            {
+                return want;
+            }
+            double bestDist = double.MaxValue;
+            // candidates: just above and just below every node; keep the nearest that is clear of all nodes
+            foreach (int v in column)
+            {
+                foreach (double c in new[] { at[v].Y - half, at[v].Y + sizes[v].Y + half })
+                {
+                    double d = Math.Abs(c - want);
+                    if (d < bestDist && Clear(column, at, sizes, c, half))
                     {
-                        foreach (int v in columns[k])
-                        {
-                            double top = at[v].Y - half, bottom = at[v].Y + sizes[v].Y + half;
-                            if (y > top && y < bottom)
-                            {
-                                y = y - top < bottom - y ? top : bottom;
-                                moved = true;
-                            }
-                        }
-                    }
-                    if (!moved)
-                    {
-                        break;
+                        best = c;
+                        bestDist = d;
                     }
                 }
-                // In the gap after the source's layer, so the long run happens on the free channel.
-                plan.Reroutes.Add(new LayoutReroute(e, new Vec(right[layer[s]] + o.LayerSpacing / 2, y)));
             }
+            return best;
+        }
+
+        private static bool Clear(List<int> column, Vec[] at, IReadOnlyList<Vec> sizes, double y, double half)
+        {
+            foreach (int v in column)
+            {
+                if (y > at[v].Y - half + 1e-9 && y < at[v].Y + sizes[v].Y + half - 1e-9)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         private static void AddTies(IReadOnlyList<Vec> sizes, IReadOnlyList<LayoutEdge> edges, LayoutOptions o, LayoutPlan plan,

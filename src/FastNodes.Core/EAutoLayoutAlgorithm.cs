@@ -6,7 +6,7 @@ namespace FastNodes.Core
         /// <summary><see cref="LayeredLayout"/>: data flows left to right.</summary>
         Layered,
 
-        /// <summary>Layered, plus one reroute pin per forward edge that skips a layer, placed in a free channel.</summary>
+        /// <summary>Layered, plus a chain of reroute pins on every forward edge that skips layers: two per skipped layer (that column's left and right edge) at a height clear of its nodes, so the wire runs straight between nodes inside a column and bends only in the gaps between columns.</summary>
         LayeredWithReroutes,
 
         /// <summary>Layered, plus a zip tie on each bundle of <see cref="LayoutOptions.ZipTieMinWires"/> or more edges between the same two layers.</summary>

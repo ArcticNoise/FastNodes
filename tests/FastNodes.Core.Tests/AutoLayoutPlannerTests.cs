@@ -35,17 +35,86 @@ namespace FastNodes.Core.Tests
         }
 
         [Fact]
-        public void An_edge_skipping_a_layer_gets_a_reroute_in_the_gap_after_its_source_clear_of_the_skipped_nodes()
+        public void An_edge_skipping_a_layer_gets_two_pins_at_that_columns_edges_clear_of_its_nodes()
         {
             var o = new LayoutOptions { Algorithm = EAutoLayoutAlgorithm.LayeredWithReroutes };
-            var sizes = Sizes(3);
             var edges = new[] { new LayoutEdge(0, 1), new LayoutEdge(1, 2), new LayoutEdge(0, 2) };
-            var plan = AutoLayoutPlanner.Plan(sizes, edges, o);
+            var plan = AutoLayoutPlanner.Plan(Sizes(3), edges, o);
             var r = Assert.Single(plan.Reroutes);
             Assert.Equal(2, r.Edge);
             var at = plan.Positions;
-            Assert.True(r.Position.X > at[0].X + 100 && r.Position.X < at[1].X);
-            Assert.False(r.Position.Y > at[1].Y && r.Position.Y < at[1].Y + 60, "pin sits inside the skipped node's rows");
+            Assert.Equal(2, r.Points.Count);
+            Assert.Equal(at[1].X, r.Points[0].X);
+            Assert.Equal(at[1].X + 100, r.Points[1].X);
+            Assert.Equal(r.Points[0].Y, r.Points[1].Y);
+            Assert.True(r.Points[0].Y <= at[1].Y - 15 || r.Points[0].Y >= at[1].Y + 60 + 15);
+        }
+
+        [Fact]
+        public void An_edge_skipping_three_layers_gets_six_pins_left_to_right()
+        {
+            var o = new LayoutOptions { Algorithm = EAutoLayoutAlgorithm.LayeredWithReroutes };
+            var edges = new[] { new LayoutEdge(0, 1), new LayoutEdge(1, 2), new LayoutEdge(2, 3), new LayoutEdge(3, 4), new LayoutEdge(0, 4) };
+            var plan = AutoLayoutPlanner.Plan(Sizes(5), edges, o);
+            var r = Assert.Single(plan.Reroutes);
+            Assert.Equal(6, r.Points.Count);
+            for (int i = 1; i < r.Points.Count; i++)
+            {
+                Assert.True(r.Points[i].X > r.Points[i - 1].X);
+            }
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(2)]
+        [InlineData(3)]
+        public void Rerouted_wires_cross_no_node_between_their_end_layers(int seed)
+        {
+            var rng = new System.Random(seed);
+            int n = 60;
+            var sizes = new Vec[n];
+            for (int i = 0; i < n; i++)
+            {
+                sizes[i] = new Vec(80 + rng.Next(80), 40 + rng.Next(60));
+            }
+            var edges = new System.Collections.Generic.List<LayoutEdge>();
+            for (int i = 0; i < 120; i++)
+            {
+                int a = rng.Next(n), b = rng.Next(n);
+                if (a < b)
+                {
+                    edges.Add(new LayoutEdge(a, b));
+                }
+            }
+            var plan = AutoLayoutPlanner.Plan(sizes, edges, new LayoutOptions { Algorithm = EAutoLayoutAlgorithm.LayeredWithReroutes });
+            var at = plan.Positions;
+            Assert.NotEmpty(plan.Reroutes);
+            foreach (var r in plan.Reroutes)
+            {
+                int s = edges[r.Edge].Source, t = edges[r.Edge].Target;
+                var from = new Vec(at[s].X + sizes[s].X, at[s].Y + sizes[s].Y / 2);
+                var to = new Vec(at[t].X, at[t].Y + sizes[t].Y / 2);
+                var via = new System.Collections.Generic.List<ZipWaypoint>();
+                foreach (var p in r.Points)
+                {
+                    via.Add(new ZipWaypoint(p, new Vec(1, 0)));
+                }
+                var path = WaypointPath.Build(from, to, via, 0.5);
+                // between the first and last pin the wire must stay out of every node
+                double x0 = r.Points[0].X, x1 = r.Points[r.Points.Count - 1].X;
+                foreach (var q in path)
+                {
+                    if (q.X < x0 || q.X > x1)
+                    {
+                        continue;
+                    }
+                    for (int v = 0; v < n; v++)
+                    {
+                        bool inside = q.X > at[v].X + 0.5 && q.X < at[v].X + sizes[v].X - 0.5 && q.Y > at[v].Y + 0.5 && q.Y < at[v].Y + sizes[v].Y - 0.5;
+                        Assert.False(inside, System.FormattableString.Invariant($"edge {r.Edge} crosses node {v} at {q.X:F1},{q.Y:F1}"));
+                    }
+                }
+            }
         }
 
         [Fact]
