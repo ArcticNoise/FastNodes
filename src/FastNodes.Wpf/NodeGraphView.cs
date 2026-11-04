@@ -1304,12 +1304,28 @@ namespace FastNodes
         private void DropConnection(ConnectionId cid, object item)
         {
             _tiesDirty |= _ties.Count > 0;
+            // Only the tiles under the removed wire redraw. A full redraw re-rasterized every tile in one frame: a cut of
+            // 1.5k of 100k wires held the first frame after it for 2.6 s.
+            bool local = !(_drag.Active && !_dragHeld) && CanRefreshTilesLocally();
+            if (local)
+            {
+                StaleTilesUnder(new[] { cid });
+            }
             _ctl.Forget(cid);
             _drag.Remove(cid);
             _graph.Disconnect(cid);
             _connItems[cid.Value] = null;
             _connByItem.Remove(item);
-            MarkAllConnectionsDirty();
+            if (local)
+            {
+                _drawnConnVersion = _graph.ConnectionVersion; // the stale tiles cover the whole change
+                _tileWork = true;
+                Schedule();
+            }
+            else
+            {
+                MarkAllConnectionsDirty();
+            }
         }
 
         #endregion

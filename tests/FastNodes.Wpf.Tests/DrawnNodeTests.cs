@@ -374,6 +374,31 @@ namespace FastNodes.Wpf.Tests
         private static Int32Rect WireShifted(int dx, int dy) => new Int32Rect(WireRect.X + dx, WireRect.Y + dy, WireRect.Width, WireRect.Height);
 
         [Fact]
+        public void Removing_wires_redraws_only_their_tiles_and_leaves_no_trace() => Sta(f =>
+        {
+            // Perf guard: a removed wire redrew every tile, and the render thread rasterized them all in one frame (a cut of
+            // 1.5k of 100k wires held the next frame for 2.6 s). Only the tiles under the removed wires redraw.
+            f.Settle();
+            var empty = Shot(f.Editor, WireRect);
+            for (int i = 0; i + 1 < f.Nodes.Count; i++)
+            {
+                f.Links.Add(new TLink(f.Nodes[i].Outputs[0], f.Nodes[i + 1].Inputs[0]));
+            }
+            f.Settle();
+            Assert.True(Diff(empty, Shot(f.Editor, WireRect)) > 0.02, "no wire in the probe rect");
+            var d = f.Editor.Diagnostics;
+            long content0 = d.StaticTileContentRenders;
+            while (f.Links.Count > 0)
+            {
+                f.Links.RemoveAt(f.Links.Count - 1);
+            }
+            WaitIdle();
+            f.Settle();
+            Assert.Equal(content0, d.StaticTileContentRenders);
+            Assert.True(Diff(empty, Shot(f.Editor, WireRect)) < 0.01, "a removed wire is still drawn");
+        });
+
+        [Fact]
         public void Select_all_drag_moves_the_drawn_wires_without_redrawing_them_and_merges_without_a_pop() => Sta(f =>
         {
             // Perf guard: with every node selected, splitting the wires into the rigid layer re-rasterized all of them on the

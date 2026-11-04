@@ -314,6 +314,29 @@ namespace FastNodes
                 return;
             }
             var via = TieWaypoints(_ties);
+            // Only the tiles under the tied wires, before and after, redraw. A full redraw re-rasterized every tile in one
+            // frame: 8 strokes on 10k nodes / 100k wires held the first frame after them for 3.9 s.
+            bool local = !(_drag.Active && !_dragHeld) && CanRefreshTilesLocally();
+            List<ConnectionId>? touched = null;
+            if (local)
+            {
+                touched = new List<ConnectionId>(_tied.Count + via.Count);
+                foreach (var c in _tied)
+                {
+                    if (_graph.Contains(c))
+                    {
+                        touched.Add(c);
+                    }
+                }
+                foreach (var c in via.Keys)
+                {
+                    if (!_tied.Contains(c))
+                    {
+                        touched.Add(c);
+                    }
+                }
+                StaleTilesUnder(touched);
+            }
             foreach (var old in _tied)
             {
                 if (!via.ContainsKey(old) && _graph.Contains(old))
@@ -324,7 +347,17 @@ namespace FastNodes
             _tied.Clear();
             ApplyTieWaypoints(via);
             _tied.UnionWith(via.Keys);
-            MarkAllConnectionsDirty();
+            if (touched != null)
+            {
+                StaleTilesUnder(touched);
+                _drawnConnVersion = _graph.ConnectionVersion; // the stale tiles cover the whole change
+                _tileWork = true;
+                Schedule();
+            }
+            else
+            {
+                MarkAllConnectionsDirty();
+            }
             InvalidateOverlay();
         }
 
