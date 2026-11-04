@@ -113,6 +113,8 @@ namespace FastNodes.Core
         {
             var at = plan.Positions;
             double half = o.NodeSpacing / 2;
+            // Pin heights already taken in each column, so pins of different wires stack instead of overlapping.
+            var used = new List<double>[columns.Count];
             for (int e = 0; e < edges.Count; e++)
             {
                 int s = edges[e].Source, t = edges[e].Target;
@@ -127,7 +129,9 @@ namespace FastNodes.Core
                 for (int k = layer[s] + 1; k < layer[t]; k++)
                 {
                     double want = ys + (yt - ys) * (k - layer[s]) / (layer[t] - layer[s]);
-                    double y = FreeHeight(columns[k], at, sizes, want, half);
+                    var taken = used[k] ??= new List<double>();
+                    double y = FreeHeight(columns[k], at, sizes, want, half, taken, o.RerouteSpacing);
+                    taken.Add(y);
                     double left = at[columns[k][0]].X;
                     points.Add(new Vec(left, y));
                     points.Add(new Vec(right[k], y));
@@ -136,45 +140,51 @@ namespace FastNodes.Core
             }
         }
 
-        // The height nearest to want that sits in a gap of the column: at least half the node spacing from every node.
-        private static double FreeHeight(List<int> column, Vec[] at, IReadOnlyList<Vec> sizes, double want, double half)
+        // The height nearest to want that sits in a gap of the column, at least half the node spacing from every node and
+        // at least spacing from every pin already placed there.
+        private static double FreeHeight(List<int> column, Vec[] at, IReadOnlyList<Vec> sizes, double want, double half,
+            List<double> taken, double spacing)
         {
-            double best = want;
-            bool inside = false;
-            foreach (int v in column)
-            {
-                if (want > at[v].Y - half && want < at[v].Y + sizes[v].Y + half)
-                {
-                    inside = true;
-                    break;
-                }
-            }
-            if (!inside)
+            if (Clear(column, at, sizes, want, half, taken, spacing))
             {
                 return want;
             }
-            double bestDist = double.MaxValue;
-            // candidates: just above and just below every node; keep the nearest that is clear of all nodes
+            double best = want, bestDist = double.MaxValue;
+            void Try(double c)
+            {
+                double d = Math.Abs(c - want);
+                if (d < bestDist && Clear(column, at, sizes, c, half, taken, spacing))
+                {
+                    best = c;
+                    bestDist = d;
+                }
+            }
+            // Candidates: just above and below every node and every taken pin. Below the lowest one is always clear.
             foreach (int v in column)
             {
-                foreach (double c in new[] { at[v].Y - half, at[v].Y + sizes[v].Y + half })
-                {
-                    double d = Math.Abs(c - want);
-                    if (d < bestDist && Clear(column, at, sizes, c, half))
-                    {
-                        best = c;
-                        bestDist = d;
-                    }
-                }
+                Try(at[v].Y - half);
+                Try(at[v].Y + sizes[v].Y + half);
+            }
+            foreach (double p in taken)
+            {
+                Try(p - spacing);
+                Try(p + spacing);
             }
             return best;
         }
 
-        private static bool Clear(List<int> column, Vec[] at, IReadOnlyList<Vec> sizes, double y, double half)
+        private static bool Clear(List<int> column, Vec[] at, IReadOnlyList<Vec> sizes, double y, double half, List<double> taken, double spacing)
         {
             foreach (int v in column)
             {
                 if (y > at[v].Y - half + 1e-9 && y < at[v].Y + sizes[v].Y + half - 1e-9)
+                {
+                    return false;
+                }
+            }
+            foreach (double p in taken)
+            {
+                if (Math.Abs(p - y) < spacing - 1e-9)
                 {
                     return false;
                 }

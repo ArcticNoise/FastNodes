@@ -144,6 +144,52 @@ namespace FastNodes.Core.Tests
         }
 
         [Theory]
+        [InlineData(2)]
+        [InlineData(11)]
+        [InlineData(5)]
+        public void Pins_of_different_wires_in_one_column_are_stacked_at_least_RerouteSpacing_apart(int seed)
+        {
+            var rng = new System.Random(seed);
+            int n = 40;
+            var sizes = new Vec[n];
+            for (int i = 0; i < n; i++)
+            {
+                sizes[i] = new Vec(90 + rng.Next(50), 40 + rng.Next(50));
+            }
+            var edges = new System.Collections.Generic.List<LayoutEdge>();
+            for (int i = 0; i < 90; i++)
+            {
+                int a = rng.Next(n), b = rng.Next(n);
+                if (a < b)
+                {
+                    edges.Add(new LayoutEdge(a, b));
+                }
+            }
+            var o = new LayoutOptions { Algorithm = EAutoLayoutAlgorithm.LayeredWithReroutes };
+            var plan = AutoLayoutPlanner.Plan(sizes, edges, o);
+            var pins = new System.Collections.Generic.List<(int Edge, Vec P)>();
+            foreach (var r in plan.Reroutes)
+            {
+                foreach (var p in r.Points)
+                {
+                    pins.Add((r.Edge, p));
+                }
+            }
+            Assert.True(pins.Count > 10);
+            for (int i = 0; i < pins.Count; i++)
+            {
+                for (int j = i + 1; j < pins.Count; j++)
+                {
+                    if (pins[i].Edge != pins[j].Edge && pins[i].P.X == pins[j].P.X)
+                    {
+                        Assert.True(System.Math.Abs(pins[i].P.Y - pins[j].P.Y) >= o.RerouteSpacing - 1e-6,
+                            System.FormattableString.Invariant($"edges {pins[i].Edge} and {pins[j].Edge} share pins at x {pins[i].P.X}"));
+                    }
+                }
+            }
+        }
+
+        [Theory]
         [InlineData(1)]
         [InlineData(2)]
         [InlineData(3)]

@@ -27,6 +27,9 @@ namespace FastNodes.Core
         /// <summary>Distance between tied wires, as the view's <c>ZipTieSpacing</c>; filled in by <c>NodeGraphView.AutoLayout</c>.</summary>
         public double ZipTieSpacing { get; set; } = 8;
 
+        /// <summary>Least vertical distance between reroute pins of different wires in the same column (pins are about 16 across).</summary>
+        public double RerouteSpacing { get; set; } = 20;
+
         /// <summary>Copy of these options.</summary>
         public LayoutOptions Clone() => (LayoutOptions)MemberwiseClone();
     }
