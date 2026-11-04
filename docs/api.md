@@ -80,7 +80,7 @@ When to create controls:
 | `GridSpacing` | 0 (no grid) | world size of one cell at the base level |
 | `GridBrush` | #30343C | dots, or minor lines |
 | `GridStyle` | `EGridStyle.Dots` | `Dots` (original look) or `Lines` (Unreal-style) |
-| `GridMajorEvery` | 8 | Lines: minor cells per major cell, 1..64 |
+| `GridMajorEvery` | 8 | Lines: minor cells per major cell, 1..64. Zooming out, the minor lines fade out (GridLines.MinorOpacity) before the majors become the minors, and new minors start with the major look (GridLines.MinorPromotion), so the level change is continuous |
 | `GridMajorBrush` | #3A3E48 | Lines: major (section) line color, a step brighter than the minor lines (#2A2D34 in the Playground); null = minor lines only |
 | `GridLineThickness` / `GridMajorThickness` | 1 / 2 | screen pixels, constant while zooming, 0 < t <= 16 |
 

@@ -78,6 +78,7 @@ namespace FastNodes
         private EGridStyle _gridTileStyle;
         private int _gridTileEvery;
         private double _gridTileMajorDot;
+        private double _gridTileFade;
         private int _drawnConnVersion = -1;
         private PendingConnection? _pending;
         private Socket? _dropTarget;
@@ -2685,8 +2686,19 @@ namespace FastNodes
             }
             double dot = (style == EGridStyle.Lines ? GridLineThickness : GridDotPixels) / zoom;
             double majorDot = GridMajorThickness / zoom;
+            // Lines: the minors fade out before the level switch and the next level's minors start out looking like the
+            // majors they were, so crossing a switch (16 -> 128 world units at zoom 0.5 by default) shows no jump.
+            // Quantized to 1/32 so a zoom gesture rebuilds the tile at most a few dozen times per level.
+            double opacity = 1, promote = 0;
+            if (style == EGridStyle.Lines)
+            {
+                double px = minor * zoom;
+                opacity = Math.Round(GridLines.MinorOpacity(px) * 32) / 32;
+                promote = major == null ? 0 : Math.Round(GridLines.MinorPromotion(px, every) * 32) / 32;
+            }
+            double fade = opacity * 64 + promote;
             if (_gridTile == null || _gridTileSpacing != minor || _gridTileDot != dot || !ReferenceEquals(_gridTileBrush, brush)
-                || _gridTileStyle != style || (style == EGridStyle.Lines && (_gridTileEvery != every || _gridTileMajorDot != majorDot || !ReferenceEquals(_gridTileMajorBrush, major))))
+                || _gridTileStyle != style || (style == EGridStyle.Lines && (_gridTileEvery != every || _gridTileMajorDot != majorDot || _gridTileFade != fade || !ReferenceEquals(_gridTileMajorBrush, major))))
             {
                 double size = style == EGridStyle.Lines ? minor * every : minor;
                 // One tile in world units, anchored at the world origin, so the grid stays put as the view moves.
@@ -2694,17 +2706,21 @@ namespace FastNodes
                 group.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new Rect(0, 0, size, size))));
                 if (style == EGridStyle.Lines)
                 {
+                    double minorDot = dot + (majorDot - dot) * promote;
                     var lines = new StreamGeometry();
                     using (var ctx = lines.Open())
                     {
                         for (int i = major == null ? 0 : 1; i < every; i++)
                         {
-                            AddRect(ctx, new Rect(i * minor, 0, dot, size));
-                            AddRect(ctx, new Rect(0, i * minor, size, dot));
+                            AddRect(ctx, new Rect(i * minor, 0, minorDot, size));
+                            AddRect(ctx, new Rect(0, i * minor, size, minorDot));
                         }
                     }
                     lines.Freeze();
-                    group.Children.Add(new GeometryDrawing(brush, null, lines));
+                    if (opacity > 0)
+                    {
+                        group.Children.Add(new GeometryDrawing(FadedMinorBrush(brush, major, opacity, promote), null, lines));
+                    }
                     if (major != null)
                     {
                         var majors = new StreamGeometry();
@@ -2740,10 +2756,37 @@ namespace FastNodes
                 _gridTileStyle = style;
                 _gridTileEvery = every;
                 _gridTileMajorDot = majorDot;
+                _gridTileFade = fade;
                 changed = true;
             }
             return _gridTile;
         }
+
+        /// <summary>The minor line brush at <paramref name="opacity"/>, its colour moved <paramref name="promote"/> of the way to the major's.</summary>
+        private static Brush FadedMinorBrush(Brush minor, Brush? major, double opacity, double promote)
+        {
+            if (opacity >= 1 && promote <= 0)
+            {
+                return minor;
+            }
+            Brush b;
+            if (promote > 0 && minor is SolidColorBrush a && major is SolidColorBrush m)
+            {
+                Color c = Color.FromArgb(
+                    Lerp(a.Color.A, m.Color.A, promote), Lerp(a.Color.R, m.Color.R, promote),
+                    Lerp(a.Color.G, m.Color.G, promote), Lerp(a.Color.B, m.Color.B, promote));
+                b = new SolidColorBrush(c) { Opacity = a.Opacity * opacity };
+            }
+            else
+            {
+                b = minor.CloneCurrentValue();
+                b.Opacity = minor.Opacity * opacity;
+            }
+            b.Freeze();
+            return b;
+        }
+
+        private static byte Lerp(byte a, byte b, double t) => (byte)Math.Round(a + (b - a) * t);
 
         private static void AddRect(StreamGeometryContext ctx, Rect r)
         {
