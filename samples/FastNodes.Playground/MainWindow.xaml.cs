@@ -66,7 +66,7 @@ namespace FastNodes.Playground
             var o = Editor.ViewportOffset;
             string m = _mouse is Point p ? string.Create(CultureInfo.InvariantCulture, $"{(p.X - o.X) / z:F1}, {(p.Y - o.Y) / z:F1}") : "-";
             ViewInfo.Text = string.Create(CultureInfo.InvariantCulture,
-                $"zoom {z:F3}\ntop-left {-o.X / z:F1}, {-o.Y / z:F1}\noffset {o.X:F1}, {o.Y:F1}\nmouse {m}");
+                $"zoom {z:F3}\ntop-left {-o.X / z:F1}, {-o.Y / z:F1}\noffset {o.X:F1}, {o.Y:F1}\nmouse {m}\nwire tile cache {Editor.ParkedTileLevelCount} levels, {Editor.ParkedTileBytes / (1024 * 1024)} MB");
         }
 
         private void OnExperiment(object sender, RoutedEventArgs e)

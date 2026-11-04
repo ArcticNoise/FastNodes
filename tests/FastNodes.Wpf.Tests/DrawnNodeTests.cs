@@ -1566,8 +1566,13 @@ namespace FastNodes.Wpf.Tests
         });
 
         /// <summary>A 20 x 20 grid of wired nodes, settled at zoom 0.5 in the middle of a large window.</summary>
-        private static void WireGrid(Fixture f)
+        private static void WireGrid(Fixture f, bool keepCheapLevels = true)
         {
+            // The grid's levels are cheap (a few hundred wires); these tests check the cache mechanics, so keep them all.
+            if (keepCheapLevels)
+            {
+                f.Editor.WireTileParkMinConnections = 0;
+            }
             for (int i = 3; i < 400; i++)
             {
                 f.Nodes.Add(new TNode { Position = new Point(40 + i % 20 * 200, 40 + i / 20 * 120) });
@@ -1682,6 +1687,31 @@ namespace FastNodes.Wpf.Tests
             ZoomAt(f, 4);
             Assert.Equal(reuses, f.Editor.Diagnostics.StaticTileLevelReuses);
             Assert.Equal(0, f.Editor.ParkedTileLevelCount);
+        }, nodes: 3);
+
+        [Fact]
+        public void A_cheap_detail_level_is_not_kept_by_the_default_policy() => Sta(f =>
+        {
+            Assert.Equal(2000, f.Editor.WireTileParkMinConnections);
+            WireGrid(f, keepCheapLevels: false);
+            ZoomAt(f, 4);
+            Assert.Equal(0, f.Editor.ParkedTileLevelCount); // 0.5 is above OverviewZoom and drew under 2000 wires
+            ZoomAt(f, 0.1);
+            ZoomAt(f, 4);
+            Assert.Equal(1, f.Editor.ParkedTileLevelCount); // an overview level is always kept
+        }, nodes: 3);
+
+        [Fact]
+        public void A_zero_megabyte_budget_keeps_nothing_and_negative_throws() => Sta(f =>
+        {
+            Assert.Equal(256, f.Editor.WireTileCacheMegabytes);
+            Assert.Throws<ArgumentOutOfRangeException>(() => f.Editor.WireTileCacheMegabytes = -1);
+            WireGrid(f);
+            ZoomAt(f, 4);
+            Assert.True(f.Editor.ParkedTileBytes > 0);
+            f.Editor.WireTileCacheMegabytes = 0;
+            Assert.Equal(0, f.Editor.ParkedTileLevelCount);
+            Assert.Equal(0, f.Editor.ParkedTileBytes);
         }, nodes: 3);
     }
 }

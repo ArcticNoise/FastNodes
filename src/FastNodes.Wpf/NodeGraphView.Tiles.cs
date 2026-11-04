@@ -30,6 +30,10 @@ namespace FastNodes
             public bool Settled;
             /// <summary><see cref="Graph.ConnectionVersion"/> when the level was parked.</summary>
             public long ParkedVersion;
+            /// <summary>Connections its tiles drew since the level started: what rebuilding it would cost.</summary>
+            public long DrawnConnections;
+            /// <summary>The view zoom when the level settled.</summary>
+            public double SettledZoom;
             public readonly ContainerVisual Root = new ContainerVisual();
             public readonly Dictionary<TileKey, DrawingVisual> Tiles = new Dictionary<TileKey, DrawingVisual>();
 
@@ -121,6 +125,58 @@ namespace FastNodes
                 }
                 _wireTileCacheLevels = value;
                 TrimParkedTiles();
+            }
+        }
+
+        private int _wireTileCacheMegabytes = TileParkPolicy.DefaultBudgetMegabytes;
+        private int _wireTileParkMinConnections = TileParkPolicy.DefaultMinConnections;
+
+        /// <summary>
+        /// Memory budget for kept wire tile levels, in megabytes (estimated as 1 MB per 512 px tile). The least recently
+        /// used level goes first when a new one would exceed it. Default 256.
+        /// </summary>
+        public int WireTileCacheMegabytes
+        {
+            get => _wireTileCacheMegabytes;
+            set
+            {
+                if (value < 0)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(value), value, "WireTileCacheMegabytes must be 0 or more.");
+                }
+                _wireTileCacheMegabytes = value;
+                TrimParkedTiles();
+            }
+        }
+
+        /// <summary>
+        /// Connections a settled level above <see cref="OverviewZoom"/> must have drawn to be kept; cheaper levels redraw
+        /// quickly and are not worth their memory. Overview levels are always kept. Default 2000.
+        /// </summary>
+        public int WireTileParkMinConnections
+        {
+            get => _wireTileParkMinConnections;
+            set
+            {
+                if (value < 0)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(value), value, "WireTileParkMinConnections must be 0 or more.");
+                }
+                _wireTileParkMinConnections = value;
+            }
+        }
+
+        /// <summary>Estimated bytes held by parked tile levels.</summary>
+        public long ParkedTileBytes
+        {
+            get
+            {
+                long b = 0;
+                foreach (var p in _tileParked)
+                {
+                    b += TileParkPolicy.LevelBytes(p.Tiles.Count);
+                }
+                return b;
             }
         }
 
@@ -278,7 +334,9 @@ namespace FastNodes
                     more = true;
                     continue;
                 }
-                cost += DrawTile(cur, k);
+                int c = DrawTile(cur, k);
+                cost += c;
+                cur.DrawnConnections += c;
                 _tileFresh.Add(k);
                 drawnTiles++;
             }
@@ -319,6 +377,7 @@ namespace FastNodes
                 if (_tilePrev == null && _tileStale.Count == 0)
                 {
                     cur.Settled = true;
+                    cur.SettledZoom = Zoom;
                 }
             }
             Diagnostics.StaticTiles += drawnTiles;
@@ -492,7 +551,8 @@ namespace FastNodes
             }
             var l = level;
             DropLevel(ref level);
-            if (!l.Settled || _wireTileCacheLevels == 0 || _staticRides)
+            if (!l.Settled || _wireTileCacheLevels == 0 || _staticRides
+                || !TileParkPolicy.ShouldPark(l.SettledZoom, OverviewZoom, l.DrawnConnections, _wireTileParkMinConnections))
             {
                 return;
             }
@@ -508,33 +568,20 @@ namespace FastNodes
             TrimParkedTiles();
         }
 
-        /// <summary>The scale of a parked level that can stand in for <paramref name="wanted"/>, or null.</summary>
-        /// <remarks>
-        /// Settled, a parked level within <see cref="LayerCache.ScaleTolerance"/> (the scale the settle would keep anyway).
-        /// Mid-gesture, one within <see cref="LayerCache.SharpenStretch"/> either way: its tiles stretch no more than a
-        /// gesture already lets the current level stretch, and the settle swaps it for a sharp one if the zoom stops elsewhere.
-        /// </remarks>
+        /// <summary>The scale of a parked level that can stand in for <paramref name="wanted"/>, or null (<see cref="TileParkPolicy.Pick"/>).</summary>
         private double? ParkedScaleFor(double wanted, bool settled)
         {
-            double? best = null;
-            double bestGap = double.MaxValue;
+            _parkScales.Clear();
             foreach (var p in _tileParked)
             {
-                if (p.ParkedVersion != _graph.ConnectionVersion)
-                {
-                    continue;
-                }
-                double r = wanted / p.Scale;
-                bool fits = settled ? !LayerCache.ScaleDiffers(p.Scale, wanted) : r < LayerCache.SharpenStretch && r > 1 / LayerCache.SharpenStretch;
-                double gap = Math.Abs(Math.Log(r));
-                if (fits && gap < bestGap)
-                {
-                    best = p.Scale;
-                    bestGap = gap;
-                }
+                _parkScales.Add(p.ParkedVersion == _graph.ConnectionVersion ? p.Scale : 0);
             }
-            return best;
+            int i = TileParkPolicy.Pick(_parkScales, wanted, settled);
+            return i < 0 ? null : _tileParked[i].Scale;
         }
+
+        private readonly List<double> _parkScales = new List<double>();
+        private readonly List<long> _parkBytes = new List<long>();
 
         private TileLevel? TakeParked(double scale)
         {
@@ -570,10 +617,13 @@ namespace FastNodes
 
         private void TrimParkedTiles()
         {
-            while (_tileParked.Count > _wireTileCacheLevels)
+            _parkBytes.Clear();
+            foreach (var p in _tileParked)
             {
-                _tileParked.RemoveAt(0);
+                _parkBytes.Add(TileParkPolicy.LevelBytes(p.Tiles.Count));
             }
+            int drop = TileParkPolicy.EvictCount(_parkBytes, _wireTileCacheLevels, (long)_wireTileCacheMegabytes * 1024 * 1024);
+            _tileParked.RemoveRange(0, drop);
         }
 
         private void DropLevel(ref TileLevel? level)

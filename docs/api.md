@@ -76,12 +76,24 @@ When to create controls:
 ## Wire tile cache
 
 With `ConnectionRendering.Tiles` the cached wires are drawn into tiles at one raster scale per zoom. When the zoom
-settles at a new scale, the finished level for the old zoom is kept instead of discarded: `WireTileCacheLevels`
-(default 2, 0 turns it off, a negative value throws `ArgumentOutOfRangeException`) settled levels, the oldest dropped
-first. Zooming back to a kept zoom (within the 1% scale tolerance once settled, or within 2x while the zoom moves) puts
-that level back without drawing a wire. Any change to what tiles show empties the cache: a connection added or
-removed, a moved node, a stroke, style, router, curvature or thickness change, or the tile grid moving after a drag. `ParkedTileLevelCount` and `Diagnostics.StaticTileLevelReuses` report it. Each kept level holds the rasterized
-tiles of the view and its margin at that zoom, so memory grows by about one view-sized set of tiles per level.
+settles at a new scale, the finished level for the old zoom can be kept ("parked") instead of discarded, and zooming
+back puts it on screen without drawing a wire. The cache is on by default, but it does not keep every level:
+
+| Rule | Why |
+|---|---|
+| Only settled levels are kept (the zoom stopped there and every tile finished). | Levels a zoom gesture passes through are never complete and rarely revisited. |
+| A level at or below `OverviewZoom` is always kept. | Overview tiles span most of the graph: the most wires per tile, the slowest to rebuild. |
+| A level above `OverviewZoom` is kept only if its tiles drew at least `WireTileParkMinConnections` connections (default 2000). | A level with few wires in view redraws in a frame or two; its bitmaps are not worth the memory. |
+| At most `WireTileCacheLevels` levels (default 2; 0 turns the cache off). | Hard cap on count. |
+| At most `WireTileCacheMegabytes` (default 256), estimated at 1 MB per 512 px tile. | Hard cap on memory. |
+| Over either cap, the least recently used level goes first. | A level taken back and left again counts as newest. |
+| Mid-gesture, a kept level within 4x of the wanted scale is shown instead of building an intermediate level. | A zoom back toward a kept zoom shows it stretched, and only the settle draws a sharp level if the zoom stops elsewhere. |
+| Settled, a kept level is reused only within the 1% scale tolerance. | The settled view must be sharp. |
+
+Any change to what tiles show empties the cache: a connection added or removed, a moved node, a stroke, style, router,
+curvature or thickness change, or the tile grid moving after a drag. Negative values for any of the three properties
+throw `ArgumentOutOfRangeException`. `ParkedTileLevelCount`, `ParkedTileBytes` and
+`Diagnostics.StaticTileLevelReuses` report the cache. The policy itself is `FastNodes.Core.TileParkPolicy`.
 
 ## Live editors
 
