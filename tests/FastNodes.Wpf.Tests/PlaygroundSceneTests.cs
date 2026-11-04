@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
+using FastNodes.Core;
 using FastNodes.Demo;
 using FastNodes.Playground;
 using Xunit;
@@ -83,6 +84,43 @@ namespace FastNodes.Wpf.Tests
             command.Execute(null, editor);
             Settle(w);
         }
+
+        /// <summary>Puts one pin on the first wire of the experiment scene and returns it.</summary>
+        private static RerouteNode Pin(Window w, NodeGraphView editor)
+        {
+            Find<Button>(w, "Experiment 50").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Settle(w);
+            var wire = ((IEnumerable<ConnectionViewModel>)editor.ConnectionsSource!).First();
+            var a = editor.GetSocketPosition(wire.Source)!.Value;
+            var b = editor.GetSocketPosition(wire.Target)!.Value;
+            Assert.True(editor.InsertReroute(wire, new Point((a.X + b.X) / 2, (a.Y + b.Y) / 2)));
+            Settle(w);
+            var pin = ((IEnumerable<NodeViewModel>)editor.ItemsSource).OfType<RerouteNode>().Single();
+            editor.CenterOn(pin);
+            Settle(w);
+            return pin;
+        }
+
+        [Fact]
+        public void A_pin_is_a_mini_node_dragged_by_its_whole_body_with_real_sockets_on_its_edges() => RunPlayground(w =>
+        {
+            var editor = (NodeGraphView)w.FindName("Editor");
+            var pin = Pin(w, editor);
+            var p = pin.Position;
+            var center = editor.WorldToScreen(new Point(p.X + RerouteNode.Width / 2, p.Y + RerouteNode.Height / 2));
+            var body = editor.HitTest(center);
+            Assert.Equal(EHitKind.Node, body.Kind);
+            Assert.Same(pin, body.Node);
+            // Anywhere on the body away from the edges is still the body (the old centre circle was the only grab spot).
+            Assert.Equal(EHitKind.Node, editor.HitTest(editor.WorldToScreen(new Point(p.X + 9, p.Y + 3))).Kind);
+            var input = editor.GetSocketPosition(pin.Input)!.Value;
+            var output = editor.GetSocketPosition(pin.Output)!.Value;
+            Assert.Equal(p.X, input.X, 1);
+            Assert.Equal(p.X + RerouteNode.Width, output.X, 1);
+            Assert.Equal(p.Y + RerouteNode.Height / 2, input.Y, 1);
+            Assert.Same(pin.Input, editor.HitTest(editor.WorldToScreen(input)).Socket);
+            Assert.Same(pin.Output, editor.HitTest(editor.WorldToScreen(output)).Socket);
+        });
 
         private static T Find<T>(DependencyObject root, string content) where T : ContentControl =>
             Walk(root).OfType<T>().First(c => Equals(c.Content, content));

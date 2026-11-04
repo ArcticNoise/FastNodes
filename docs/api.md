@@ -461,6 +461,11 @@ was hit; convert a screen point with `view.HitTest` when you need the items.
 A reroute pin is an ordinary node item that implements the empty marker interface `IRerouteNode`, with one input and one
 output. Because it is your own view-model node, it saves, copies and pastes with the rest of your graph and drags like any node.
 
+Template it as a mini node: a body with a background (so the whole body hit-tests and drags), a real input `Socket` on its
+left edge and a real output `Socket` on its right edge, half outside like node sockets. Wires attach to those sockets and
+dragging from them starts a wire as usual. Avoid decorative circles in the body: they read as sockets but only drag. The
+Playground pin is 28 x 16 (`RerouteNode.Width/Height`) with 10 px sockets.
+
 | Member | Meaning |
 |---|---|
 | `InsertRerouteCommand` (DP) | Runs with a `RerouteRequest` when a wire is double-clicked (left button, no modifiers). Null turns the gesture off. |
