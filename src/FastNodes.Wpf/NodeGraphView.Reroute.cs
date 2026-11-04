@@ -196,18 +196,66 @@ namespace FastNodes
             return new Point(p.X, p.Y);
         }
 
-        /// <summary>The pin's angle changed (a rotate command, the wheel, or undo): turn the container, re-anchor its sockets and headings.</summary>
-        private void OnRerouteAngleChanged(NodeRec r)
+        /// <summary>The pin's angle, or 0 for any other item.</summary>
+        private static double RerouteAngle(object? item) => item is IRerouteNode pin ? pin.Angle : 0;
+
+        /// <summary>A described socket's centre in node space, turned with the pin about the layout's centre.</summary>
+        private static Vec SpecAnchor(object? item, NodeLayout layout, SocketSpec spec)
         {
-            var c = r.C;
-            if (c == null)
+            double angle = RerouteAngle(item);
+            return angle == 0 ? spec.Center : RerouteRotation.RotateAbout(spec.Center, new Vec(layout.Size.X / 2, layout.Size.Y / 2), angle);
+        }
+
+        /// <summary>
+        /// Turns a drawn pin's visual (vectors, image, placeholder or overview look, selection overlay and badge) about its
+        /// centre, as <see cref="ApplyRerouteTransform"/> turns the realized container.
+        /// </summary>
+        private static void ApplyRerouteHostTransform(NodeRec r, Box b)
+        {
+            if (r.Host == null)
             {
                 return;
             }
-            ApplyRerouteTransform(c, r.Item);
-            foreach (var s in c.Sockets)
+            double angle = RerouteAngle(r.Item);
+            if (angle == 0)
             {
-                UpdateSocketAnchor(c, s);
+                if (r.Host.Transform != null)
+                {
+                    r.Host.Transform = null;
+                }
+                return;
+            }
+            var t = new RotateTransform(angle, b.Width / 2, b.Height / 2);
+            t.Freeze();
+            r.Host.Transform = t;
+        }
+
+        /// <summary>
+        /// The pin's angle changed (a rotate command, the wheel, or undo): turn its hit shape, the container or drawn visual,
+        /// and re-anchor its sockets and headings.
+        /// </summary>
+        private void OnRerouteAngleChanged(NodeRec r)
+        {
+            _graph.SetNodeAngle(r.Id, RerouteAngle(r.Item));
+            ApplyRerouteHostTransform(r, _graph.GetNodeBounds(r.Id));
+            var c = r.C;
+            if (c != null)
+            {
+                ApplyRerouteTransform(c, r.Item);
+                foreach (var s in c.Sockets)
+                {
+                    UpdateSocketAnchor(c, s);
+                }
+            }
+            else if (r.Layout != null)
+            {
+                foreach (var spec in r.Layout.Sockets)
+                {
+                    if (_socketIdByItem.TryGetValue(spec.Identity, out var sid) && _graph.GetSocketNode(sid) == r.Id)
+                    {
+                        RestoreSpecAnchor(sid);
+                    }
+                }
             }
             MarkAllConnectionsDirty();
             Schedule();

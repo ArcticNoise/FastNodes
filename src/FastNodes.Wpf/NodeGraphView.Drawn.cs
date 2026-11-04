@@ -379,6 +379,7 @@ namespace FastNodes
             Point p = location ?? ReadLocation(item);
             var id = _graph.AddNode(new Box(p.X, p.Y, layout?.Size.X ?? 0, layout?.Size.Y ?? 0));
             r = new NodeRec { Id = id, Item = item, Layout = layout };
+            _graph.SetNodeAngle(id, RerouteAngle(item));
             SetAt(_recs, id.Value, r);
             _recByItem[item] = r;
             RaiseGraphNodesChanged();
@@ -386,7 +387,8 @@ namespace FastNodes
             {
                 foreach (var spec in layout.Sockets)
                 {
-                    var sid = _graph.AddSocket(id, spec.Direction, spec.Center, spec.Radius);
+                    var sid = _graph.AddSocket(id, spec.Direction, SpecAnchor(item, layout, spec), spec.Radius);
+                    ApplyRerouteHeading(sid, item);
                     SetAt(_sockets, sid.Value, null);
                     SetAt(_socketItems, sid.Value, spec.Identity);
                     _socketIdByItem[spec.Identity] = sid;
@@ -510,7 +512,8 @@ namespace FastNodes
                     }
                     continue;
                 }
-                sid = _graph.AddSocket(r.Id, spec.Direction, spec.Center, spec.Radius);
+                sid = _graph.AddSocket(r.Id, spec.Direction, SpecAnchor(r.Item, layout, spec), spec.Radius);
+                ApplyRerouteHeading(sid, r.Item);
                 SetAt(_sockets, sid.Value, null);
                 SetAt(_socketItems, sid.Value, spec.Identity);
                 _socketIdByItem[spec.Identity] = sid;
@@ -531,7 +534,8 @@ namespace FastNodes
 
         private void RestoreSpecAnchor(SocketId id)
         {
-            var layout = RecOf(_graph.GetSocketNode(id))?.Layout;
+            var rec = RecOf(_graph.GetSocketNode(id));
+            var layout = rec?.Layout;
             var identity = _socketItems[id.Value];
             if (layout == null || identity == null)
             {
@@ -542,7 +546,8 @@ namespace FastNodes
                 if (ReferenceEquals(spec.Identity, identity))
                 {
                     int before = _graph.ConnectionVersion;
-                    _graph.SetSocketAnchor(id, spec.Center, spec.Radius);
+                    _graph.SetSocketAnchor(id, SpecAnchor(rec!.Item, layout, spec), spec.Radius);
+                    ApplyRerouteHeading(id, rec.Item);
                     if (_graph.ConnectionVersion != before)
                     {
                         MarkAllConnectionsDirty();
@@ -591,7 +596,7 @@ namespace FastNodes
                 // Any other change may add or drop sockets or resize the node, realized or not.
                 Redescribe(r);
             }
-            if (r.C != null && sender is IRerouteNode && (all || name == nameof(IRerouteNode.Angle)))
+            if (sender is IRerouteNode && (all || name == nameof(IRerouteNode.Angle)))
             {
                 OnRerouteAngleChanged(r);
             }
@@ -1204,6 +1209,7 @@ namespace FastNodes
             }
             var b = _graph.GetNodeBounds(r.Id);
             r.Host!.Offset = new Vector(b.X, b.Y);
+            ApplyRerouteHostTransform(r, b);
             var ctx = _drawCtx ??= new NodeDrawContext(this);
             bool selected = _ctl.IsSelected(r.Id);
             var over = SelectionDrawingOf(r);

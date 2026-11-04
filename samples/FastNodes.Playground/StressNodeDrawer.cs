@@ -23,6 +23,14 @@ namespace FastNodes.Playground
 
         public NodeLayout? Describe(object item)
         {
+            if (item is RerouteNode pin)
+            {
+                return new NodeLayout(new Vec(RerouteNode.Width, RerouteNode.Height), new[]
+                {
+                    new SocketSpec(pin.Input, ESocketDirection.Input, new Vec(0, RerouteNode.Height / 2), SocketSize / 2),
+                    new SocketSpec(pin.Output, ESocketDirection.Output, new Vec(RerouteNode.Width, RerouteNode.Height / 2), SocketSize / 2),
+                });
+            }
             if (!(item is StressNode n))
             {
                 return null;
@@ -39,6 +47,14 @@ namespace FastNodes.Playground
 
         public void Draw(DrawingContext dc, object item, NodeDrawContext context)
         {
+            if (item is RerouteNode pin)
+            {
+                // Level, like the template: the editor turns the whole drawn pin about its centre.
+                DrawPinBody(dc, context);
+                DrawSocket(dc, pin.Input, new Point(0, RerouteNode.Height / 2), context);
+                DrawSocket(dc, pin.Output, new Point(RerouteNode.Width, RerouteNode.Height / 2), context);
+                return;
+            }
             var n = (StressNode)item;
             // Border.OnRender: the background fills the inner rect with radius minus half the border; the stroke runs on
             // the rect inset by half the border.
@@ -69,6 +85,11 @@ namespace FastNodes.Playground
         /// </summary>
         public void DrawOverview(DrawingContext dc, object item, NodeDrawContext context)
         {
+            if (item is RerouteNode)
+            {
+                dc.DrawRectangle(context.Theme as Brush ?? Fill, null, new Rect(0, 0, RerouteNode.Width, RerouteNode.Height));
+                return;
+            }
             var n = (StressNode)item;
             dc.DrawRectangle(context.Theme as Brush ?? Fill, null, new Rect(Outer));
             dc.DrawRectangle(StressFace.HeaderBrush(n), null, new Rect(Border, Border, StressFace.Width0, StressFace.HeaderH));
@@ -78,7 +99,14 @@ namespace FastNodes.Playground
         public bool SupportsDetail(EDetailLevel level) => level == EDetailLevel.NoText;
 
         /// <summary>The selected edge over the unselected one: the same rounded rect in the selected color, one drawing for all.</summary>
-        public Drawing? GetSelectionDrawing(object item) => SelectionDrawing;
+        public Drawing? GetSelectionDrawing(object item) => item is RerouteNode ? null : SelectionDrawing;
+
+        private static void DrawPinBody(DrawingContext dc, NodeDrawContext context)
+        {
+            double h = Border / 2;
+            var rect = new Rect(h, h, RerouteNode.Width - Border, RerouteNode.Height - Border);
+            dc.DrawRoundedRectangle(context.Theme as Brush ?? Fill, context.IsSelected ? SelectedEdge : Edge, rect, Corner - h, Corner - h);
+        }
 
         private static readonly Drawing SelectionDrawing = MakeSelection();
 

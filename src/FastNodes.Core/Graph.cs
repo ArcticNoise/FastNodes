@@ -13,6 +13,7 @@ namespace FastNodes.Core
         private struct NodeRec
         {
             public Box Bounds;
+            public double Angle;
             public int Z;
             public List<int> Sockets;
         }
@@ -174,7 +175,7 @@ namespace FastNodes.Core
                 return false;
             }
             n.Bounds = bounds;
-            _nodeIndex.Set(node.Value, bounds);
+            _nodeIndex.Set(node.Value, RerouteRotation.RotatedBounds(bounds, n.Angle));
             List<int> sockets = n.Sockets;
             bool any = false;
             for (int i = 0; i < sockets.Count; i++)
@@ -192,6 +193,24 @@ namespace FastNodes.Core
             }
             return true;
         }
+
+        /// <summary>
+        /// Turns the node's shape by <paramref name="angle"/> degrees clockwise about its bounds centre for hit tests and
+        /// queries (a rotated reroute pin). Socket offsets are not touched: their owner sets them already turned.
+        /// </summary>
+        public void SetNodeAngle(NodeId node, double angle)
+        {
+            ref NodeRec n = ref _nodes[node.Value];
+            if (n.Angle == angle)
+            {
+                return;
+            }
+            n.Angle = angle;
+            _nodeIndex.Set(node.Value, RerouteRotation.RotatedBounds(n.Bounds, angle));
+        }
+
+        /// <summary>The angle set with <see cref="SetNodeAngle"/>; 0 by default.</summary>
+        public double GetNodeAngle(NodeId node) => _nodes[node.Value].Angle;
 
         public bool MoveNode(NodeId node, Vec location) => SetNodeBounds(node, GetNodeBounds(node).WithLocation(location));
 
@@ -395,7 +414,11 @@ namespace FastNodes.Core
             _nodeIndex.Query(area, _scratch);
             for (int i = 0; i < _scratch.Count; i++)
             {
-                results.Add(new NodeId(_scratch[i]));
+                NodeRec n = _nodes[_scratch[i]];
+                if (n.Angle == 0 || RerouteRotation.Intersects(n.Bounds, n.Angle, area))
+                {
+                    results.Add(new NodeId(_scratch[i]));
+                }
             }
         }
 
@@ -453,7 +476,7 @@ namespace FastNodes.Core
                         bestSocket = n.Sockets[k];
                     }
                 }
-                if (n.Z > bestZ && n.Bounds.Contains(world))
+                if (n.Z > bestZ && RerouteRotation.Contains(n.Bounds, n.Angle, world))
                 {
                     bestZ = n.Z;
                     bestNode = _scratch[i];
