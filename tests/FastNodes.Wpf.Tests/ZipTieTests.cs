@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows;
+using FastNodes.Core;
 using Xunit;
 
 namespace FastNodes.Wpf.Tests
@@ -90,6 +91,51 @@ namespace FastNodes.Wpf.Tests
             ties.Clear();
             f.Settle();
             Assert.Null(Wire(e, new Point(300, 500)));
+        });
+
+        [Fact]
+        public void A_tie_whose_wires_all_move_follows_the_drag_live_and_a_cancel_puts_it_back() => TEditor.Run(f =>
+        {
+            var e = f.Editor;
+            var (a, b) = TwoWires(f);
+            var tie = new TZipTie { Position = new Point(300, 120), Angle = 0 };
+            tie.Wires.Add(a);
+            tie.Wires.Add(b);
+            e.ZipTiesSource = new ObservableCollection<TZipTie> { tie };
+            f.Settle();
+            System.Windows.Input.ApplicationCommands.SelectAll.Execute(null, e);
+
+            var press = f.Screen(60, 50);
+            Assert.True(f.Ctl.PointerDown(press, EPointerButton.Left, EInputModifiers.None));
+            f.Ctl.PointerMove(press + new Vec(20, 0));
+            f.Ctl.PointerMove(press + new Vec(50, 30));
+            // live: no drag end yet
+            Assert.Equal(new Point(350, 150), tie.Position);
+            Assert.NotNull(Wire(e, new Point(350, 150)));
+
+            f.Ctl.Cancel();
+            f.Settle();
+            Assert.Equal(new Point(300, 120), tie.Position);
+        });
+
+        [Fact]
+        public void A_tie_with_one_end_outside_the_drag_stays_put_but_its_wires_follow_the_moved_end() => TEditor.Run(f =>
+        {
+            var e = f.Editor;
+            var (a, _) = TwoWires(f);
+            var tie = new TZipTie { Position = new Point(300, 300), Angle = 0 };
+            tie.Wires.Add(a);
+            e.ZipTiesSource = new ObservableCollection<TZipTie> { tie };
+            f.Settle();
+
+            var press = f.Screen(60, 50); // node 0 only
+            Assert.True(f.Ctl.PointerDown(press, EPointerButton.Left, EInputModifiers.None));
+            f.Ctl.PointerMove(press + new Vec(0, 40));
+            f.Ctl.PointerUp(press + new Vec(0, 40), EPointerButton.Left);
+            f.Settle();
+
+            Assert.Equal(new Point(300, 300), tie.Position);
+            Assert.Same(a, Wire(e, new Point(300, 300)));
         });
     }
 }

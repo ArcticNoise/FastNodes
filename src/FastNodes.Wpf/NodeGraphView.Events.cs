@@ -213,6 +213,7 @@ namespace FastNodes
                 _moveBatchSink = sink;
                 sink.BeginBatch(UndoBatch.Move);
             }
+            BeginTieDrag(nodes, from);
             var handler = DragStarted;
             if (handler != null)
             {
@@ -237,10 +238,7 @@ namespace FastNodes
                     NodesMoved?.Invoke(this, args);
                 }
             }
-            if (!cancelled)
-            {
-                MoveTiesWithNodes(nodes, from);
-            }
+            EndTieDrag(cancelled);
             EndGroupDrag(cancelled);
             if (_moveBatchOpen)
             {

@@ -1321,6 +1321,7 @@ namespace FastNodes
                 }
             }
             finally { _syncLocation = false; }
+            UpdateTieDrag();
 
             if (_ctl.Mode == EInteractionMode.DraggingNodes && Has(EConnectionRenderFeatures.LiveDragLayer))
             {

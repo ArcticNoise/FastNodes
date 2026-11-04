@@ -495,7 +495,9 @@ Gestures:
 - Hold Z and left-drag across wires to tie them. The tie is centred on the stroke, and its angle is snapped to 15°.
 - Z-drag across an existing tie to remove it. Double-clicking a tie also removes it.
 - Drag a tie to move it. Shift-drag rotates it in 15° steps.
-- Ties move with their nodes when a node drag ends.
+- Ties follow node drags live. A tie is carried when every wire it holds has both ends on dragged nodes; then it moves by
+  the drag offset, and a cancelled drag puts it back. Any other tie on a dragged wire stays put while its wires are re-planned.
+  Only ties on the dragged nodes' wires are touched each frame. Property changes on ties are coalesced into one refresh per frame.
 
 Undo batches: `AddZipTie`, `RemoveZipTie`, `MoveZipTie`.
 

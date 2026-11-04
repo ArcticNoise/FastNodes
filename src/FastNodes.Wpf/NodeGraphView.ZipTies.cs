@@ -23,6 +23,14 @@ namespace FastNodes
         private double _tieGrabAngle, _tieStartAngle;
         private IEditorUndoSink? _tieBatchSink;
         private bool _tiesDirty;
+        private bool _tiesMuted;
+
+        // Live drag state: ties carried by the drag (every wire end on a dragged node) with their start positions, and the
+        // ties whose waypoints a frame must recompute (any tie sharing a wire with a carried or touched tie).
+        private List<(IZipTie Tie, Point Start)>? _tiesCarried;
+        private List<IZipTie>? _tiesTouched;
+        private NodeId _tiesAnchor;
+        private Vec _tiesAnchorStart;
 
         public static readonly DependencyProperty ZipTiesSourceProperty = DependencyProperty.Register(
             nameof(ZipTiesSource), typeof(IEnumerable), typeof(NodeGraphView), new PropertyMetadata(null, (d, e) => ((NodeGraphView)d).OnZipTiesSourceChanged()));
@@ -214,6 +222,7 @@ namespace FastNodes
                 Watch(t, false);
             }
             _ties.Clear();
+            _tieIndex = null;
             var source = ZipTiesSource;
             if (source != null)
             {
@@ -249,9 +258,22 @@ namespace FastNodes
             }
         }
 
-        private void OnTieChanged(object? sender, PropertyChangedEventArgs e) => RefreshZipTies();
+        // Coalesced: many property writes in one frame cost one refresh.
+        private void OnTieChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (!_tiesMuted)
+            {
+                _tiesDirty = true;
+                Schedule();
+            }
+        }
 
-        private void OnTieConnectionsChanged(object? sender, NotifyCollectionChangedEventArgs e) => RefreshZipTies();
+        private void OnTieConnectionsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            _tieIndex = null;
+            _tiesDirty = true;
+            Schedule();
+        }
 
         /// <summary>Recomputes the waypoints of every tied wire. Cost is linear in tied wires; untied wires are not touched.</summary>
         private void RefreshZipTies()
@@ -260,10 +282,27 @@ namespace FastNodes
             {
                 return;
             }
+            var via = TieWaypoints(_ties);
+            foreach (var old in _tied)
+            {
+                if (!via.ContainsKey(old) && _graph.Contains(old))
+                {
+                    _graph.SetConnectionWaypoints(old, null);
+                }
+            }
+            _tied.Clear();
+            ApplyTieWaypoints(via);
+            _tied.UnionWith(via.Keys);
+            MarkAllConnectionsDirty();
+            InvalidateOverlay();
+        }
+
+        private Dictionary<ConnectionId, List<ZipWaypoint>> TieWaypoints(List<IZipTie> ties)
+        {
             var via = new Dictionary<ConnectionId, List<ZipWaypoint>>();
             var ids = new List<ConnectionId>();
             var ends = new List<(Vec, Vec)>();
-            foreach (var t in _ties)
+            foreach (var t in ties)
             {
                 ids.Clear();
                 ends.Clear();
@@ -285,14 +324,11 @@ namespace FastNodes
                     list.Add(w[i]);
                 }
             }
-            foreach (var old in _tied)
-            {
-                if (!via.ContainsKey(old) && _graph.Contains(old))
-                {
-                    _graph.SetConnectionWaypoints(old, null);
-                }
-            }
-            _tied.Clear();
+            return via;
+        }
+
+        private void ApplyTieWaypoints(Dictionary<ConnectionId, List<ZipWaypoint>> via)
+        {
             foreach (var pair in via)
             {
                 if (pair.Value.Count > 1)
@@ -300,10 +336,7 @@ namespace FastNodes
                     ZipTieLayout.SortAlong(_graph.GetSocketPosition(_graph.GetSource(pair.Key)), _graph.GetSocketPosition(_graph.GetTarget(pair.Key)), pair.Value);
                 }
                 _graph.SetConnectionWaypoints(pair.Key, pair.Value);
-                _tied.Add(pair.Key);
             }
-            MarkAllConnectionsDirty();
-            InvalidateOverlay();
         }
 
         private void InvalidateOverlay()
@@ -312,40 +345,140 @@ namespace FastNodes
             Schedule();
         }
 
-        /// <summary>After a node drag: ties whose wires all end on moved nodes move with them, inside the Move batch.</summary>
-        private void MoveTiesWithNodes(IReadOnlyList<NodeId> nodes, IReadOnlyList<Vec> from)
+        /// <summary>
+        /// At drag start: finds the ties the drag affects, by walking only the wires of the dragged nodes. A tie is carried
+        /// (moves with the nodes) when every wire it holds ends on dragged nodes at both sides; otherwise its wires are
+        /// only re-planned each frame. Cost per frame is linear in the wires of affected ties, not in all ties.
+        /// </summary>
+        private void BeginTieDrag(IReadOnlyList<NodeId> nodes, IReadOnlyList<Vec> from)
         {
+            _tiesCarried = null;
+            _tiesTouched = null;
             if (_ties.Count == 0 || nodes.Count == 0)
             {
                 return;
             }
-            Vec delta = _graph.GetNodeBounds(nodes[0]).Location - from[0];
-            if (delta.LengthSquared == 0)
+            var index = TieIndex();
+            var moved = new HashSet<NodeId>(nodes);
+            var conns = new HashSet<ConnectionId>();
+            _graph.ConnectionsOfNodes(nodes, conns);
+            var affected = new HashSet<IZipTie>();
+            foreach (var c in conns)
+            {
+                var item = ConnItem(c);
+                if (item != null && index.TryGetValue(item, out var holders))
+                {
+                    affected.UnionWith(holders);
+                }
+            }
+            if (affected.Count == 0)
             {
                 return;
             }
-            var moved = new HashSet<NodeId>(nodes);
-            foreach (var t in new List<IZipTie>(_ties))
+            var carried = new List<(IZipTie, Point)>();
+            var touched = new HashSet<IZipTie>(affected);
+            foreach (var t in affected)
             {
-                bool any = false, all = true;
+                bool all = true;
                 foreach (var item in t.Connections)
                 {
                     if (item == null || !_connByItem.TryGetValue(item, out var id))
                     {
                         continue;
                     }
-                    any = true;
                     if (!moved.Contains(_graph.GetSocketNode(_graph.GetSource(id))) || !moved.Contains(_graph.GetSocketNode(_graph.GetTarget(id))))
                     {
                         all = false;
-                        break;
+                    }
+                    // a wire held by several ties gets its waypoints from all of them
+                    if (index.TryGetValue(item, out var others))
+                    {
+                        touched.UnionWith(others);
                     }
                 }
-                if (any && all)
+                if (all)
                 {
-                    t.Position = new Point(t.Position.X + delta.X, t.Position.Y + delta.Y);
+                    carried.Add((t, t.Position));
                 }
             }
+            _tiesCarried = carried;
+            _tiesTouched = new List<IZipTie>(touched);
+            _tiesAnchor = nodes[0];
+            _tiesAnchorStart = from[0];
+        }
+
+        /// <summary>Each drag frame: carried ties take the drag delta; affected wires are re-planned. No full refresh.</summary>
+        private void UpdateTieDrag()
+        {
+            if (_tiesTouched == null || !_graph.Contains(_tiesAnchor))
+            {
+                return;
+            }
+            Vec delta = _graph.GetNodeBounds(_tiesAnchor).Location - _tiesAnchorStart;
+            _tiesMuted = true;
+            try
+            {
+                foreach (var (t, start) in _tiesCarried!)
+                {
+                    t.Position = new Point(start.X + delta.X, start.Y + delta.Y);
+                }
+            }
+            finally
+            {
+                _tiesMuted = false;
+            }
+            ApplyTieWaypoints(TieWaypoints(_tiesTouched));
+            InvalidateOverlay();
+        }
+
+        /// <summary>Drag end: a cancelled drag puts carried ties back; either way one full refresh settles the static layer.</summary>
+        private void EndTieDrag(bool cancelled)
+        {
+            if (_tiesTouched == null)
+            {
+                return;
+            }
+            if (cancelled)
+            {
+                foreach (var (t, start) in _tiesCarried!)
+                {
+                    t.Position = start;
+                }
+            }
+            _tiesCarried = null;
+            _tiesTouched = null;
+            RefreshZipTies();
+        }
+
+        // Connection item -> ties holding it. Rebuilt lazily after the tie set or a tie's wires change.
+        private Dictionary<object, List<IZipTie>>? _tieIndex;
+
+        private Dictionary<object, List<IZipTie>> TieIndex()
+        {
+            if (_tieIndex != null)
+            {
+                return _tieIndex;
+            }
+            var index = new Dictionary<object, List<IZipTie>>();
+            foreach (var t in _ties)
+            {
+                foreach (var item in t.Connections)
+                {
+                    if (item == null)
+                    {
+                        continue;
+                    }
+                    if (!index.TryGetValue(item, out var list))
+                    {
+                        index[item] = list = new List<IZipTie>(1);
+                    }
+                    if (!list.Contains(t))
+                    {
+                        list.Add(t);
+                    }
+                }
+            }
+            return _tieIndex = index;
         }
 
         // ---- gestures ----
