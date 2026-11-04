@@ -161,7 +161,7 @@ namespace FastNodes.Core
             var at = plan.Positions;
             double half = o.NodeSpacing / 2;
             // Pin heights already taken in each column, so pins of different wires stack instead of overlapping.
-            var used = new List<double>[columns.Count];
+            var used = new RerouteColumn[columns.Count];
             for (int e = 0; e < edges.Count; e++)
             {
                 int s = edges[e].Source, t = edges[e].Target;
@@ -176,67 +176,15 @@ namespace FastNodes.Core
                 for (int k = layer[s] + 1; k < layer[t]; k++)
                 {
                     double want = ys + (yt - ys) * (k - layer[s]) / (layer[t] - layer[s]);
-                    var taken = used[k] ??= new List<double>();
-                    double y = FreeHeight(columns[k], at, sizes, want, half, taken, o.RerouteSpacing);
-                    taken.Add(y);
+                    var column = used[k] ??= new RerouteColumn(columns[k], at, sizes, half, o.RerouteSpacing);
+                    double y = column.FreeHeight(want);
+                    column.Take(y);
                     double left = at[columns[k][0]].X;
                     points.Add(new Vec(left, y));
                     points.Add(new Vec(right[k], y));
                 }
                 plan.Reroutes.Add(new LayoutReroute(e, points));
             }
-        }
-
-        // The height nearest to want that sits in a gap of the column, at least half the node spacing from every node and
-        // at least spacing from every pin already placed there.
-        private static double FreeHeight(List<int> column, Vec[] at, IReadOnlyList<Vec> sizes, double want, double half,
-            List<double> taken, double spacing)
-        {
-            if (Clear(column, at, sizes, want, half, taken, spacing))
-            {
-                return want;
-            }
-            double best = want, bestDist = double.MaxValue;
-            void Try(double c)
-            {
-                double d = Math.Abs(c - want);
-                if (d < bestDist && Clear(column, at, sizes, c, half, taken, spacing))
-                {
-                    best = c;
-                    bestDist = d;
-                }
-            }
-            // Candidates: just above and below every node and every taken pin. Below the lowest one is always clear.
-            foreach (int v in column)
-            {
-                Try(at[v].Y - half);
-                Try(at[v].Y + sizes[v].Y + half);
-            }
-            foreach (double p in taken)
-            {
-                Try(p - spacing);
-                Try(p + spacing);
-            }
-            return best;
-        }
-
-        private static bool Clear(List<int> column, Vec[] at, IReadOnlyList<Vec> sizes, double y, double half, List<double> taken, double spacing)
-        {
-            foreach (int v in column)
-            {
-                if (y > at[v].Y - half + 1e-9 && y < at[v].Y + sizes[v].Y + half - 1e-9)
-                {
-                    return false;
-                }
-            }
-            foreach (double p in taken)
-            {
-                if (Math.Abs(p - y) < spacing - 1e-9)
-                {
-                    return false;
-                }
-            }
-            return true;
         }
 
         private static void AddTies(IReadOnlyList<Vec> sizes, IReadOnlyList<LayoutEdge> edges, LayoutOptions o, LayoutPlan plan,
