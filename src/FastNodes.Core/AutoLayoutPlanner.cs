@@ -75,6 +75,10 @@ namespace FastNodes.Core
                 return plan;
             }
             var layers = Layers(sizes, plan.Positions, out var columns, out var right);
+            if (ties && WidenTieGaps(sizes, edges, options, plan.Positions, layers, columns.Count, reroutes, chained))
+            {
+                layers = Layers(sizes, plan.Positions, out columns, out right);
+            }
             if (reroutes || chained != null)
             {
                 AddReroutes(sizes, edges, options, plan, layers, columns, right, reroutes ? null : chained);
@@ -245,23 +249,7 @@ namespace FastNodes.Core
             {
                 rerouted.Add(r.Edge);
             }
-            var bundles = new Dictionary<long, List<int>>();
-            var order = new List<long>();
-            for (int e = 0; e < edges.Count; e++)
-            {
-                int s = edges[e].Source, t = edges[e].Target;
-                if ((uint)s >= (uint)at.Length || (uint)t >= (uint)at.Length || layer[t] <= layer[s] || rerouted.Contains(e))
-                {
-                    continue;
-                }
-                long key = ((long)layer[s] << 32) | (uint)layer[t];
-                if (!bundles.TryGetValue(key, out var list))
-                {
-                    bundles[key] = list = new List<int>();
-                    order.Add(key);
-                }
-                list.Add(e);
-            }
+            var bundles = Bundles(edges, layer, at.Length, rerouted.Contains, out var order);
             int min = Math.Max(2, o.ZipTieMinWires);
             var left = new double[columns.Count];
             for (int k = 0; k < columns.Count; k++)
@@ -276,10 +264,115 @@ namespace FastNodes.Core
                 {
                     continue;
                 }
-                // Neighbours first: sort by where the wire crosses the gap, then split until every part routes clear.
-                list.Sort((x, y) => ctx.Mid(x).CompareTo(ctx.Mid(y)));
+                // Neighbours first: by source height, then target height (the order the tie holds them in, so a split
+                // keeps neighbours together), then split until every part routes clear.
+                list.Sort((x, y) => ctx.Out(x).Y != ctx.Out(y).Y ? ctx.Out(x).Y.CompareTo(ctx.Out(y).Y)
+                    : ctx.In(x).Y != ctx.In(y).Y ? ctx.In(x).Y.CompareTo(ctx.In(y).Y) : x.CompareTo(y));
                 Split(ctx, list, 0, list.Count, min, (int)(key >> 32), plan);
             }
+        }
+
+        // Tie candidates: forward edges grouped by (source layer, target layer), in first-seen order. Edges in skip carry
+        // (or will carry) pins and are left out.
+        private static Dictionary<long, List<int>> Bundles(IReadOnlyList<LayoutEdge> edges, int[] layer, int n, Func<int, bool> skip, out List<long> order)
+        {
+            var bundles = new Dictionary<long, List<int>>();
+            order = new List<long>();
+            for (int e = 0; e < edges.Count; e++)
+            {
+                int s = edges[e].Source, t = edges[e].Target;
+                if ((uint)s >= (uint)n || (uint)t >= (uint)n || layer[t] <= layer[s] || skip(e))
+                {
+                    continue;
+                }
+                long key = ((long)layer[s] << 32) | (uint)layer[t];
+                if (!bundles.TryGetValue(key, out var list))
+                {
+                    bundles[key] = list = new List<int>();
+                    order.Add(key);
+                }
+                list.Add(e);
+            }
+            return bundles;
+        }
+
+        /// <summary>
+        /// The horizontal run a tied wire needs on each side of its tie: half the tie (its wires fan out across it) plus
+        /// <c>Curvature</c> times the largest vertical distance from a wire end to the tie centre, so the curve into the
+        /// tie stays gentle. Never less than half the layer spacing.
+        /// </summary>
+        internal static double TieRun(IReadOnlyList<(Vec Source, Vec Target)> ends, double tieY, LayoutOptions o)
+        {
+            double dy = 0;
+            foreach (var (source, target) in ends)
+            {
+                dy = Math.Max(dy, Math.Max(Math.Abs(source.Y - tieY), Math.Abs(target.Y - tieY)));
+            }
+            return Math.Max(o.LayerSpacing / 2, ZipTieLayout.HalfLength(ends.Count, o.ZipTieSpacing) + o.Curvature * dy);
+        }
+
+        // Moves every layer after a gap that carries a tie right, so the gap is at least two tie runs wide. Each gap's
+        // need comes from the layout alone (not from the input positions), so planning again gives the same widths.
+        private static bool WidenTieGaps(IReadOnlyList<Vec> sizes, IReadOnlyList<LayoutEdge> edges, LayoutOptions o, Vec[] at, int[] layer,
+            int layers, bool reroutes, HashSet<int>? chained)
+        {
+            int min = Math.Max(2, o.ZipTieMinWires);
+            bool Skip(int e) => (chained != null && chained.Contains(e)) || (reroutes && layer[edges[e].Target] - layer[edges[e].Source] >= 2);
+            var bundles = Bundles(edges, layer, at.Length, Skip, out var order);
+            var right = new double[layers];
+            var left = new double[layers];
+            for (int k = 0; k < layers; k++)
+            {
+                left[k] = double.MaxValue;
+            }
+            for (int i = 0; i < at.Length; i++)
+            {
+                right[layer[i]] = Math.Max(right[layer[i]], at[i].X + sizes[i].X);
+                left[layer[i]] = Math.Min(left[layer[i]], at[i].X);
+            }
+            var extra = new double[layers];
+            bool any = false;
+            foreach (var key in order)
+            {
+                var list = bundles[key];
+                int sl = (int)(key >> 32);
+                if (list.Count < min || sl + 1 >= layers)
+                {
+                    continue;
+                }
+                var ends = new List<(Vec Source, Vec Target)>(list.Count);
+                double y = 0;
+                foreach (int e in list)
+                {
+                    int s = edges[e].Source, t = edges[e].Target;
+                    var a = new Vec(at[s].X + sizes[s].X, at[s].Y + sizes[s].Y / 2);
+                    var b = new Vec(at[t].X, at[t].Y + sizes[t].Y / 2);
+                    ends.Add((a, b));
+                    y += (a.Y + b.Y) / 2;
+                }
+                double need = 2 * TieRun(ends, y / list.Count, o) - (left[sl + 1] - right[sl]);
+                if (need > extra[sl + 1])
+                {
+                    extra[sl + 1] = need;
+                    any = true;
+                }
+            }
+            if (!any)
+            {
+                return false;
+            }
+            double shift = 0;
+            var by = new double[layers];
+            for (int k = 0; k < layers; k++)
+            {
+                shift += extra[k];
+                by[k] = shift;
+            }
+            for (int i = 0; i < at.Length; i++)
+            {
+                at[i] = new Vec(at[i].X + by[layer[i]], at[i].Y);
+            }
+            return true;
         }
 
         // A tie over list[from..to) is kept if its wires, drawn through it, cross no node. Otherwise split the run at its

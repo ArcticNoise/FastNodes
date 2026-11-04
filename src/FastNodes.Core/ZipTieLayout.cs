@@ -16,7 +16,8 @@ namespace FastNodes.Core
         /// <summary>
         /// One waypoint per wire, in the order of <paramref name="ends"/> (source and target socket positions). Wires are
         /// spaced <paramref name="spacing"/> apart along the tie's normal, centered on <paramref name="center"/>, sorted by
-        /// where their ends sit across the tie so they do not swap sides. A wire whose source→target runs against the tie's
+        /// where their sources sit across the tie (then their targets), so wires leave their sockets and reach the tie
+        /// without crossing; wires from one socket fan out in target order. A wire whose source→target runs against the tie's
         /// direction passes the tie the other way, so it is not forced to loop back.
         /// </summary>
         public static ZipWaypoint[] Plan(Vec center, double angleDegrees, IReadOnlyList<(Vec Source, Vec Target)> ends, double spacing)
@@ -26,13 +27,15 @@ namespace FastNodes.Core
             int n = ends.Count;
             var order = new int[n];
             var key = new double[n];
+            var second = new double[n];
             for (int i = 0; i < n; i++)
             {
                 order[i] = i;
-                Vec mid = (ends[i].Source + ends[i].Target) * 0.5 - center;
-                key[i] = mid.X * normal.X + mid.Y * normal.Y;
+                Vec source = ends[i].Source - center, target = ends[i].Target - center;
+                key[i] = source.X * normal.X + source.Y * normal.Y;
+                second[i] = target.X * normal.X + target.Y * normal.Y;
             }
-            Array.Sort(order, (a, b) => key[a] != key[b] ? key[a].CompareTo(key[b]) : a.CompareTo(b));
+            Array.Sort(order, (a, b) => key[a] != key[b] ? key[a].CompareTo(key[b]) : second[a] != second[b] ? second[a].CompareTo(second[b]) : a.CompareTo(b));
             var result = new ZipWaypoint[n];
             for (int slot = 0; slot < n; slot++)
             {
