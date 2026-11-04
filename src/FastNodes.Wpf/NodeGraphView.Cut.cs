@@ -9,8 +9,15 @@ namespace FastNodes
     {
         private List<Vec>? _cutPath;
 
-        /// <summary>Stroke of the cut line drawn while cutting (Ctrl+Alt+right drag). Default orange red.</summary>
-        public Brush CutStroke { get; set; } = Brushes.OrangeRed;
+        /// <summary>Stroke of the cut line drawn while cutting (Ctrl+Alt+left drag). Default orange red; null hides the line (the cut still works).</summary>
+        public Brush? CutStroke
+        {
+            get => (Brush?)GetValue(CutStrokeProperty);
+            set => SetValue(CutStrokeProperty, value);
+        }
+
+        public static readonly DependencyProperty CutStrokeProperty = DependencyProperty.Register(
+            nameof(CutStroke), typeof(Brush), typeof(NodeGraphView), new PropertyMetadata(Brushes.OrangeRed));
 
         /// <summary>The undo batch a pointer release falls into: a cut line, else a drop that connects.</summary>
         private string UpBatch => _ctl.Mode == EInteractionMode.Cutting ? UndoBatch.CutWires : UndoBatch.Connect;
@@ -51,11 +58,12 @@ namespace FastNodes
 
         private void RenderCutLine(DrawingContext dc)
         {
-            if (_cutPath == null || _cutPath.Count < 2)
+            var stroke = CutStroke;
+            if (_cutPath == null || _cutPath.Count < 2 || stroke == null)
             {
                 return;
             }
-            var pen = new Pen(CutStroke, 2 / _ctl.Viewport.Zoom) { DashStyle = DashStyles.Dash };
+            var pen = new Pen(stroke, 2 / _ctl.Viewport.Zoom) { DashStyle = DashStyles.Dash };
             pen.Freeze();
             var geo = new StreamGeometry();
             using (var ctx = geo.Open())

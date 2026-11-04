@@ -12,7 +12,7 @@ namespace FastNodes
         /// <summary>An Alt-click that disconnects a connection or every connection of a socket.</summary>
         public const string Disconnect = "Disconnect";
 
-        /// <summary>A cut line (Ctrl+Alt+right drag) or <see cref="NodeGraphView.CutConnections"/>: every connection it crossed.</summary>
+        /// <summary>A cut line (Ctrl+Alt+left drag) or <see cref="NodeGraphView.CutConnections"/>: every connection it crossed.</summary>
         public const string CutWires = "CutWires";
 
         /// <summary>The cut command.</summary>

@@ -25,14 +25,14 @@ public class CutTests
     private const EInputModifiers CtrlAlt = EInputModifiers.Control | EInputModifiers.Alt;
 
     [Fact]
-    public void Ctrl_alt_right_drag_cuts_every_crossed_connection_once()
+    public void Ctrl_alt_left_drag_cuts_every_crossed_connection_once()
     {
-        _c.PointerDown(new Vec(200, -20), EPointerButton.Right, CtrlAlt);
+        _c.PointerDown(new Vec(200, -20), EPointerButton.Left, CtrlAlt);
         Assert.Equal(EInteractionMode.Cutting, _c.Mode);
         _c.PointerMove(new Vec(200, 100));
         _c.PointerMove(new Vec(210, 220));
         Assert.NotNull(_host.CutPath);
-        _c.PointerUp(new Vec(190, -20), EPointerButton.Right); // back across both: still each once
+        _c.PointerUp(new Vec(190, -20), EPointerButton.Left); // back across both: still each once
         Assert.Null(_host.CutPath);
         Assert.Equal(2, _host.DisconnectRequests.Count);
         Assert.Contains(_top, _host.DisconnectRequests);
@@ -44,9 +44,9 @@ public class CutTests
     public void A_cut_that_crosses_nothing_disconnects_nothing_and_does_not_pan()
     {
         var before = _c.Viewport;
-        _c.PointerDown(new Vec(200, 400), EPointerButton.Right, CtrlAlt);
+        _c.PointerDown(new Vec(200, 400), EPointerButton.Left, CtrlAlt);
         _c.PointerMove(new Vec(260, 600));
-        _c.PointerUp(new Vec(260, 600), EPointerButton.Right);
+        _c.PointerUp(new Vec(260, 600), EPointerButton.Left);
         Assert.Empty(_host.DisconnectRequests);
         Assert.Equal(before, _c.Viewport);
         Assert.Empty(_host.ContextRequests);
@@ -55,27 +55,47 @@ public class CutTests
     [Fact]
     public void Escape_cancels_a_cut()
     {
-        _c.PointerDown(new Vec(200, -20), EPointerButton.Right, CtrlAlt);
+        _c.PointerDown(new Vec(200, -20), EPointerButton.Left, CtrlAlt);
         _c.PointerMove(new Vec(200, 220));
         Assert.True(_c.KeyDown(EEditorKey.Escape));
         Assert.Null(_host.CutPath);
-        _c.PointerUp(new Vec(200, 220), EPointerButton.Right);
+        _c.PointerUp(new Vec(200, 220), EPointerButton.Left);
         Assert.Empty(_host.DisconnectRequests);
     }
 
     [Fact]
-    public void Right_drag_without_modifiers_still_pans()
+    public void Left_drag_without_modifiers_is_still_the_marquee()
     {
-        _c.PointerDown(new Vec(200, -20), EPointerButton.Right, EInputModifiers.None);
-        Assert.Equal(EInteractionMode.Panning, _c.Mode);
+        _c.PointerDown(new Vec(200, -20), EPointerButton.Left, EInputModifiers.None);
+        _c.PointerMove(new Vec(260, 300));
+        Assert.Equal(EInteractionMode.Selecting, _c.Mode);
+    }
+
+    [Fact]
+    public void Ctrl_alt_left_on_a_socket_still_disconnects_it_and_on_a_node_does_not_cut()
+    {
+        _c.PointerDown(new Vec(100, 40), EPointerButton.Left, CtrlAlt); // _top's output socket
+        Assert.NotEqual(EInteractionMode.Cutting, _c.Mode);
+        Assert.Equal(new[] { _top }, _host.DisconnectRequests);
+        _c.PointerUp(new Vec(100, 40), EPointerButton.Left);
+
+        _c.PointerDown(new Vec(50, 100), EPointerButton.Left, CtrlAlt); // inside node a
+        Assert.NotEqual(EInteractionMode.Cutting, _c.Mode);
+    }
+
+    [Fact]
+    public void Ctrl_alt_left_on_a_wire_starts_a_cut()
+    {
+        _c.PointerDown(_g.GetCurve(_far).PointAt(0.5), EPointerButton.Left, CtrlAlt);
+        Assert.Equal(EInteractionMode.Cutting, _c.Mode);
     }
 
     [Fact]
     public void Cut_modifiers_none_turns_the_gesture_off()
     {
         _c.Options.CutModifiers = EInputModifiers.None;
-        _c.PointerDown(new Vec(200, -20), EPointerButton.Right, CtrlAlt);
-        Assert.Equal(EInteractionMode.Panning, _c.Mode);
+        _c.PointerDown(new Vec(200, -20), EPointerButton.Left, CtrlAlt);
+        Assert.NotEqual(EInteractionMode.Cutting, _c.Mode);
     }
 
     [Fact]

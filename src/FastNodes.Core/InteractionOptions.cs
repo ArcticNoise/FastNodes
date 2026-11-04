@@ -12,7 +12,7 @@ namespace FastNodes.Core
         public bool AllowCycles { get; set; } = true;
 
         /// <summary>Button of the cut gesture (draw a line; crossed connections are disconnected). Default right.</summary>
-        public EPointerButton CutButton { get; set; } = EPointerButton.Right;
+        public EPointerButton CutButton { get; set; } = EPointerButton.Left;
 
         /// <summary>Modifiers held to start a cut with <see cref="CutButton"/>. Default Ctrl+Alt. <see cref="EInputModifiers.None"/> turns the gesture off.</summary>
         public EInputModifiers CutModifiers { get; set; } = EInputModifiers.Control | EInputModifiers.Alt;

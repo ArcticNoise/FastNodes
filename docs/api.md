@@ -129,13 +129,13 @@ is a full control in every frame, so keep the limit small. `IsNodeLive(item)` an
 
 | Gesture / API | Effect |
 |---|---|
-| Ctrl+Alt+right drag | draws a dashed line (`CutStroke`, default orange red); on release every connection it crosses is sent to `DisconnectCommand`, all in one `UndoBatch.CutWires` batch. Escape cancels. |
+| Ctrl+Alt+left drag from empty canvas or a wire | draws a dashed line (`CutStroke` dependency property, default orange red); on release every connection it crosses is sent to `DisconnectCommand`, all in one `UndoBatch.CutWires` batch. Escape cancels. |
 | Alt+click a socket | disconnects every connection of that socket, one `UndoBatch.Disconnect` batch |
 | `int CutConnections(IEnumerable<Point> worldPath)` | the cut line from code; returns how many were requested |
 | `int DisconnectSocket(object socketItem)` | Alt+click from code; 0 for an unknown item |
-| `InteractionOptions.CutButton` / `CutModifiers` | rebind the gesture (default `Right`, `Control \| Alt`); `CutModifiers = None` turns it off |
+| `InteractionOptions.CutButton` / `CutModifiers` | rebind the gesture (default `Left`, `Control \| Alt`); `CutModifiers = None` turns it off |
 
-Core: `Graph.ConnectionsCrossing(path, results)` queries the connection index per segment and tests the routed polyline or the flattened bezier (24 steps), so the cost follows the wires near the line, not the wire count. Right drag without the modifiers still pans.
+Core: `Graph.ConnectionsCrossing(path, results)` queries the connection index per segment and tests the routed polyline or the flattened bezier (24 steps), so the cost follows the wires near the line, not the wire count. A plain left drag is still the marquee; Ctrl+Alt+left on a socket or node is not a cut, so Alt+click on a socket still disconnects it.
 
 ## Events and undo
 

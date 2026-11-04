@@ -136,7 +136,9 @@ namespace FastNodes.Core
             {
                 return true;
             }
-            if (Options.CutModifiers != EInputModifiers.None && button == Options.CutButton && (mods & Options.CutModifiers) == Options.CutModifiers)
+            // A cut starts only on empty canvas or over a wire, so Alt+click on a socket and Ctrl/Alt clicks on nodes keep working.
+            if (Options.CutModifiers != EInputModifiers.None && button == Options.CutButton && (mods & Options.CutModifiers) == Options.CutModifiers
+                && _graph.HitTest(_pressWorld, WorldTolerance).Kind is EHitKind.None or EHitKind.Connection)
             {
                 _cutPath.Clear();
                 _cutPath.Add(_pressWorld);

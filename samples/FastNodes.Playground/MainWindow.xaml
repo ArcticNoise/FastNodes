@@ -144,7 +144,7 @@
             <Button Content="+ In" ToolTip="Add an input socket to the subgraph being shown" Command="fn:NodeGraphCommands.AddSubgraphInput" CommandTarget="{Binding ElementName=Editor}" />
             <Button Content="+ Out" ToolTip="Add an output socket to the subgraph being shown" Command="fn:NodeGraphCommands.AddSubgraphOutput" CommandTarget="{Binding ElementName=Editor}" />
             <TextBlock x:Name="Breadcrumb" Text="{Binding Breadcrumb}" Foreground="{StaticResource Text}" VerticalAlignment="Center" Margin="8,0" />
-            <TextBlock Text="Cut wires: Ctrl+Alt+right drag" ToolTip="Draw a line with Ctrl+Alt held and the right button; every wire it crosses is disconnected as one undo step. Alt+click a socket to disconnect all of its wires." Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0" />
+            <TextBlock Text="Cut wires: Ctrl+Alt+left drag" ToolTip="Draw a line with Ctrl+Alt held and the left button; every wire it crosses is disconnected as one undo step. Alt+click a socket to disconnect all of its wires." Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0" />
             <CheckBox Content="Undo" ToolTip="NodeGraphView.IsUndoEnabled: off = no undo batches, Ctrl+Z/Ctrl+Y left to the host" IsChecked="{Binding IsUndoEnabled, ElementName=Editor}" VerticalAlignment="Center" Margin="12,0,0,0" />
             <TextBlock Text="Demos:" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0" />
             <CheckBox Content="Events" Tag="Events" Checked="OnDemo" Unchecked="OnDemo" />
