@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using FastNodes.Core;
 
 namespace FastNodes
 {
@@ -82,11 +83,12 @@ namespace FastNodes
         public Point? MinimapToWorld(Point p)
         {
             EnsureNodes();
-            if (_world.IsEmpty || !TryGetMap(out double scale, out Vector offset))
+            if (!(GetMap() is MinimapMap map))
             {
                 return null;
             }
-            return new Point((p.X - offset.X) / scale + _world.X, (p.Y - offset.Y) / scale + _world.Y);
+            var w = map.ToWorld(new Vec(p.X, p.Y));
+            return new Point(w.X, w.Y);
         }
 
         private void OnTargetChanged(NodeGraphView? oldView, NodeGraphView? newView)
@@ -152,18 +154,20 @@ namespace FastNodes
             _nodes.Freeze();
         }
 
-        private bool TryGetMap(out double scale, out Vector offset)
+        // The extent joins the nodes with the visible viewport: zoomed far out, the viewport is far larger than the graph
+        // and a nodes-only extent pushed its frame off the minimap. Half the frame's stroke is kept free at the edges.
+        private MinimapMap? GetMap()
         {
-            scale = 0;
-            offset = default;
-            if (_world.IsEmpty || ActualWidth <= 0 || ActualHeight <= 0)
+            var view = Target;
+            if (view == null)
             {
-                return false;
+                return null;
             }
-            double w = Math.Max(_world.Width, 1), h = Math.Max(_world.Height, 1);
-            scale = Math.Min(ActualWidth / w, ActualHeight / h);
-            offset = new Vector((ActualWidth - w * scale) / 2, (ActualHeight - h * scale) / 2);
-            return true;
+            Box? nodes = _world.IsEmpty ? (Box?)null : new Box(_world.X, _world.Y, _world.Width, _world.Height);
+            var v = view.VisibleWorld;
+            Box? viewport = v.IsEmpty ? (Box?)null : new Box(v.X, v.Y, v.Width, v.Height);
+            double inset = (ViewportPen?.Thickness ?? 0) / 2;
+            return MinimapMap.Fit(nodes, viewport, ActualWidth, ActualHeight, inset);
         }
 
         protected override void OnRender(DrawingContext dc)
@@ -171,11 +175,11 @@ namespace FastNodes
             dc.DrawRectangle(Background, null, new Rect(0, 0, ActualWidth, ActualHeight));
             EnsureNodes();
             var view = Target;
-            if (view == null || _nodes == null || !TryGetMap(out double scale, out Vector offset))
+            if (view == null || _nodes == null || !(GetMap() is MinimapMap map))
             {
                 return;
             }
-            var m = new Matrix(scale, 0, 0, scale, offset.X - _world.X * scale, offset.Y - _world.Y * scale);
+            var m = new Matrix(map.Scale, 0, 0, map.Scale, map.Offset.X - map.Extent.X * map.Scale, map.Offset.Y - map.Extent.Y * map.Scale);
             dc.PushClip(new RectangleGeometry(new Rect(0, 0, ActualWidth, ActualHeight)));
             dc.PushTransform(new MatrixTransform(m));
             dc.DrawDrawing(_nodes);
