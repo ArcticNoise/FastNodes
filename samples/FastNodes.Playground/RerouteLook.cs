@@ -14,7 +14,7 @@ namespace FastNodes.Playground
 
         public static Thickness SocketStroke => new Thickness(RerouteGeometry.SocketStroke);
 
-        public static double BodyCorner => RerouteGeometry.BodyCorner;
+        public static CornerRadius BodyCorner => new CornerRadius(RerouteGeometry.BodyCorner);
 
         public static Thickness BodyStroke => new Thickness(RerouteGeometry.BodyStroke);
 
