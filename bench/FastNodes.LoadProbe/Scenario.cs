@@ -64,6 +64,7 @@ namespace FastNodes.LoadProbe
                 }
                 case "tie":
                 {
+                    var before = StartTileCounters();
                     var b = Bounds();
                     int tied = 0;
                     var sw = Stopwatch.StartNew();
@@ -75,11 +76,12 @@ namespace FastNodes.LoadProbe
                     opMs = sw.Elapsed.TotalMilliseconds;
                     first = _clock.Count;
                     await _clock.Wait(AfterFrames);
-                    detail = $"strokes=8 wires_tied={tied} ties={TieCount()}";
+                    detail = $"strokes=8 wires_tied={tied} ties={TieCount()}" + " " + TileCounters(before);
                     break;
                 }
                 case "cut":
                 {
+                    var before = StartTileCounters();
                     var b = Bounds();
                     int wires = _ed.ConnectionCount;
                     var sw = Stopwatch.StartNew();
@@ -87,7 +89,7 @@ namespace FastNodes.LoadProbe
                     opMs = sw.Elapsed.TotalMilliseconds;
                     first = _clock.Count;
                     await _clock.Wait(AfterFrames);
-                    detail = $"wires_cut={cut} wires_before={wires} wires_after={_ed.ConnectionCount}";
+                    detail = $"wires_cut={cut} wires_before={wires} wires_after={_ed.ConnectionCount}" + " " + TileCounters(before);
                     break;
                 }
                 case "gridzoom":
@@ -152,6 +154,26 @@ namespace FastNodes.LoadProbe
             var line = string.Create(CultureInfo.InvariantCulture, $"PROF op={op} op_ms={opMs:F0} frame_ms {FrameStats.Format(_clock.Since(first + 1))} {detail} private_mb={PrivateMb():F0}");
             _log(line);
             return line;
+        }
+
+        /// <summary>Snapshots the tile counters and starts a new peak tile pass window.</summary>
+        private EditorDiagnostics StartTileCounters()
+        {
+            _ed.Diagnostics.ResetPeakTilePass();
+            _ed.Diagnostics.StaticDirtySources.Clear();
+            return _ed.Diagnostics.Snapshot();
+        }
+
+        /// <summary>Tile work since <paramref name="before"/>, and the heaviest tile pass in it.</summary>
+        private string TileCounters(EditorDiagnostics before)
+        {
+            var d = _ed.Diagnostics;
+            var sites = string.Join(",", d.StaticDirtySources.Select(kv => kv.Key + ":" + kv.Value));
+            return string.Create(CultureInfo.InvariantCulture,
+                $"tile_content_renders={d.StaticTileContentRenders - before.StaticTileContentRenders} tiles_drawn={d.StaticTiles - before.StaticTiles} " +
+                $"tile_wires_drawn={d.StaticTileConnections - before.StaticTileConnections} peak_pass content={d.PeakTilePassContent} tiles={d.PeakTilePassTiles} " +
+                $"visible={d.PeakTilePassVisibleTiles} level={d.PeakTilePassLevelTiles} stale={d.PeakTilePassStaleTiles} wires={d.PeakTilePassConnections} " +
+                $"ui_ms={d.PeakTilePassMs:F0} full_redraw_sites={(sites.Length == 0 ? "none" : sites)}");
         }
 
         /// <summary>A controller gesture as the view's input handlers make it, then the view's after-gesture sync.</summary>

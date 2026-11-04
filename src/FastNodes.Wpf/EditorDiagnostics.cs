@@ -153,6 +153,26 @@ namespace FastNodes
         /// <summary>Geometries the last static render submitted: one per stroke when batching, one per connection otherwise.</summary>
         public int LastStaticGeometries { get; internal set; }
 
+        /// <summary>
+        /// The tile pass that drew the most connections since <see cref="ResetPeakTilePass"/>: whether it was a full content
+        /// redraw, the tiles it drew, the current level's tiles that met the view and in all, the stale tiles it started with,
+        /// the connections it drew and its UI-thread time.
+        /// </summary>
+        public bool PeakTilePassContent { get; internal set; }
+        public int PeakTilePassTiles { get; internal set; }
+        public int PeakTilePassVisibleTiles { get; internal set; }
+        public int PeakTilePassLevelTiles { get; internal set; }
+        public int PeakTilePassStaleTiles { get; internal set; }
+        public int PeakTilePassConnections { get; internal set; }
+        public double PeakTilePassMs { get; internal set; }
+
+        public void ResetPeakTilePass()
+        {
+            PeakTilePassContent = false;
+            PeakTilePassTiles = PeakTilePassVisibleTiles = PeakTilePassLevelTiles = PeakTilePassStaleTiles = PeakTilePassConnections = 0;
+            PeakTilePassMs = 0;
+        }
+
         public EditorDiagnostics Snapshot() => (EditorDiagnostics)MemberwiseClone();
 
         public void Reset()

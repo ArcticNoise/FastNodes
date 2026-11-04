@@ -321,6 +321,8 @@ namespace FastNodes
                 _staticShift.X = _staticShift.Y = 0;
             } // lands with the redrawn tiles
             int budget = Math.Max(1, StaticTileFrameBudget);
+            int staleAtStart = _tileStale.Count;
+            long passStart = EditorDiagnostics.Now();
             int cost = 0, drawnTiles = 0;
             bool more = false;
             for (int i = 0; i < _tileKeys.Count; i++)
@@ -382,6 +384,7 @@ namespace FastNodes
             }
             Diagnostics.StaticTiles += drawnTiles;
             Diagnostics.StaticTileConnections += cost;
+            NotePeakTilePass(cur, view, content, staleAtStart, drawnTiles, cost, EditorDiagnostics.Since(passStart));
             DrawnConnectionCount = cost;
             return drawnTiles > 0;
         }
@@ -717,6 +720,30 @@ namespace FastNodes
         }
 
         /// <summary>Draws one tile and returns the connections drawn, at least 1.</summary>
+        private void NotePeakTilePass(TileLevel level, Box view, bool content, int stale, int tiles, int cost, double ms)
+        {
+            var d = Diagnostics;
+            if (cost <= d.PeakTilePassConnections)
+            {
+                return;
+            }
+            int visible = 0;
+            foreach (var k in level.Tiles.Keys)
+            {
+                if (level.WorldBox(k).Intersects(view))
+                {
+                    visible++;
+                }
+            }
+            d.PeakTilePassContent = content;
+            d.PeakTilePassTiles = tiles;
+            d.PeakTilePassVisibleTiles = visible;
+            d.PeakTilePassLevelTiles = level.Tiles.Count;
+            d.PeakTilePassStaleTiles = stale;
+            d.PeakTilePassConnections = cost;
+            d.PeakTilePassMs = ms;
+        }
+
         private int DrawTile(TileLevel level, TileKey k) => DrawTile(level, k, false, default);
 
         /// <summary>

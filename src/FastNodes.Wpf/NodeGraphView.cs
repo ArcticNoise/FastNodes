@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -2010,8 +2011,9 @@ namespace FastNodes
             ed.Schedule();
         }
 
-        private void MarkAllConnectionsDirty()
+        private void MarkAllConnectionsDirty([CallerMemberName] string site = "")
         {
+            Diagnostics.CountStaticDirty(site);
             if (_drag.Active && !_dragHeld)
             {
                 _liveDirty = _rigidDirty = true;
