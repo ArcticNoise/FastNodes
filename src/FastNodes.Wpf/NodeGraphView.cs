@@ -806,6 +806,7 @@ namespace FastNodes
             var c = (NodeContainer)element;
             c.Editor = this;
             c.Item = item;
+            ApplyRerouteTransform(c, item);
             var rec = EnsureRec(item, c.Location);
             var id = rec.Id;
             rec.C = c;
@@ -867,6 +868,7 @@ namespace FastNodes
             c.Id = null;
             c.Editor = null;
             c.Item = null;
+            ApplyRerouteTransform(c, null);
             // A node going back to its drawing keeps its wires: its described sockets restore their anchors, and an anchor
             // that moves bumps ConnectionVersion, which redraws the static wires. A full static redraw here cost band select
             // two 300 ms frames each time the band's linger dropped controls (Task H: 45 tiles, 9000 wire draws a redraw).
@@ -1036,11 +1038,12 @@ namespace FastNodes
                 return;
             }
             Diagnostics.SocketAnchorUpdates++;
-            Point center = s.TransformToAncestor(c).Transform(new Point(s.ActualWidth / 2, s.ActualHeight / 2));
+            var nodeItem = c.Id.HasValue ? RecOf(c.Id.Value)?.Item : null;
+            Point center = RotateRerouteAnchor(c, nodeItem, s.TransformToAncestor(c).Transform(new Point(s.ActualWidth / 2, s.ActualHeight / 2)));
             var id = s.Id.Value;
-            ApplyRerouteHeading(id, c.Id.HasValue ? RecOf(c.Id.Value)?.Item : null);
             if (_graph.ConnectionCountOf(id) == 0)
             {
+                ApplyRerouteHeading(id, nodeItem);
                 _graph.SetSocketAnchor(id, center.ToVec(), Math.Max(s.ActualWidth, s.ActualHeight) / 2);
                 return;
             }
@@ -1055,6 +1058,8 @@ namespace FastNodes
                 StaleTilesUnder(_graph.ConnectionsOfSocketRaw(id), _tileStaleOld);
             }
             int before = _graph.ConnectionVersion;
+            // The heading turns the wire too, so it is set after the old wire's tiles were collected.
+            ApplyRerouteHeading(id, nodeItem);
             _graph.SetSocketAnchor(id, center.ToVec(), Math.Max(s.ActualWidth, s.ActualHeight) / 2);
             if (_graph.ConnectionVersion == before)
             {

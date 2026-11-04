@@ -475,12 +475,12 @@ Playground pin is 28 x 16 (`RerouteNode.Width/Height`) with 10 px sockets.
 | `IRerouteNode.Angle` | Clockwise degrees, 0 = input left, output right. Store it in your view model (it is part of your saved graph) and raise `PropertyChanged`. |
 | `NodeGraphCommands.RotateClockwise` / `RotateCounterClockwise` | Ctrl+R / Ctrl+Shift+R: turn the selected pins 15°. Disabled without a selected pin. |
 | `RotateReroutes(int steps)` / `RotateReroute(IRerouteNode pin, int steps)` | The same from code (positive = clockwise); the second turns the selection when `pin` is in it. |
-| Shift+wheel over a pin | Wheel down = clockwise; turns the selection when the pin is selected. |
+| Shift+wheel over a pin | One 15° step per wheel notch (fine touchpad deltas add up), wheel down = clockwise; turns the selection when the pin is selected. Does not zoom. |
 | `UndoBatch.RotateReroute` | The batch name for rotation; undo restores the angles you captured. |
-| `FastNodes.Core.RerouteRotation` | `StepDegrees` (15), `Rotate(angle, steps)` (snaps to the step grid, wraps to [0, 360)), `OutputHeading(angle)`. |
+| `FastNodes.Core.RerouteRotation` | `StepDegrees` (15), `Rotate(angle, steps)` (snaps to the step grid, wraps to [0, 360)), `OutputHeading(angle)`, `RotateAbout(p, centre, angle)`, `WheelSteps(ref remainder, delta)`. |
 
-To rotate, put `RenderTransformOrigin="0.5,0.5"` and a `RotateTransform` bound to `Angle` on the template root. The editor
-re-reads the socket centres through that transform after `Angle` changes, and wires leave the output along the angle and
+Do not rotate the template yourself. The editor turns the whole pin container (its chrome, your template and both sockets)
+about its centre by `Angle`, re-anchors the socket centres through that rotation, and wires leave the output along the angle and
 enter the input against it (`Graph.SetSocketHeading`, `CubicBezier.Connection(source, sourceHeading, target, targetHeading, …)`).
 
 Your command adds one pin per entry in `WorldPoints`, removes `Connection` and chains `Source → pin 1 → … → pin n → Target`.

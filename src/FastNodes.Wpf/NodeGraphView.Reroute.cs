@@ -1,7 +1,7 @@
 using System.Collections.Generic;
-using System.Windows.Threading;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using FastNodes.Core;
 
 namespace FastNodes
@@ -124,16 +124,27 @@ namespace FastNodes
             });
         }
 
-        /// <summary>Shift+wheel over a pin turns it (and the other selected pins, when it is selected): wheel down clockwise.</summary>
+        /// <summary>Wheel delta not yet turned into a rotation step (touchpads send fractions of a notch).</summary>
+        private int _rotateWheelRemainder;
+
+        /// <summary>
+        /// Shift+wheel over a pin turns it (and the other selected pins, when it is selected): one 15° step per wheel notch,
+        /// wheel down clockwise. True when the wheel was over a pin, so it does not zoom as well.
+        /// </summary>
         private bool TryWheelRotate(Point screen, int delta)
         {
             var hit = _ctl.HitTest(screen.ToVec());
             if (hit.Kind != EHitKind.Node || RecOf(hit.Node)?.Item is not IRerouteNode pin)
             {
+                _rotateWheelRemainder = 0;
                 return false;
             }
-            var pins = System.Linq.Enumerable.Contains(_ctl.SelectedNodes, hit.Node) ? SelectedReroutes() : new List<IRerouteNode> { pin };
-            RotatePins(pins, delta < 0 ? 1 : -1);
+            int steps = RerouteRotation.WheelSteps(ref _rotateWheelRemainder, delta);
+            if (steps != 0)
+            {
+                var pins = System.Linq.Enumerable.Contains(_ctl.SelectedNodes, hit.Node) ? SelectedReroutes() : new List<IRerouteNode> { pin };
+                RotatePins(pins, steps);
+            }
             return true;
         }
 
@@ -148,23 +159,58 @@ namespace FastNodes
             _graph.SetSocketHeading(id, _graph.GetSocketDirection(id) == ESocketDirection.Input ? new Vec(-h.X, -h.Y) : h);
         }
 
-        /// <summary>After the template's RotateTransform took the new angle, re-anchor the pin's sockets and turn their headings.</summary>
+        /// <summary>
+        /// Turns the whole pin container (body chrome, template and sockets) about its centre. The template must not rotate
+        /// itself: the container's chrome sits outside it and stayed level when only the template turned.
+        /// </summary>
+        private static void ApplyRerouteTransform(NodeContainer c, object? item)
+        {
+            double angle = item is IRerouteNode pin ? pin.Angle : 0;
+            if (angle == 0)
+            {
+                if (c.RenderTransform is RotateTransform)
+                {
+                    c.ClearValue(RenderTransformProperty);
+                    c.ClearValue(RenderTransformOriginProperty);
+                }
+                return;
+            }
+            var t = new RotateTransform(angle);
+            t.Freeze();
+            c.RenderTransformOrigin = new Point(0.5, 0.5);
+            c.RenderTransform = t;
+        }
+
+        /// <summary>
+        /// A socket centre in node space after the pin's rotation. TransformToAncestor(container) stops below the container's
+        /// own RenderTransform, so the rotation is applied here.
+        /// </summary>
+        private static Point RotateRerouteAnchor(NodeContainer c, object? item, Point center)
+        {
+            if (item is not IRerouteNode pin || pin.Angle == 0)
+            {
+                return center;
+            }
+            var mid = new Vec(c.ActualWidth / 2, c.ActualHeight / 2);
+            var p = RerouteRotation.RotateAbout(center.ToVec(), mid, pin.Angle);
+            return new Point(p.X, p.Y);
+        }
+
+        /// <summary>The pin's angle changed (a rotate command, the wheel, or undo): turn the container, re-anchor its sockets and headings.</summary>
         private void OnRerouteAngleChanged(NodeRec r)
         {
-            Dispatcher.BeginInvoke(DispatcherPriority.Render, new System.Action(() =>
+            var c = r.C;
+            if (c == null)
             {
-                var c = r.C;
-                if (c == null)
-                {
-                    return;
-                }
-                foreach (var s in c.Sockets)
-                {
-                    UpdateSocketAnchor(c, s);
-                }
-                MarkAllConnectionsDirty();
-                Schedule();
-            }));
+                return;
+            }
+            ApplyRerouteTransform(c, r.Item);
+            foreach (var s in c.Sockets)
+            {
+                UpdateSocketAnchor(c, s);
+            }
+            MarkAllConnectionsDirty();
+            Schedule();
         }
 
         /// <summary>Joins what fed deleted reroute pins to what they fed. Call after the nodes were deleted, inside the batch.</summary>

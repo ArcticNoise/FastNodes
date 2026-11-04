@@ -2,6 +2,7 @@ using System.Runtime.ExceptionServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using System.Windows.Threading;
 using FastNodes.Core;
 using FastNodes.Demo;
@@ -138,6 +139,9 @@ namespace FastNodes.Wpf.Tests
             Assert.Equal(c.Y - RerouteNode.Width / 2, input.Y, 1);
             Assert.Equal(c.X, output.X, 1);
             Assert.Equal(c.Y + RerouteNode.Width / 2, output.Y, 1);
+            // The whole container turns, chrome included, not just the template inside it.
+            var box = (NodeContainer)editor.ItemContainerGenerator.ContainerFromItem(pin);
+            Assert.Equal(90, Assert.IsType<RotateTransform>(box.RenderTransform).Angle);
             Assert.True(editor.RotateReroute(pin, -7));
             Assert.Equal(345, pin.Angle);
             editor.UndoCommand!.Execute(null);

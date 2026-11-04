@@ -52,4 +52,36 @@ public class RerouteRotationTests
         Assert.True(down.P1.Y > down.P0.Y);
         Assert.Equal(new Vec(0, 1), g.GetSocketHeading(pinOut));
     }
+
+    [Fact]
+    public void Rotate_about_turns_both_socket_centres_of_a_28x16_pin_with_the_body()
+    {
+        var mid = new Vec(14, 8);
+        var input = RerouteRotation.RotateAbout(new Vec(0, 8), mid, 90);
+        var output = RerouteRotation.RotateAbout(new Vec(28, 8), mid, 90);
+        Assert.Equal(14, input.X, 9);
+        Assert.Equal(-6, input.Y, 9);
+        Assert.Equal(14, output.X, 9);
+        Assert.Equal(22, output.Y, 9);
+        var o45 = RerouteRotation.RotateAbout(new Vec(28, 8), mid, 45);
+        var h = RerouteRotation.OutputHeading(45);
+        Assert.Equal(mid.X + 14 * h.X, o45.X, 9);
+        Assert.Equal(mid.Y + 14 * h.Y, o45.Y, 9);
+    }
+
+    [Fact]
+    public void Wheel_steps_one_per_notch_and_adds_up_fine_deltas()
+    {
+        int rem = 0;
+        Assert.Equal(1, RerouteRotation.WheelSteps(ref rem, -120));
+        Assert.Equal(-1, RerouteRotation.WheelSteps(ref rem, 120));
+        Assert.Equal(0, RerouteRotation.WheelSteps(ref rem, -40));
+        Assert.Equal(0, RerouteRotation.WheelSteps(ref rem, -40));
+        Assert.Equal(1, RerouteRotation.WheelSteps(ref rem, -40));
+        Assert.Equal(0, rem);
+        Assert.Equal(0, RerouteRotation.WheelSteps(ref rem, -60));
+        Assert.Equal(0, RerouteRotation.WheelSteps(ref rem, 60));
+        Assert.Equal(60, rem);
+        Assert.Equal(-2, RerouteRotation.WheelSteps(ref rem, 240));
+    }
 }

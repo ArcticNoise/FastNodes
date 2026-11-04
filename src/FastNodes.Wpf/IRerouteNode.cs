@@ -8,8 +8,9 @@ namespace FastNodes
     public interface IRerouteNode
     {
         /// <summary>
-        /// Rotation in degrees, clockwise, 0 = input on the left and output on the right. Bind your template's RotateTransform
-        /// (around the body centre) to it; the editor re-anchors the sockets and turns the wire headings with it. The editor
+        /// Rotation in degrees, clockwise, 0 = input on the left and output on the right. The editor turns the whole pin container
+        /// (chrome, template and sockets) about its centre by it, re-anchors the sockets and turns the wire headings with it;
+        /// do not rotate the template as well. The editor
         /// writes it in <see cref="FastNodes.Core.RerouteRotation.StepDegrees"/> steps (<see cref="NodeGraphCommands.RotateClockwise"/>,
         /// <see cref="NodeGraphCommands.RotateCounterClockwise"/>, Shift+wheel over a pin). Raise PropertyChanged for it.
         /// </summary>
