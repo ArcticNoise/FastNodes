@@ -81,7 +81,7 @@ When to create controls:
 | `GridBrush` | #30343C | dots, or minor lines |
 | `GridStyle` | `EGridStyle.Dots` | `Dots` (original look) or `Lines` (Unreal-style) |
 | `GridMajorEvery` | 8 | Lines: minor cells per major cell, 1..64 |
-| `GridMajorBrush` | #5A6170 | Lines: major (section) line color, brighter than the minor lines; null = minor lines only |
+| `GridMajorBrush` | #3A3E48 | Lines: major (section) line color, a step brighter than the minor lines (#2A2D34 in the Playground); null = minor lines only |
 | `GridLineThickness` / `GridMajorThickness` | 1 / 2 | screen pixels, constant while zooming, 0 < t <= 16 |
 
 Dots keep the old doubling/halving to stay 16 to 64 px apart. Lines use `GridLines.MinorSpacing`: when a minor cell would be under 8 px on screen the majors become the minors (fold by `GridMajorEvery`), and it never subdivides below `GridSpacing`. Either style is one frozen tiled `DrawingBrush` (a single major cell) anchored at the world origin and drawn per viewport into the grid layer, so pan costs nothing and there is no visual per cell. The grid is always the bottom layer: its own visual under the group backgrounds, the wires and the nodes, never part of the wire bitmap, so translucent group fills cover it. The tile is rebuilt only when the zoom level or a grid property changes.
