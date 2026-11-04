@@ -1,4 +1,5 @@
 using System.Windows;
+using FastNodes.Core;
 using FastNodes.Demo;
 
 namespace FastNodes.Playground
@@ -12,10 +13,10 @@ namespace FastNodes.Playground
             Output = Out("", type);
         }
 
-        /// <summary>Body size in world units, matching the DataTemplate in MainWindow.xaml.</summary>
-        public const double Width = 28;
+        /// <summary>Pin size in world units: <see cref="RerouteGeometry"/>, shared by the template and the drawer.</summary>
+        public const double Width = RerouteGeometry.Width;
 
-        public const double Height = 16;
+        public const double Height = RerouteGeometry.Height;
 
         private double _angle;
 

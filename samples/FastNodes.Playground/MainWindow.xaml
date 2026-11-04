@@ -86,11 +86,18 @@
              output socket on its right, so wires attach to (and can be dragged from) them like any other socket. -->
         <DataTemplate DataType="{x:Type pg:RerouteNode}">
             <!-- No RotateTransform here: the editor turns the whole pin container (chrome included) by IRerouteNode.Angle. -->
-            <Grid Width="28" Height="16" Background="Transparent">
-                <Border Margin="4,1" CornerRadius="5" Background="#FF2A2E35" BorderBrush="{Binding Input.Brush}" BorderThickness="1.5" />
-                <fn:Socket Item="{Binding Input}" Direction="Input" BorderBrush="{Binding Input.Brush}" Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-5,0,0,0" />
-                <fn:Socket Item="{Binding Output}" Direction="Output" BorderBrush="{Binding Output.Brush}" Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-5,0" />
+            <!-- Every number comes from FastNodes.Core.RerouteGeometry (via RerouteLook), as in StressNodeDrawer's drawn pin,
+                 so hovering a pin (drawn image -> live control) moves nothing. The container style drops its chrome. -->
+            <Grid Width="{x:Static pg:RerouteLook.Width}" Height="{x:Static pg:RerouteLook.Height}" Background="Transparent">
+                <Border x:Name="Body" Margin="{x:Static pg:RerouteLook.BodyMargin}" CornerRadius="{x:Static pg:RerouteLook.BodyCorner}" Background="#FF2B2F38" BorderBrush="{Binding Input.Brush}" BorderThickness="{x:Static pg:RerouteLook.BodyStroke}" />
+                <fn:Socket Item="{Binding Input}" Direction="Input" BorderBrush="{Binding Input.Brush}" Width="{x:Static pg:RerouteLook.SocketSize}" Height="{x:Static pg:RerouteLook.SocketSize}" BorderThickness="{x:Static pg:RerouteLook.SocketStroke}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="{x:Static pg:RerouteLook.InputSocketMargin}" />
+                <fn:Socket Item="{Binding Output}" Direction="Output" BorderBrush="{Binding Output.Brush}" Width="{x:Static pg:RerouteLook.SocketSize}" Height="{x:Static pg:RerouteLook.SocketSize}" BorderThickness="{x:Static pg:RerouteLook.SocketStroke}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="{x:Static pg:RerouteLook.OutputSocketMargin}" />
             </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter TargetName="Body" Property="BorderBrush" Value="#FFFFB03B" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
         </DataTemplate>
         <DataTemplate DataType="{x:Type pg:BoundaryNode}">
             <ContentControl Template="{StaticResource NodeShell}" Background="#FF55606E" Focusable="False">
@@ -202,6 +209,13 @@
                     <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
                     <Setter Property="RenderTransform"><Setter.Value><ScaleTransform /></Setter.Value></Setter>
                     <Style.Triggers>
+                        <!-- A pin is its template only: no chrome, MinWidth or border, so it is RerouteGeometry's size like its drawn image. -->
+                        <DataTrigger Binding="{Binding Converter={x:Static pg:IsRerouteConverter.Instance}}" Value="True">
+                            <Setter Property="MinWidth" Value="0" />
+                            <Setter Property="BorderThickness" Value="0" />
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="Background" Value="Transparent" />
+                        </DataTrigger>
                         <!-- Consumer-defined animation: a small lift while dragging. -->
                         <Trigger Property="IsDragging" Value="True">
                             <Trigger.EnterActions>

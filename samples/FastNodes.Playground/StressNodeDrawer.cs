@@ -25,10 +25,10 @@ namespace FastNodes.Playground
         {
             if (item is RerouteNode pin)
             {
-                return new NodeLayout(new Vec(RerouteNode.Width, RerouteNode.Height), new[]
+                return new NodeLayout(new Vec(RerouteGeometry.Width, RerouteGeometry.Height), new[]
                 {
-                    new SocketSpec(pin.Input, ESocketDirection.Input, new Vec(0, RerouteNode.Height / 2), SocketSize / 2),
-                    new SocketSpec(pin.Output, ESocketDirection.Output, new Vec(RerouteNode.Width, RerouteNode.Height / 2), SocketSize / 2),
+                    new SocketSpec(pin.Input, ESocketDirection.Input, RerouteGeometry.InputCenter, RerouteGeometry.SocketSize / 2),
+                    new SocketSpec(pin.Output, ESocketDirection.Output, RerouteGeometry.OutputCenter, RerouteGeometry.SocketSize / 2),
                 });
             }
             if (!(item is StressNode n))
@@ -50,9 +50,9 @@ namespace FastNodes.Playground
             if (item is RerouteNode pin)
             {
                 // Level, like the template: the editor turns the whole drawn pin about its centre.
-                DrawPinBody(dc, context);
-                DrawSocket(dc, pin.Input, new Point(0, RerouteNode.Height / 2), context);
-                DrawSocket(dc, pin.Output, new Point(RerouteNode.Width, RerouteNode.Height / 2), context);
+                DrawPinBody(dc, pin, context);
+                DrawPinSocket(dc, pin.Input, RerouteGeometry.InputCenter, context);
+                DrawPinSocket(dc, pin.Output, RerouteGeometry.OutputCenter, context);
                 return;
             }
             var n = (StressNode)item;
@@ -87,7 +87,8 @@ namespace FastNodes.Playground
         {
             if (item is RerouteNode)
             {
-                dc.DrawRectangle(context.Theme as Brush ?? Fill, null, new Rect(0, 0, RerouteNode.Width, RerouteNode.Height));
+                var body = RerouteGeometry.Body;
+                dc.DrawRectangle(Fill, null, new Rect(body.X, body.Y, body.Width, body.Height));
                 return;
             }
             var n = (StressNode)item;
@@ -101,11 +102,32 @@ namespace FastNodes.Playground
         /// <summary>The selected edge over the unselected one: the same rounded rect in the selected color, one drawing for all.</summary>
         public Drawing? GetSelectionDrawing(object item) => item is RerouteNode ? null : SelectionDrawing;
 
-        private static void DrawPinBody(DrawingContext dc, NodeDrawContext context)
+        /// <summary>The live template's capsule (<see cref="RerouteGeometry.Body"/>), edged in the wire colour or the selection colour.</summary>
+        private static void DrawPinBody(DrawingContext dc, RerouteNode pin, NodeDrawContext context)
         {
-            double h = Border / 2;
-            var rect = new Rect(h, h, RerouteNode.Width - Border, RerouteNode.Height - Border);
-            dc.DrawRoundedRectangle(context.Theme as Brush ?? Fill, context.IsSelected ? SelectedEdge : Edge, rect, Corner - h, Corner - h);
+            var b = RerouteGeometry.Body;
+            double h = RerouteGeometry.BodyStroke / 2;
+            var edge = context.IsSelected ? SelectedPinEdge : PinPen(pin.Input.Brush);
+            double r = RerouteGeometry.BodyCorner - h;
+            dc.DrawRoundedRectangle(Fill, edge, new Rect(b.X + h, b.Y + h, b.Width - 2 * h, b.Height - 2 * h), r, r);
+        }
+
+        private static void DrawPinSocket(DrawingContext dc, SocketViewModel s, Vec center, NodeDrawContext context)
+        {
+            double r = (RerouteGeometry.SocketSize - RerouteGeometry.SocketStroke) / 2;
+            dc.DrawEllipse(context.IsConnected(s) ? s.Brush : SocketFill, PinPen(s.Brush, RerouteGeometry.SocketStroke), new Point(center.X, center.Y), r, r);
+        }
+
+        private static readonly Pen SelectedPinEdge = FrozenPen(Frozen(0xFF, 0xB0, 0x3B), RerouteGeometry.BodyStroke);
+        private static readonly Dictionary<(Brush, double), Pen> PinPens = new Dictionary<(Brush, double), Pen>();
+
+        private static Pen PinPen(Brush brush, double thickness = RerouteGeometry.BodyStroke)
+        {
+            if (!PinPens.TryGetValue((brush, thickness), out var pen))
+            {
+                PinPens[(brush, thickness)] = pen = FrozenPen(brush, thickness);
+            }
+            return pen;
         }
 
         private static readonly Drawing SelectionDrawing = MakeSelection();
