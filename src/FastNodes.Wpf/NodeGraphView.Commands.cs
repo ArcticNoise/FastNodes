@@ -16,7 +16,7 @@ namespace FastNodes
             Bind(t, NodeGraphCommands.ClearSelection, (v, _) => v.ClearSelection(), (v, _) => v._ctl.SelectedNodes.Count + v._ctl.SelectedConnections.Count > 0);
             Bind(t, NodeGraphCommands.FitToSelection, (v, _) => v.FitToSelection(), (v, _) => v._ctl.SelectedNodes.Count > 0);
             Bind(t, NodeGraphCommands.FitToContent, (v, _) => v.FitToContent(), (v, _) => v._graph.NodeCount > 0);
-            Bind(t, NodeGraphCommands.AutoLayout, (v, _) => v.AutoLayout(v._ctl.SelectedNodes.Count > 1), (v, _) => v._ctl.Mode == EInteractionMode.Idle && v._graph.NodeCount > 1);
+            Bind(t, NodeGraphCommands.AutoLayout, (v, _) => v.AutoLayout(v._ctl.SelectedNodes.Count > 1, v.AutoLayoutOptions), (v, _) => v._ctl.Mode == EInteractionMode.Idle && v._graph.NodeCount > 1);
             Bind(t, NodeGraphCommands.CreateSubgraph, (v, _) => v.CreateSubgraph(), (v, _) => v.CanEditSubgraphs() && v._ctl.SelectedNodes.Count > 0);
             Bind(t, NodeGraphCommands.ExpandSubgraph, (v, _) => v.ExpandSubgraph(), (v, _) => v.CanEditSubgraphs() && v.SelectedSubgraphs(v.SubgraphHost!).Count > 0);
             Bind(t, NodeGraphCommands.MergeIntoSubgraph, (v, _) => v.MergeIntoSubgraph(), (v, _) => v.CanEditSubgraphs() && v._ctl.SelectedNodes.Count > 1 && v.SelectedSubgraphs(v.SubgraphHost!).Count == 1);

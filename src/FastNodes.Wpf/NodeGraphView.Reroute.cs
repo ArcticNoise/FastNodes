@@ -33,17 +33,8 @@ namespace FastNodes
         private bool InsertRerouteAt(ConnectionId id, Point worldPoint)
         {
             var cmd = InsertRerouteCommand;
-            var item = id.Value < _connItems.Count ? _connItems[id.Value] : null;
-            var s = _graph.GetSource(id);
-            var t = _graph.GetTarget(id);
-            object? source = s.Value < _socketItems.Count ? _socketItems[s.Value] : null;
-            object? target = t.Value < _socketItems.Count ? _socketItems[t.Value] : null;
-            if (cmd == null || item == null || source == null || target == null)
-            {
-                return false;
-            }
-            var req = new RerouteRequest(item, source, target, RecOf(_graph.GetSocketNode(s))?.Item, RecOf(_graph.GetSocketNode(t))?.Item, worldPoint);
-            if (!cmd.CanExecute(req))
+            var req = RerouteRequestFor(id, worldPoint);
+            if (cmd == null || req == null || !cmd.CanExecute(req))
             {
                 return false;
             }
@@ -53,6 +44,20 @@ namespace FastNodes
                 cmd.Execute(req);
                 return true;
             });
+        }
+
+        private RerouteRequest? RerouteRequestFor(ConnectionId id, Point worldPoint)
+        {
+            var item = id.Value < _connItems.Count ? _connItems[id.Value] : null;
+            var s = _graph.GetSource(id);
+            var t = _graph.GetTarget(id);
+            object? source = s.Value < _socketItems.Count ? _socketItems[s.Value] : null;
+            object? target = t.Value < _socketItems.Count ? _socketItems[t.Value] : null;
+            if (item == null || source == null || target == null)
+            {
+                return null;
+            }
+            return new RerouteRequest(item, source, target, RecOf(_graph.GetSocketNode(s))?.Item, RecOf(_graph.GetSocketNode(t))?.Item, worldPoint);
         }
 
         /// <summary>A left double-click on a wire inserts a reroute pin there. True when it did.</summary>

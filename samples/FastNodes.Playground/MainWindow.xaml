@@ -143,6 +143,14 @@
             <Button Content="Fit" Click="OnFit" />
             <Button Content="Auto layout" ToolTip="Ctrl+L: the selection when two or more nodes are selected, else every node"
                     Command="fn:NodeGraphCommands.AutoLayout" CommandTarget="{Binding ElementName=Editor}" />
+            <ComboBox x:Name="LayoutAlgorithm" Margin="4" VerticalAlignment="Center" SelectedIndex="0" SelectionChanged="OnLayoutAlgorithm"
+                      ToolTip="Algorithm Auto layout uses. The With… variants also insert reroute pins (edges skipping a layer) and zip ties (3+ edges between two layers)">
+                <ComboBoxItem Content="Layered" />
+                <ComboBoxItem Content="LayeredWithReroutes" />
+                <ComboBoxItem Content="LayeredWithZipTies" />
+                <ComboBoxItem Content="LayeredWithReroutesAndZipTies" />
+                <ComboBoxItem Content="Grid" />
+            </ComboBox>
             <TextBlock Text="Subgraph:" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0" />
             <Button Content="Collapse" ToolTip="Ctrl+G: put the selected nodes into a subgraph" Command="fn:NodeGraphCommands.CreateSubgraph" CommandTarget="{Binding ElementName=Editor}" />
             <Button Content="Expand" ToolTip="Ctrl+Shift+G: put the selected subgraph's nodes back" Command="fn:NodeGraphCommands.ExpandSubgraph" CommandTarget="{Binding ElementName=Editor}" />

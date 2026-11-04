@@ -6,8 +6,19 @@ namespace FastNodes
 {
     public partial class NodeGraphView
     {
+        public static readonly DependencyProperty AutoLayoutOptionsProperty = DependencyProperty.Register(
+            nameof(AutoLayoutOptions), typeof(LayoutOptions), typeof(NodeGraphView), new PropertyMetadata(null));
+
+        /// <summary>Options <see cref="NodeGraphCommands.AutoLayout"/> (Ctrl+L) passes to <see cref="AutoLayout"/>, including the
+        /// <see cref="LayoutOptions.Algorithm"/>. Null uses the defaults (plain layered).</summary>
+        public LayoutOptions? AutoLayoutOptions
+        {
+            get => (LayoutOptions?)GetValue(AutoLayoutOptionsProperty);
+            set => SetValue(AutoLayoutOptionsProperty, value);
+        }
+
         /// <summary>
-        /// Arranges nodes with <see cref="LayeredLayout"/> so that connections flow left to right. With
+        /// Arranges nodes with <see cref="AutoLayoutPlanner"/> (by default <see cref="LayeredLayout"/>, so connections flow left to right; see <see cref="LayoutOptions.Algorithm"/>). The reroute pins and zip ties the algorithm suggests go through <see cref="InsertRerouteCommand"/> and <see cref="CreateZipTieCommand"/> inside the same batch. With
         /// <paramref name="selectedOnly"/> only the selected nodes move, laid out by the connections among them and placed
         /// at their old top-left corner (they may then cover unselected nodes); otherwise every node moves and the layout
         /// keeps the old content's top-left corner. The location writes form one <see cref="UndoBatch.Layout"/> batch and
@@ -33,7 +44,9 @@ namespace FastNodes
                 left = System.Math.Min(left, b.X);
                 top = System.Math.Min(top, b.Y);
             }
-            var at = LayeredLayout.Arrange(sizes, LayoutEdges(ids, index), options);
+            var conns = new List<ConnectionId>();
+            var plan = AutoLayoutPlanner.Plan(sizes, LayoutEdges(ids, index, conns), options);
+            var at = plan.Positions;
             var sink = ActiveUndoSink;
             bool batch = sink != null && !_batchOpen && !_moveBatchOpen;
             if (batch)
@@ -46,6 +59,7 @@ namespace FastNodes
                 {
                     WriteLocation(ids[i], new Point(at[i].X + left, at[i].Y + top));
                 }
+                ApplySuggestions(plan, conns, new Vec(left, top));
             }
             finally
             {
@@ -98,22 +112,71 @@ namespace FastNodes
             return ids;
         }
 
-        private List<LayoutEdge> LayoutEdges(List<NodeId> ids, Dictionary<NodeId, int> index)
+        // Edges sorted by (source, target, connection id); conns receives the connection of each edge, in the same order.
+        private List<LayoutEdge> LayoutEdges(List<NodeId> ids, Dictionary<NodeId, int> index, List<ConnectionId> conns)
         {
-            var conns = new HashSet<ConnectionId>();
-            _graph.ConnectionsOfNodes(ids, conns);
-            var edges = new List<LayoutEdge>(conns.Count);
-            foreach (var c in conns)
+            var all = new HashSet<ConnectionId>();
+            _graph.ConnectionsOfNodes(ids, all);
+            var found = new List<(LayoutEdge Edge, ConnectionId Id)>(all.Count);
+            foreach (var c in all)
             {
                 if (index.TryGetValue(_graph.GetSocketNode(_graph.GetSource(c)), out int s)
                     && index.TryGetValue(_graph.GetSocketNode(_graph.GetTarget(c)), out int t))
                 {
-                    edges.Add(new LayoutEdge(s, t));
+                    found.Add((new LayoutEdge(s, t), c));
                 }
             }
-            edges.Sort((a, b) => a.Source != b.Source ? a.Source.CompareTo(b.Source) : a.Target.CompareTo(b.Target));
+            found.Sort((a, b) => a.Edge.Source != b.Edge.Source ? a.Edge.Source.CompareTo(b.Edge.Source)
+                : a.Edge.Target != b.Edge.Target ? a.Edge.Target.CompareTo(b.Edge.Target) : a.Id.Value.CompareTo(b.Id.Value));
+            var edges = new List<LayoutEdge>(found.Count);
+            foreach (var (e, id) in found)
+            {
+                edges.Add(e);
+                conns.Add(id);
+            }
             return edges;
         }
+
+        // Ties first: they hold the original connection items, which a reroute pin replaces (the planner never ties a
+        // rerouted edge). A missing or refusing command skips that kind of suggestion.
+        private void ApplySuggestions(LayoutPlan plan, List<ConnectionId> conns, Vec offset)
+        {
+            var create = CreateZipTieCommand;
+            if (create != null)
+            {
+                foreach (var tie in plan.Ties)
+                {
+                    var items = new List<object>(tie.Edges.Count);
+                    foreach (int e in tie.Edges)
+                    {
+                        var item = ConnItem(conns[e]);
+                        if (item != null)
+                        {
+                            items.Add(item);
+                        }
+                    }
+                    var req = new ZipTieRequest(items, (tie.Position + offset).ToPoint(), tie.Angle);
+                    if (items.Count > 0 && create.CanExecute(req))
+                    {
+                        create.Execute(req);
+                    }
+                }
+            }
+            var reroute = InsertRerouteCommand;
+            if (reroute != null)
+            {
+                foreach (var r in plan.Reroutes)
+                {
+                    var req = RerouteRequestFor(conns[r.Edge], (r.Position + offset).ToPoint());
+                    if (req != null && reroute.CanExecute(req))
+                    {
+                        reroute.Execute(req);
+                    }
+                }
+            }
+        }
+
+        private object? ConnItem(ConnectionId id) => id.Value < _connItems.Count ? _connItems[id.Value] : null;
 
         // The same paths a drag writes: a container's Location (bound to the item) and, for a drawn node (realized or
         // not), the item's location member.

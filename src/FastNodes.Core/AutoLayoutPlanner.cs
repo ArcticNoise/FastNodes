@@ -1,0 +1,195 @@
+using System;
+using System.Collections.Generic;
+
+namespace FastNodes.Core
+{
+    /// <summary>
+    /// Runs the <see cref="LayoutOptions.Algorithm"/> and, for the variants that ask for them, suggests reroute pins and zip
+    /// ties. Pure: the caller inserts what it wants. O(n log n + e) beyond the layout itself.
+    /// </summary>
+    public static class AutoLayoutPlanner
+    {
+        public static LayoutPlan Plan(IReadOnlyList<Vec> sizes, IReadOnlyList<LayoutEdge> edges, LayoutOptions? options = null)
+        {
+            if (sizes == null)
+            {
+                throw new ArgumentNullException(nameof(sizes));
+            }
+            if (edges == null)
+            {
+                throw new ArgumentNullException(nameof(edges));
+            }
+            options ??= new LayoutOptions();
+            if (options.Algorithm == EAutoLayoutAlgorithm.Grid)
+            {
+                return new LayoutPlan(Grid(sizes, options));
+            }
+            var plan = new LayoutPlan(LayeredLayout.Arrange(sizes, edges, options));
+            bool reroutes = options.Algorithm == EAutoLayoutAlgorithm.LayeredWithReroutes || options.Algorithm == EAutoLayoutAlgorithm.LayeredWithReroutesAndZipTies;
+            bool ties = options.Algorithm == EAutoLayoutAlgorithm.LayeredWithZipTies || options.Algorithm == EAutoLayoutAlgorithm.LayeredWithReroutesAndZipTies;
+            if (!reroutes && !ties)
+            {
+                return plan;
+            }
+            var layers = Layers(sizes, plan.Positions, out var columns, out var right);
+            if (reroutes)
+            {
+                AddReroutes(sizes, edges, options, plan, layers, columns, right);
+            }
+            if (ties)
+            {
+                AddTies(sizes, edges, options, plan, layers, right);
+            }
+            return plan;
+        }
+
+        // Equal cells, as many columns as rows (rounded up), row-major in index order.
+        private static Vec[] Grid(IReadOnlyList<Vec> sizes, LayoutOptions o)
+        {
+            int n = sizes.Count;
+            var result = new Vec[n];
+            if (n == 0)
+            {
+                return result;
+            }
+            double w = 0, h = 0;
+            foreach (var s in sizes)
+            {
+                w = Math.Max(w, s.X);
+                h = Math.Max(h, s.Y);
+            }
+            int cols = (int)Math.Ceiling(Math.Sqrt(n));
+            for (int i = 0; i < n; i++)
+            {
+                result[i] = new Vec((i % cols) * (w + o.LayerSpacing), (i / cols) * (h + o.NodeSpacing));
+            }
+            return result;
+        }
+
+        // LayeredLayout gives every node of a layer the same x, so the distinct x values are the layers.
+        private static int[] Layers(IReadOnlyList<Vec> sizes, Vec[] at, out List<List<int>> columns, out List<double> right)
+        {
+            int n = at.Length;
+            var xs = new List<double>(n);
+            foreach (var p in at)
+            {
+                xs.Add(p.X);
+            }
+            xs.Sort();
+            var distinct = new List<double>();
+            foreach (var x in xs)
+            {
+                if (distinct.Count == 0 || x > distinct[distinct.Count - 1])
+                {
+                    distinct.Add(x);
+                }
+            }
+            var layer = new int[n];
+            columns = new List<List<int>>(distinct.Count);
+            right = new List<double>(distinct.Count);
+            for (int k = 0; k < distinct.Count; k++)
+            {
+                columns.Add(new List<int>());
+                right.Add(distinct[k]);
+            }
+            for (int i = 0; i < n; i++)
+            {
+                int k = distinct.BinarySearch(at[i].X);
+                layer[i] = k;
+                columns[k].Add(i);
+                right[k] = Math.Max(right[k], at[i].X + sizes[i].X);
+            }
+            foreach (var c in columns)
+            {
+                c.Sort((a, b) => at[a].Y.CompareTo(at[b].Y));
+            }
+            return layer;
+        }
+
+        private static Vec Center(IReadOnlyList<Vec> sizes, Vec[] at, int i) => at[i] + sizes[i] * 0.5;
+
+        private static void AddReroutes(IReadOnlyList<Vec> sizes, IReadOnlyList<LayoutEdge> edges, LayoutOptions o, LayoutPlan plan,
+            int[] layer, List<List<int>> columns, List<double> right)
+        {
+            var at = plan.Positions;
+            double half = o.NodeSpacing / 2;
+            for (int e = 0; e < edges.Count; e++)
+            {
+                int s = edges[e].Source, t = edges[e].Target;
+                if ((uint)s >= (uint)at.Length || (uint)t >= (uint)at.Length || layer[t] - layer[s] < 2)
+                {
+                    continue;
+                }
+                // Start level with the target and step out of any node in the skipped layers, into the gap above or below it.
+                double y = Center(sizes, at, t).Y;
+                for (int pass = 0; pass < 4; pass++)
+                {
+                    bool moved = false;
+                    for (int k = layer[s] + 1; k < layer[t]; k++)
+                    {
+                        foreach (int v in columns[k])
+                        {
+                            double top = at[v].Y - half, bottom = at[v].Y + sizes[v].Y + half;
+                            if (y > top && y < bottom)
+                            {
+                                y = y - top < bottom - y ? top : bottom;
+                                moved = true;
+                            }
+                        }
+                    }
+                    if (!moved)
+                    {
+                        break;
+                    }
+                }
+                // In the gap after the source's layer, so the long run happens on the free channel.
+                plan.Reroutes.Add(new LayoutReroute(e, new Vec(right[layer[s]] + o.LayerSpacing / 2, y)));
+            }
+        }
+
+        private static void AddTies(IReadOnlyList<Vec> sizes, IReadOnlyList<LayoutEdge> edges, LayoutOptions o, LayoutPlan plan,
+            int[] layer, List<double> right)
+        {
+            var at = plan.Positions;
+            // A rerouted edge is replaced by two wires once the pin goes in, so it cannot be tied as one.
+            var rerouted = new HashSet<int>();
+            foreach (var r in plan.Reroutes)
+            {
+                rerouted.Add(r.Edge);
+            }
+            var bundles = new Dictionary<long, List<int>>();
+            var order = new List<long>();
+            for (int e = 0; e < edges.Count; e++)
+            {
+                int s = edges[e].Source, t = edges[e].Target;
+                if ((uint)s >= (uint)at.Length || (uint)t >= (uint)at.Length || layer[t] <= layer[s] || rerouted.Contains(e))
+                {
+                    continue;
+                }
+                long key = ((long)layer[s] << 32) | (uint)layer[t];
+                if (!bundles.TryGetValue(key, out var list))
+                {
+                    bundles[key] = list = new List<int>();
+                    order.Add(key);
+                }
+                list.Add(e);
+            }
+            int min = Math.Max(2, o.ZipTieMinWires);
+            foreach (var key in order)
+            {
+                var list = bundles[key];
+                if (list.Count < min)
+                {
+                    continue;
+                }
+                double y = 0;
+                foreach (int e in list)
+                {
+                    y += (Center(sizes, at, edges[e].Source).Y + Center(sizes, at, edges[e].Target).Y) / 2;
+                }
+                int sl = (int)(key >> 32);
+                plan.Ties.Add(new LayoutTie(list, new Vec(right[sl] + o.LayerSpacing / 2, y / list.Count), 0));
+            }
+        }
+    }
+}

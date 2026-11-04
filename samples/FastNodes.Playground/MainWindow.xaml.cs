@@ -80,5 +80,13 @@ namespace FastNodes.Playground
         }
 
         private void OnFit(object sender, RoutedEventArgs e) => Editor.FitToContent();
+
+        private void OnLayoutAlgorithm(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (Editor != null)
+            {
+                Editor.AutoLayoutOptions = new FastNodes.Core.LayoutOptions { Algorithm = (FastNodes.Core.EAutoLayoutAlgorithm)LayoutAlgorithm.SelectedIndex };
+            }
+        }
     }
 }

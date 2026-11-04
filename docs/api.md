@@ -582,6 +582,24 @@ Measured on the development PC (Release, median of 5 calls after a warm-up, Synt
 `NodeGraphView.AutoLayout()` with drawn nodes, including the location writes, one call: 8.8 ms for 500 nodes /
 998 links and 152 ms for 10 000 nodes / 19 998 links.
 
+
+### Algorithms
+
+`LayoutOptions.Algorithm` (`EAutoLayoutAlgorithm`) picks what `AutoLayout` and Ctrl+L do. Ctrl+L uses the `AutoLayoutOptions` DP;
+null means the defaults. The planner is pure Core: `AutoLayoutPlanner.Plan(sizes, edges, options)` returns a `LayoutPlan` with
+`Positions`, `Reroutes` (`LayoutReroute`: edge index, pin centre) and `Ties` (`LayoutTie`: edge indices, centre, angle).
+
+| Value | What it does |
+|---|---|
+| `Layered` (default) | `LayeredLayout`, as before. |
+| `LayeredWithReroutes` | Adds one reroute pin per forward edge that skips at least one layer. The pin goes in the gap after the source's layer, at a height clear of the skipped layers' nodes. |
+| `LayeredWithZipTies` | Adds one zip tie per bundle of at least `ZipTieMinWires` (default 3) forward edges between the same two layers. The tie goes in the gap after the source layer, at the bundle's mean height, and is vertical. |
+| `LayeredWithReroutesAndZipTies` | Both. A rerouted edge is never tied, because the pin replaces it with two wires. |
+| `Grid` | Square-ish grid of equal cells in node order; edges are ignored. |
+
+Suggestions go through `CreateZipTieCommand` (ties first) and then `InsertRerouteCommand`, inside the same `Layout` undo batch.
+When a command is unset, or refuses, that suggestion is skipped.
+
 ## Subgraphs
 
 A subgraph (meganode) is a node with a graph inside. Its sockets are boundary sockets: inside, each one is a named
