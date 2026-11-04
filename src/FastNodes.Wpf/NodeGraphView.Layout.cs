@@ -19,7 +19,8 @@ namespace FastNodes
 
         /// <summary>
         /// Arranges nodes with <see cref="AutoLayoutPlanner"/> (by default <see cref="LayeredLayout"/>, so connections flow left to right; see <see cref="LayoutOptions.Algorithm"/>). The reroute pins and zip ties the algorithm suggests go through <see cref="InsertRerouteCommand"/> and <see cref="CreateZipTieCommand"/> inside the same batch. With
-        /// <paramref name="selectedOnly"/> only the selected nodes move, laid out by the connections among them and placed
+        /// <paramref name="selectedOnly"/> only the selected nodes (and the reroute pins on their chains, see
+        /// <see cref="LayoutSelection.Expand"/>) move, and the pins the layout inserts join the selection; laid out by the connections among them and placed
         /// at their old top-left corner (they may then cover unselected nodes); otherwise every node moves and the layout
         /// keeps the old content's top-left corner. The location writes form one <see cref="UndoBatch.Layout"/> batch and
         /// raise <see cref="NodesMoved"/>. Returns false when fewer than two nodes take part.
@@ -73,7 +74,12 @@ namespace FastNodes
                 {
                     WriteLocation(ids[i], new Point(at[i].X + left, at[i].Y + top));
                 }
+                var before = selectedOnly ? new HashSet<NodeId>(LayoutNodes(false)) : null;
                 ApplySuggestions(plan, conns, new Vec(left, top));
+                if (before != null)
+                {
+                    SelectNew(before);
+                }
             }
             finally
             {
@@ -101,19 +107,11 @@ namespace FastNodes
         // Node ids in ascending order, so the layout input (and so its result) does not depend on selection order.
         private List<NodeId> LayoutNodes(bool selectedOnly)
         {
-            var ids = new List<NodeId>();
             if (selectedOnly)
             {
-                foreach (var id in _ctl.SelectedNodes)
-                {
-                    if (_graph.Contains(id))
-                    {
-                        ids.Add(id);
-                    }
-                }
-                ids.Sort((a, b) => a.Value.CompareTo(b.Value));
-                return ids;
+                return LayoutSelection.Expand(_graph, _ctl.SelectedNodes, IsReroute);
             }
+            var ids = new List<NodeId>();
             int count = System.Math.Max(_nodes.Count, _recs.Count);
             for (int i = 0; i < count; i++)
             {
@@ -191,6 +189,19 @@ namespace FastNodes
                     {
                         reroute.Execute(req);
                     }
+                }
+            }
+        }
+
+        // A layout run on a selection keeps it whole: the pins it inserted join the selection, so a drag or a second
+        // layout carries them (and the ties on their wires, which follow wire ends) with the rest.
+        private void SelectNew(HashSet<NodeId> before)
+        {
+            foreach (var id in LayoutNodes(false))
+            {
+                if (!before.Contains(id) && !_ctl.IsSelected(id))
+                {
+                    _ctl.SetSelected(id, true);
                 }
             }
         }
