@@ -789,7 +789,7 @@ namespace FastNodes
                 _world.RenderTransform = _view;
             }
             _staticDirty = _overlayDirty = true;
-            _groupLayer = null;
+
             InvalidateGroups();
             Schedule();
         }
@@ -2457,23 +2457,22 @@ namespace FastNodes
                 drawn++;
             }
             DrawnConnectionCount = drawn;
-            Present(_connLayer[1], _staticPlan, grid: !gridLayer);
+            // The grid never goes into the wire bitmap: it lives in slot 0, under the group slot, so groups cover it.
+            Present(_connLayer[1], _staticPlan, grid: false);
         }
 
         /// <summary>
         /// The grid in its own cached visual, redrawn only when the view leaves it or the scale or tile changes. With
-        /// <paramref name="use"/> false the grid is drawn into the static layer instead and this visual is emptied once.
+        /// <paramref name="use"/> false it is redrawn with every static pass over the static plan's region. Either way it stays in
+        /// slot 0, the bottom of the layer stack, below the groups (slot 4), the wires and the nodes.
         /// </summary>
         private void RenderGridLayer(bool use)
         {
             var visual = _connLayer![0];
             if (!use)
             {
-                if (_hasGridPlan)
-                {
-                    _hasGridPlan = false;
-                    Present(visual, null, grid: false, batches: false);
-                }
+                _hasGridPlan = false;
+                Present(visual, _staticPlan, grid: GridTile(out _) != null, batches: false);
                 return;
             }
             var tile = GridTile(out bool tileChanged);

@@ -3,14 +3,12 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Windows;
-using System.Windows.Controls;
 using FastNodes.Core;
 
 namespace FastNodes
 {
     public partial class NodeGraphView
     {
-        private DrawingLayer? _groupLayer;
         private object? _groupDrag;
         private Vector _groupOffset;
 
@@ -55,20 +53,12 @@ namespace FastNodes
         public void InvalidateGroups()
         {
             var drawer = GroupDrawer;
-            if (drawer == null && _groupLayer == null)
+            // Groups draw into the connection layer's group slot, which sits above the grid and below the wires.
+            if (_connLayer == null)
             {
                 return;
             }
-            if (_groupLayer == null)
-            {
-                if (_world is not Panel panel)
-                {
-                    return;
-                }
-                _groupLayer = new DrawingLayer(1);
-                panel.Children.Insert(0, _groupLayer);
-            }
-            using (var dc = _groupLayer[0].RenderOpen())
+            using (var dc = _connLayer[DrawingLayer.GroupSlot].RenderOpen())
             {
                 if (drawer == null || GroupsSource == null)
                 {

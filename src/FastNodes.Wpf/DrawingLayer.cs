@@ -16,7 +16,10 @@ namespace FastNodes
         private readonly DrawingVisual[] _visuals;
         private readonly ContainerVisual[] _hosts;
 
-        public DrawingLayer() : this(4) { }
+        /// <summary>Slot for group backgrounds. Drawn second: above slot 0 (grid), below slots 1 to 3 (wires).</summary>
+        internal const int GroupSlot = 4;
+
+        public DrawingLayer() : this(5) { }
 
         internal DrawingLayer(int count)
         {
@@ -40,13 +43,18 @@ namespace FastNodes
 
         protected override int VisualChildrenCount => _visuals.Length;
 
+        /// <summary>Z order: slot 0 (grid), then the group slot, then the rest in slot order.</summary>
         protected override Visual GetVisualChild(int index)
         {
             if (index < 0 || index >= _visuals.Length)
             {
                 throw new ArgumentOutOfRangeException(nameof(index));
             }
-            return _hosts[index];
+            if (_visuals.Length <= GroupSlot || index == 0)
+            {
+                return _hosts[index];
+            }
+            return _hosts[index == 1 ? GroupSlot : index - 1];
         }
     }
 }
