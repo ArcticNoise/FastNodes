@@ -54,9 +54,10 @@ $SummaryFile = Join-Path $Root 'summary.md'
 # 'offdrag' = select all then drag off screen, 'band' = rubber-band, 'rdrag' = drag right part past the edge.
 # Scenario ops of bench\FastNodes.LoadProbe (10k nodes, 100k wires, except tiedrag: 1k nodes, 10k wires, still listed
 # under 10000): layout = AutoLayout, layoutrt = AutoLayout with reroutes and zip ties, tie = 8 zip-tie strokes across
-# the graph, cut = a cut line across the middle, gridzoom = Lines grid while wheel-zooming, tiedrag = select all and
-# drag with ties. op ms = the operation's own time, frame ms = the frames after it (during it for gridzoom/tiedrag).
-$ScenarioOps = @('layout', 'layoutrt', 'tie', 'cut', 'gridzoom', 'tiedrag')
+# the graph, cut = a cut line across the middle, gridzoom = Lines grid while wheel-zooming, gridzoomdots = the same with
+# the Dots grid, tiedrag = select all and drag with ties. op ms = the operation's own time, frame ms = the frames after
+# it (during it for gridzoom, gridzoomdots and tiedrag).
+$ScenarioOps = @('layout', 'layoutrt', 'tie', 'cut', 'gridzoom', 'gridzoomdots', 'tiedrag')
 $SmallOps = @('drag1', 'drag', 'offdrag', 'band', 'zoomin', 'zoomout', 'rdrag', 'pan')
 $BigOps = @('drag1', 'pan')
 $BigExtra = @($BigExtra | ForEach-Object { $_ -split ',' } | Where-Object { $_ })

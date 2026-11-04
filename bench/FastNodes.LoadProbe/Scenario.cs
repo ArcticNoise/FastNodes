@@ -17,7 +17,7 @@ namespace FastNodes.LoadProbe
     internal sealed class Scenario
     {
         /// <summary>The ops this probe knows; bench.ps1 routes these to it.</summary>
-        public static readonly string[] Ops = { "layout", "layoutrt", "tie", "cut", "gridzoom", "tiedrag" };
+        public static readonly string[] Ops = { "layout", "layoutrt", "tie", "cut", "gridzoom", "gridzoomdots", "tiedrag" };
 
         private const int AfterFrames = 90;
 
@@ -91,8 +91,9 @@ namespace FastNodes.LoadProbe
                     break;
                 }
                 case "gridzoom":
+                case "gridzoomdots":
                 {
-                    Reflect.SetEnum(_ed, "GridStyle", "Lines");
+                    Reflect.SetEnum(_ed, "GridStyle", op == "gridzoom" ? "Lines" : "Dots");
                     Reflect.Set(_ed, "GridSpacing", 16.0);
                     Reflect.Set(_ed, "GridMajorEvery", 8);
                     var center = new Point(_ed.ActualWidth / 2, _ed.ActualHeight / 2);
