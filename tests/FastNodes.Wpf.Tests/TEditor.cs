@@ -88,6 +88,14 @@ namespace FastNodes.Wpf.Tests
         /// <summary>Raises a key press on the editor the way the keyboard does.</summary>
         public bool Key(Key key)
         {
+            // Key bindings match against the live keyboard: a modifier held on the real keyboard (someone using the machine
+            // while the tests run) turns Delete into Shift+Delete and the binding does not fire. Wait for it to be released.
+            var until = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+            while (Keyboard.Modifiers != ModifierKeys.None && DateTime.UtcNow < until)
+            {
+                Settle(1);
+            }
+            Xunit.Assert.True(Keyboard.Modifiers == ModifierKeys.None, "a modifier key is held on the keyboard: " + Keyboard.Modifiers);
             var e = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(Editor)!, 0, key) { RoutedEvent = Keyboard.KeyDownEvent };
             Editor.RaiseEvent(e);
             Settle();

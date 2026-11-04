@@ -297,11 +297,27 @@ namespace FastNodes.Wpf.Tests
         {
             f.Editor.NodeCacheMinVisible = 0;
             Frames(3);
-            f.Nodes.Add(new TNode { Position = new Point(100, 150) });
-            Pump();
-            var added = Descendants<NodeContainer>(f.Editor).Single(c => ReferenceEquals(c.DataContext, f.Nodes[3]));
-            Assert.Null(added.CacheMode); // sized, not drawn yet
+            // Watched per frame: under load the dispatcher can render several frames before a Pump returns, so a check
+            // after the Pump could already see the cache.
+            var node = new TNode { Position = new Point(100, 150) };
+            CacheMode? first = null;
+            bool seen = false;
+            System.EventHandler watch = (_, __) =>
+            {
+                var c = seen ? null : Descendants<NodeContainer>(f.Editor).SingleOrDefault(x => ReferenceEquals(x.DataContext, node));
+                if (c != null)
+                {
+                    seen = true;
+                    first = c.CacheMode;
+                }
+            };
+            CompositionTarget.Rendering += watch;
+            f.Nodes.Add(node);
             Frames(6);
+            CompositionTarget.Rendering -= watch;
+            Assert.True(seen, "the added node never got a container");
+            Assert.Null(first); // the first frame it is in draws it live
+            var added = Descendants<NodeContainer>(f.Editor).Single(c => ReferenceEquals(c.DataContext, node));
             Assert.IsType<BitmapCache>(added.CacheMode);
         });
 
