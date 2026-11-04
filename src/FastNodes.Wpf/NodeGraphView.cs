@@ -1141,12 +1141,14 @@ namespace FastNodes
                     {
                         RemoveConnectionItem(item);
                     }
+                    PruneTies(e.OldItems);
                     break;
                 case NotifyCollectionChangedAction.Replace:
                     foreach (var item in e.OldItems!)
                     {
                         RemoveConnectionItem(item);
                     }
+                    PruneTies(e.OldItems);
                     foreach (var item in e.NewItems!)
                     {
                         AddConnectionItem(item);

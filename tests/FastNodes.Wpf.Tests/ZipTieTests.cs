@@ -72,6 +72,75 @@ namespace FastNodes.Wpf.Tests
         });
 
         [Fact]
+        public void Deleting_a_tied_wire_drops_it_from_the_tie_and_keeps_a_tie_with_two_left() => TEditor.Run(f =>
+        {
+            var e = f.Editor;
+            var (a, b) = TwoWires(f);
+            var c = new TLink(f.Nodes[1].Outputs[0], f.Nodes[2].Inputs[0]);
+            f.Links.Add(c);
+            var tie = new TZipTie { Position = new Point(300, 120), Angle = 0 };
+            tie.Wires.Add(a);
+            tie.Wires.Add(b);
+            tie.Wires.Add(c);
+            var ties = new ObservableCollection<TZipTie> { tie };
+            e.ZipTiesSource = ties;
+            e.RemoveZipTieCommand = new TCommand(_ => Assert.Fail("two wires remain; the tie stays"));
+            f.Settle();
+
+            f.Links.Remove(a);
+            Assert.Equal(new object[] { b, c }, tie.Wires);
+            Assert.Single(ties);
+        }, nodes: 3);
+
+        [Fact]
+        public void Deleting_a_wire_that_leaves_a_tie_with_one_removes_the_tie_through_the_command() => TEditor.Run(f =>
+        {
+            var e = f.Editor;
+            var (a, b) = TwoWires(f);
+            var tie = new TZipTie { Position = new Point(300, 120), Angle = 0 };
+            tie.Wires.Add(a);
+            tie.Wires.Add(b);
+            var ties = new ObservableCollection<TZipTie> { tie };
+            e.ZipTiesSource = ties;
+            e.RemoveZipTieCommand = new TCommand(o => ties.Remove((TZipTie)o!));
+            f.Settle();
+
+            f.Links.Remove(a);
+            Assert.Empty(ties);
+        }, nodes: 3);
+
+        [Fact]
+        public void Without_a_remove_command_a_one_wire_tie_just_loses_the_deleted_wire() => TEditor.Run(f =>
+        {
+            var e = f.Editor;
+            var (a, b) = TwoWires(f);
+            var tie = new TZipTie { Position = new Point(300, 120), Angle = 0 };
+            tie.Wires.Add(a);
+            tie.Wires.Add(b);
+            e.ZipTiesSource = new ObservableCollection<TZipTie> { tie };
+            f.Settle();
+
+            f.Links.Remove(b);
+            Assert.Equal(new object[] { a }, tie.Wires);
+        }, nodes: 3);
+
+        [Fact]
+        public void A_reset_of_the_connections_leaves_ties_alone() => TEditor.Run(f =>
+        {
+            var e = f.Editor;
+            var (a, b) = TwoWires(f);
+            var tie = new TZipTie { Position = new Point(300, 120), Angle = 0 };
+            tie.Wires.Add(a);
+            tie.Wires.Add(b);
+            e.ZipTiesSource = new ObservableCollection<TZipTie> { tie };
+            e.RemoveZipTieCommand = new TCommand(_ => Assert.Fail("reset must not prune"));
+            f.Settle();
+
+            f.Links.Clear();
+            Assert.Equal(2, tie.Wires.Count);
+        }, nodes: 3);
+
+        [Fact]
         public void Tied_wires_pass_through_the_tie_and_are_released_when_it_goes() => TEditor.Run(f =>
         {
             var e = f.Editor;

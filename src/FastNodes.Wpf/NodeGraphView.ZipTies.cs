@@ -450,6 +450,76 @@ namespace FastNodes
             RefreshZipTies();
         }
 
+        // A wire removed from ConnectionsSource leaves every tie holding it, in the same call (so inside whatever undo
+        // batch removed it). A tie left with fewer than two wires is removed through RemoveZipTieCommand; without that
+        // command, or when the tie's list is read-only, the tie keeps the item and simply stops drawing it.
+        // Reset is not pruned: a reload or level switch swaps the whole set and the ties come with it.
+        private void PruneTies(System.Collections.IList removed)
+        {
+            if (_ties.Count == 0 || removed.Count == 0)
+            {
+                return;
+            }
+            var index = TieIndex();
+            List<IZipTie>? hit = null;
+            foreach (var item in removed)
+            {
+                if (item != null && index.TryGetValue(item, out var list))
+                {
+                    hit ??= new List<IZipTie>();
+                    foreach (var t in list)
+                    {
+                        if (!hit.Contains(t))
+                        {
+                            hit.Add(t);
+                        }
+                    }
+                }
+            }
+            if (hit == null)
+            {
+                return;
+            }
+            var gone = new HashSet<object>();
+            foreach (var item in removed)
+            {
+                if (item != null)
+                {
+                    gone.Add(item);
+                }
+            }
+            var remove = RemoveZipTieCommand;
+            foreach (var t in hit)
+            {
+                int left = 0;
+                foreach (var c in t.Connections)
+                {
+                    if (c != null && !gone.Contains(c))
+                    {
+                        left++;
+                    }
+                }
+                if (left < 2 && remove != null && remove.CanExecute(t))
+                {
+                    remove.Execute(t);
+                    continue;
+                }
+                var wires = t.Connections;
+                if (wires.IsReadOnly || wires.IsFixedSize)
+                {
+                    continue;
+                }
+                for (int i = wires.Count - 1; i >= 0; i--)
+                {
+                    if (wires[i] != null && gone.Contains(wires[i]!))
+                    {
+                        wires.RemoveAt(i);
+                    }
+                }
+            }
+            _tieIndex = null;
+        }
+
         // Connection item -> ties holding it. Rebuilt lazily after the tie set or a tie's wires change.
         private Dictionary<object, List<IZipTie>>? _tieIndex;
 

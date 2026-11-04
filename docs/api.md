@@ -485,6 +485,12 @@ so they serialize with the rest of your model.
 - `ZipTiesSource` (DP): your collection of ties.
 - `CreateZipTieCommand` (DP) receives a `ZipTieRequest` (`Connections`, `Position`, `Angle`). Add a tie to `ZipTiesSource` to accept it.
 - `RemoveZipTieCommand` (DP) receives the `IZipTie` to remove.
+- Deleting a wire unties it. When a `Remove` or `Replace` on `ConnectionsSource` takes out a tied wire, the editor
+  handles each tie that held it in the same call, so inside whatever undo batch did the delete:
+  - fewer than 2 wires would remain: the tie goes through `RemoveZipTieCommand` (if set and `CanExecute`);
+  - otherwise, or with no remove command: the wire is removed from `Connections`, unless that list is read-only or
+    fixed-size (then the tie keeps the item and ignores it).
+  A `Reset` (reload, level switch) does not prune; the app swaps the ties along with the wires.
 - `ZipTieSpacing` (default 8) sets the gap between wires at a tie, and `ZipTieBrush` (default Gold) sets its colour.
 - `ZipTieAt(Point world)` returns the tie at that world point. `ZipTieStroke(IReadOnlyList<Point> world)` does what the gesture
   does: it removes any ties the stroke crosses, or otherwise ties the wires it crosses. It returns how many ties it removed or
