@@ -54,6 +54,7 @@ namespace FastNodes.Wpf.Tests
                     ConnectionSourcePath = "From",
                     ConnectionTargetPath = "To",
                 };
+                ManualFrameSource.Attach(Editor);
                 Window = new Window
                 {
                     Width = 800,
@@ -95,8 +96,7 @@ namespace FastNodes.Wpf.Tests
             }
         }
 
-        private static void Pump()
-            => Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(() => { }));
+        private static void Pump() => ManualFrameSource.Pump();
 
         private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
         {
@@ -238,36 +238,13 @@ namespace FastNodes.Wpf.Tests
             Assert.All(Descendants<Socket>(f.Editor), s => Assert.NotNull(s.Template));
         });
 
-        /// <summary>
-        /// Waits for <paramref name="n"/> render frames; the editor applies culling and caches on a frame. Rendering fires
-        /// more than once per frame when the dispatcher is busy (a loaded machine), and the editor counts only events with a
-        /// new RenderingTime, so this counts those too.
-        /// </summary>
+        /// <summary>Runs <paramref name="n"/> editor frames; the editor applies culling and caches on a frame.</summary>
         private static void Frames(int n)
         {
-            int left = n;
-            var last = TimeSpan.MinValue;
-            var frame = new DispatcherFrame();
-            EventHandler onFrame = (_, e) =>
+            for (int i = 0; i < n; i++)
             {
-                var time = ((RenderingEventArgs)e).RenderingTime;
-                if (time == last)
-                {
-                    return;
-                }
-                last = time;
-                if (--left <= 0)
-                {
-                    frame.Continue = false;
-                }
-            };
-            CompositionTarget.Rendering += onFrame;
-            var timeout = new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Normal, (_, __) => frame.Continue = false, Dispatcher.CurrentDispatcher);
-            Dispatcher.PushFrame(frame);
-            timeout.Stop();
-            CompositionTarget.Rendering -= onFrame;
-            Assert.True(left <= 0, "no render frames within 5 s");
-            Pump();
+                ManualFrameSource.Current.Tick();
+            }
         }
 
         [Fact]
@@ -297,26 +274,12 @@ namespace FastNodes.Wpf.Tests
         {
             f.Editor.NodeCacheMinVisible = 0;
             Frames(3);
-            // Watched per frame: under load the dispatcher can render several frames before a Pump returns, so a check
-            // after the Pump could already see the cache.
             var node = new TNode { Position = new Point(100, 150) };
-            CacheMode? first = null;
-            bool seen = false;
-            System.EventHandler watch = (_, __) =>
-            {
-                var c = seen ? null : Descendants<NodeContainer>(f.Editor).SingleOrDefault(x => ReferenceEquals(x.DataContext, node));
-                if (c != null)
-                {
-                    seen = true;
-                    first = c.CacheMode;
-                }
-            };
-            CompositionTarget.Rendering += watch;
             f.Nodes.Add(node);
+            Pump(); // layout makes the container; no editor frame has run since
+            var first = Descendants<NodeContainer>(f.Editor).Single(c => ReferenceEquals(c.DataContext, node));
+            Assert.Null(first.CacheMode); // the first frame it is in draws it live
             Frames(6);
-            CompositionTarget.Rendering -= watch;
-            Assert.True(seen, "the added node never got a container");
-            Assert.Null(first); // the first frame it is in draws it live
             var added = Descendants<NodeContainer>(f.Editor).Single(c => ReferenceEquals(c.DataContext, node));
             Assert.IsType<BitmapCache>(added.CacheMode);
         });
@@ -370,12 +333,7 @@ namespace FastNodes.Wpf.Tests
             Frames(5);
             double dpi = VisualTreeHelper.GetDpi(f.Editor).DpiScaleX;
             f.Editor.Zoom = f.Editor.Zoom * 1.5; // under the mid-gesture sharpen stretch, so only the settle redraws
-            var until = DateTime.UtcNow + NodeGraphView.ZoomSettleDelay + TimeSpan.FromMilliseconds(700);
-            while (DateTime.UtcNow < until)
-            {
-                Frames(1);
-            }
-            Frames(10);
+            ManualFrameSource.Current.RunUntilIdle(); // the zoom settles and its re-raster is drawn
             double want = f.Editor.Zoom * dpi;
             var scales = Descendants<DrawingVisual>(f.Editor)
                 .Select(v => (v.CacheMode as BitmapCache)?.RenderAtScale)

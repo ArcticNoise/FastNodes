@@ -57,6 +57,7 @@ namespace FastNodes.Wpf.Tests
                     NodeSelectedPath = "IsSelected",
                     RealizeLingerMs = 30,
                 };
+                ManualFrameSource.Attach(Editor);
                 if (snapshot)
                 {
                     Editor.DrawIdleNodes = true;
@@ -109,28 +110,12 @@ namespace FastNodes.Wpf.Tests
             }
         }
 
-        private static void Pump() => Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(() => { }));
+        private static void Pump() => ManualFrameSource.Pump();
 
-        /// <summary>Runs the dispatcher until the next CompositionTarget.Rendering has been handled (by the editor too).</summary>
-        private static void Frame()
-        {
-            var frame = new DispatcherFrame();
-            EventHandler? h = null;
-            h = (_, __) => { CompositionTarget.Rendering -= h; Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => frame.Continue = false)); };
-            CompositionTarget.Rendering += h;
-            var guard = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Send, (_, __) => frame.Continue = false, Dispatcher.CurrentDispatcher);
-            Dispatcher.PushFrame(frame);
-            guard.Stop();
-        }
+        private static void Frame() => ManualFrameSource.Current.Tick();
 
-        private static void Wait(int ms)
-        {
-            var sw = System.Diagnostics.Stopwatch.StartNew(); while (sw.ElapsedMilliseconds < ms)
-            {
-                Frame();
-            }
-            Pump();
-        }
+        /// <summary>Runs frames until the editor's timers (drag merge, zoom settle, realize linger) have fired and it has no work left.</summary>
+        private static void WaitIdle() => ManualFrameSource.Current.RunUntilIdle();
 
         private static void Hover(NodeGraphView e, Point screen)
             => typeof(NodeGraphView).GetMethod("UpdateHover", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(e, new object[] { screen });
@@ -251,7 +236,7 @@ namespace FastNodes.Wpf.Tests
             f.Settle(1);
             var dropped = Shot(f.Editor, Shifted(50, 25));
             f.Settle();
-            Wait(200);
+            WaitIdle();
             var settled = Shot(f.Editor, Shifted(50, 25));
             Assert.True(Diff(start, dropped) < 0.01, "drop: the node is not at the drop position");
             Assert.True(Diff(dropped, settled) < 0.01, "the node pops after the drop");
@@ -343,7 +328,7 @@ namespace FastNodes.Wpf.Tests
             Assert.True(shifted, "the rigid wires follow the drag by a shifted host");
             ctl.PointerUp(new Vec(90, 75), EPointerButton.Left);
             f.Settle();
-            Wait(200);
+            WaitIdle();
             var a = f.Editor.GetSocketPosition(f.Nodes[0].Outputs[0])!.Value;
             var b = f.Editor.GetSocketPosition(f.Nodes[1].Inputs[0])!.Value;
             Assert.Equal(40 + 30 + TNodeDrawer.OutCenter.X, a.X, 3);
@@ -420,7 +405,7 @@ namespace FastNodes.Wpf.Tests
             f.Settle(1);
             var dropped = Shot(f.Editor, WireShifted(40, 20));
             Assert.True(Diff(start, dropped) < 0.01, "drop: the wire is not where the nodes landed");
-            Wait(500); // past DragMergeDelay
+            WaitIdle();
             f.Settle();
             // Perf guard: the merge redrew every tile, and the render thread rasterized them all in one frame (about 295 ms
             // after a select-all drop at 500/5000). The tiles stay; their grid moves by the drop offset instead.
@@ -446,7 +431,7 @@ namespace FastNodes.Wpf.Tests
             ctl.PointerMove(new Vec(100, 110)); f.Settle(2);
             ctl.PointerUp(new Vec(100, 110), EPointerButton.Left);
             AfterGesture(f.Editor);
-            Wait(500); f.Settle();
+            WaitIdle(); f.Settle();
             var b1 = f.Editor.GetSocketPosition(f.Nodes[1].Inputs[0])!.Value;
             Assert.Equal(b0.X, b1.X, 3);
             // The untouched wire (node 1 to node 2) still shows at its place, right of node 1.
@@ -486,7 +471,7 @@ namespace FastNodes.Wpf.Tests
             var screen = new Int32Rect(0, 0, (int)f.Editor.ActualWidth, (int)f.Editor.ActualHeight);
             var dropped = Shot(f.Editor, screen);
             long m0 = d.StaticTiles, merges0 = d.LocalMerges;
-            Wait(500); f.Settle();
+            WaitIdle(); f.Settle();
             Assert.Equal(merges0 + 1, d.LocalMerges);
             long merged = d.StaticTiles - m0;
             Assert.True(merged > 0 && merged < full, "the merge redrew " + merged.ToString(System.Globalization.CultureInfo.InvariantCulture) + " of " + full.ToString(System.Globalization.CultureInfo.InvariantCulture) + " tiles");
@@ -513,7 +498,7 @@ namespace FastNodes.Wpf.Tests
                 f.Links.Add(new TLink(f.Nodes[i].Outputs[0], f.Nodes[i + 1].Inputs[0]));
             }
             f.Settle();
-            f.Editor.SelectAll(); f.Settle(); Wait(100); f.Settle();
+            f.Editor.SelectAll(); f.Settle(); WaitIdle(); f.Settle();
             var d = f.Editor.Diagnostics;
             const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic;
             var recs = (System.Collections.IDictionary)typeof(NodeGraphView).GetField("_recByItem", Any)!.GetValue(f.Editor)!;
@@ -524,7 +509,7 @@ namespace FastNodes.Wpf.Tests
             static double Now() => System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             tracker.Set(id, ERealizeReason.Hovered, true, Now());
             markRealize.Invoke(f.Editor, null);
-            f.Settle(); Wait(100); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             Assert.True(f.Editor.RealizedNodeCount >= 1, "the hovered node has no control");
 
             var ctl = Ctl(f.Editor);
@@ -542,9 +527,7 @@ namespace FastNodes.Wpf.Tests
             {
                 long tiles = d.StaticTiles, fills = d.RideTileFills;
                 markRealize.Invoke(f.Editor, null);
-                // A Rendering callback with an unchanged RenderingTime is not a new frame, and the drop waits for one;
-                // without a wait this loop could spin through its frames inside one composition frame (flaky on k4 too).
-                f.Settle(1); Wait(20);
+                f.Settle(1); // each manual frame is a new frame, so the drop's wait for one is met
                 // Tiles the ride itself fills draw with the wires moved back (FillRideTiles); a tile pass would draw them empty.
                 Assert.False(Riding(f.Editor) && ((d.StaticTiles != tiles && d.RideTileFills == fills) || Flag(f.Editor, "_staticDirty") || Flag(f.Editor, "_tileWork")),
                     "a realization frame left static work under the ride");
@@ -580,7 +563,7 @@ namespace FastNodes.Wpf.Tests
             }
             ctl.PointerUp(new Vec(60 + 40 * px, 60 + 20 * px), EPointerButton.Left);
             AfterGesture(f.Editor);
-            Wait(500); f.Settle();
+            WaitIdle(); f.Settle();
             Assert.Equal(1, d.StaticRebases);
             var rebased = Shot(f.Editor, screen);
             ForceFullTileRefresh(f.Editor); f.Settle();
@@ -595,7 +578,7 @@ namespace FastNodes.Wpf.Tests
             }
             ctl.PointerUp(new Vec(60 + 80.4 * px, 60 + 40 * px), EPointerButton.Left);
             AfterGesture(f.Editor);
-            Wait(500); f.Settle();
+            WaitIdle(); f.Settle();
             Assert.Equal(rides + 1, d.StaticRides);
             Assert.Equal(2, d.StaticRebases);
             var merged = Shot(f.Editor, screen);
@@ -637,7 +620,7 @@ namespace FastNodes.Wpf.Tests
             Assert.Equal(rigid0, d.RigidRenders);
             ctl.PointerUp(new Vec(100, 80), EPointerButton.Left);
             AfterGesture(f.Editor);
-            Wait(500); f.Settle();
+            WaitIdle(); f.Settle();
             Assert.Equal(1, d.StaticRebases);
             var screen = new Int32Rect(0, 0, (int)f.Editor.ActualWidth, (int)f.Editor.ActualHeight);
             var merged = Shot(f.Editor, screen);
@@ -710,7 +693,7 @@ namespace FastNodes.Wpf.Tests
             f.Editor.Zoom = 0.5;
             f.Editor.ViewportOffset = new Point(0, 0);
             f.Settle();
-            Wait(600);
+            WaitIdle();
             Probe(FormattableString.Invariant($"loaded: gdi {GdiObjects()} drawn {f.Editor.DrawnNodeCount}"));
             int gdiStart = GdiObjects(), gdiMax = gdiStart, drawnMax = 0;
             var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -731,7 +714,7 @@ namespace FastNodes.Wpf.Tests
             }
             f.Editor.FitToContent();
             f.Settle();
-            Wait(4000);
+            WaitIdle();
             Probe(FormattableString.Invariant($"fit: zoom {f.Editor.Zoom:F3} gdi {GdiObjects()} drawn {f.Editor.DrawnNodeCount} images {f.Editor.Diagnostics.NodeImageDraws}"));
             gdiMax = Math.Max(gdiMax, GdiObjects());
             string report = FormattableString.Invariant(
@@ -755,13 +738,13 @@ namespace FastNodes.Wpf.Tests
             long images = f.Editor.Diagnostics.NodeImageDraws;
             f.Editor.Zoom = 0.3;
             f.Settle();
-            Wait(300);
+            WaitIdle();
             Assert.True(drawer.Overviews >= 3, "the nodes did not switch to the overview look");
             Assert.Equal(images, f.Editor.Diagnostics.NodeImageDraws); // overview nodes are not imaged
             int overviews = drawer.Overviews, full = drawer.Inner.Draws;
             f.Editor.Zoom = 0.5;
             f.Settle();
-            Wait(300);
+            WaitIdle();
             Assert.True(drawer.Inner.Draws - full >= 3, "the nodes did not switch back to the full look");
             Assert.Equal(overviews, drawer.Overviews);
         }, nodes: 3);
@@ -780,18 +763,18 @@ namespace FastNodes.Wpf.Tests
             f.Settle();
             Assert.Equal(1, f.Editor.RealizedNodeCount); // above the overview zoom a hover realizes, as before
             Hover(f.Editor, new Point(700, 380));
-            Wait(300); f.Settle();
+            WaitIdle(); f.Settle();
             Assert.Equal(0, f.Editor.RealizedNodeCount);
 
             f.Editor.Zoom = 0.3;
             f.Settle();
-            Wait(300); f.Settle();
+            WaitIdle(); f.Settle();
             Hover(f.Editor, new Point(90 * 0.3, 70 * 0.3));
-            f.Settle(); Wait(100); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             Assert.Equal(0, f.Editor.RealizedNodeCount);
             int full = drawer.Inner.Draws;
             f.Nodes[1].IsSelected = true;
-            f.Settle(); Wait(100); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             Assert.Equal(0, f.Editor.RealizedNodeCount);
             Assert.Equal(full, drawer.Inner.Draws); // the selected look is redrawn as an overview, not the full look
         }, nodes: 3);
@@ -804,17 +787,17 @@ namespace FastNodes.Wpf.Tests
             f.Editor.NodeDrawer = drawer;
             f.Editor.LabelZoom = 0.6;
             f.Editor.Zoom = 0.8;
-            f.Settle(); Wait(300); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             Assert.NotEmpty(drawer.Levels);
             Assert.All(drawer.Levels, l => Assert.Equal(EDetailLevel.Full, l));
             drawer.Levels.Clear();
             f.Editor.Zoom = 0.5;
-            f.Settle(); Wait(300); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             Assert.True(drawer.Levels.Count >= 3, "the nodes were not redrawn below the label zoom");
             Assert.All(drawer.Levels, l => Assert.Equal(EDetailLevel.NoText, l));
             drawer.Levels.Clear();
             f.Editor.Zoom = 0.8;
-            f.Settle(); Wait(300); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             Assert.True(drawer.Levels.Count >= 3, "the nodes were not redrawn above the label zoom");
             Assert.All(drawer.Levels, l => Assert.Equal(EDetailLevel.Full, l));
         }, nodes: 3);
@@ -826,7 +809,7 @@ namespace FastNodes.Wpf.Tests
             f.Editor.NodeDrawer = drawer;
             f.Editor.LabelZoom = 0.6;
             f.Editor.Zoom = 0.5;
-            f.Settle(); Wait(300); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             Assert.True(drawer.Draws >= 3);
             Hover(f.Editor, new Point(90 * 0.5, 70 * 0.5));
             f.Settle();
@@ -840,13 +823,13 @@ namespace FastNodes.Wpf.Tests
             f.Editor.NodeDrawer = drawer;
             f.Editor.LabelZoom = 0.6;
             f.Editor.Zoom = 0.5;
-            f.Settle(); Wait(300); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             Hover(f.Editor, new Point(90 * 0.5, 70 * 0.5));
-            f.Settle(); Wait(100); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             Assert.Equal(0, f.Editor.RealizedNodeCount);
             drawer.Levels.Clear();
             f.Nodes[1].IsSelected = true;
-            f.Settle(); Wait(100); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             Assert.Equal(0, f.Editor.RealizedNodeCount);
             Assert.All(drawer.Levels, l => Assert.Equal(EDetailLevel.NoText, l));
         }, nodes: 3);
@@ -859,7 +842,7 @@ namespace FastNodes.Wpf.Tests
             f.Editor.NodeCacheMinVisible = 1;
             f.Editor.LabelZoom = 0.6;
             f.Editor.Zoom = 0.5;
-            f.Settle(); Wait(600); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             int full = drawer.Inner.Draws, before = drawer.Overviews;
             for (int i = 0; i < 3; i++)
             {
@@ -867,11 +850,11 @@ namespace FastNodes.Wpf.Tests
             }
             f.Settle();
             Assert.True(drawer.Overviews - before >= 3, "the first show drew full vectors, not placeholders");
-            Wait(600); f.Settle();
+            WaitIdle(); f.Settle();
             Assert.True(drawer.Inner.Draws - full >= 3, "the placeholders were not imaged with the full look");
             Assert.True(f.Editor.Diagnostics.NodeImageDraws >= 3);
             int overviews = drawer.Overviews;
-            Wait(300); f.Settle();
+            WaitIdle(); f.Settle();
             Assert.Equal(overviews, drawer.Overviews); // imaged nodes stay images
         }, nodes: 3);
 
@@ -883,7 +866,7 @@ namespace FastNodes.Wpf.Tests
             f.Editor.CacheNodes = false;
             f.Editor.LabelZoom = 0.6;
             f.Editor.Zoom = 0.5;
-            f.Settle(); Wait(300); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             Assert.Equal(0, drawer.Overviews);
             Assert.True(drawer.Inner.Draws >= 3);
         }, nodes: 3);
@@ -896,14 +879,14 @@ namespace FastNodes.Wpf.Tests
             f.Editor.NodeCacheMinVisible = 1;
             f.Editor.Zoom = 0.5;
             f.Settle();
-            Wait(600); // past the zoom settle: the budgeted conversion runs
+            WaitIdle();
             var d = f.Editor.Diagnostics;
             Assert.True(d.NodeImageDraws > 0, "no drawn node became an image");
             var node = new Int32Rect(15, 15, 60, 40);
             var image = Shot(f.Editor, node);
             f.Editor.CacheNodes = false; // vectors at the same zoom
             f.Settle();
-            Wait(300);
+            WaitIdle();
             Assert.True(Diff(image, Shot(f.Editor, node), tol: 48) < 0.03, "the node image does not match its vector drawing");
         }, nodes: 3);
 
@@ -915,14 +898,14 @@ namespace FastNodes.Wpf.Tests
             {
                 f.Links.Add(new TLink(f.Nodes[i].Outputs[0], f.Nodes[i + 1].Inputs[0]));
             }
-            f.Settle(); Wait(100); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             var d = f.Editor.Diagnostics;
             var wires = Shot(f.Editor, WireRect);
-            f.Nodes[1].IsSelected = true; f.Settle(); Wait(100); f.Settle();
+            f.Nodes[1].IsSelected = true; f.Settle(); WaitIdle(); f.Settle();
             Assert.True(f.Editor.RealizedNodeCount >= 1, "the selected node has no control");
             long renders = d.StaticRenders, dropped = d.NodesDerealized;
             f.Nodes[1].IsSelected = false;
-            Wait(1500); f.Settle();
+            WaitIdle(); f.Settle();
             Assert.True(d.NodesDerealized > dropped, "the control was not dropped");
             Assert.Equal(renders, d.StaticRenders);
             Assert.True(Diff(wires, Shot(f.Editor, WireRect)) < 0.01, "the wires moved when the node went back to its drawing");
@@ -948,7 +931,7 @@ namespace FastNodes.Wpf.Tests
             f.Window.Width = 2400; f.Window.Height = 1400; // many tiles, which fill over several frames as in a big graph
             f.Editor.StaticTileFrameBudget = 20; // each level fills over several frames, under the one shown
             f.Editor.ViewportOffset = new Point(-1800 * 4 + 1200, -1200 * 4 + 700); // the middle of the graph
-            f.Editor.Zoom = 4; Wait(1500); f.Settle();
+            f.Editor.Zoom = 4; WaitIdle(); f.Settle();
             var d = f.Editor.Diagnostics;
             long levels = d.StaticTileLevels, uncached = d.StaticTilesRevealedUncached;
             for (double z = 4; z > 0.3; z *= 0.82)
@@ -960,7 +943,7 @@ namespace FastNodes.Wpf.Tests
             // One building level for the whole gesture: a coarser one started mid-gesture rasterized dense tiles while zooming.
             Assert.Equal(1, d.StaticTileLevels - levels);
             Assert.Equal(uncached, d.StaticTilesRevealedUncached);
-            Wait(1000); f.Settle(); // the settle switches to the sharp level and keeps whichever shows more of the view
+            WaitIdle(); f.Settle(); // the settle switches to the sharp level and keeps whichever shows more of the view
             Assert.True(d.StaticTileLevels - levels >= 2, "the settle started no sharp level");
         }, nodes: 3);
 
@@ -1032,7 +1015,7 @@ namespace FastNodes.Wpf.Tests
             f.Editor.NodeCacheMinVisible = 1;
             f.Editor.Zoom = 0.5;
             f.Settle();
-            Wait(1000);
+            WaitIdle();
             var d = f.Editor.Diagnostics;
             long images = d.NodeImageDraws, draws = d.NodeDraws;
             Assert.True(images >= 60, "the nodes did not become images");
@@ -1043,7 +1026,7 @@ namespace FastNodes.Wpf.Tests
             f.Settle(1);
             Assert.True(d.NodeDraws - draws >= 60, "the selection did not redraw the nodes");
             Assert.True(d.NodeImageDraws - images < 60, "every node was re-imaged in the selection frame");
-            Wait(1000); f.Settle();
+            WaitIdle(); f.Settle();
             Assert.True(d.NodeImageDraws - images >= 60, "the selected nodes did not become images again");
         }, nodes: 3);
 
@@ -1065,7 +1048,7 @@ namespace FastNodes.Wpf.Tests
             f.Editor.NodeCacheMinVisible = 1;
             f.Editor.Zoom = 0.5;
             f.Settle();
-            Wait(1000); f.Settle();
+            WaitIdle(); f.Settle();
             var d = f.Editor.Diagnostics;
             long images = d.NodeImageDraws, draws = d.NodeDraws, sels = d.NodeSelectionDraws, inner = drawer.Inner.Draws;
             Assert.True(images >= 60, "the nodes did not become images");
@@ -1102,12 +1085,12 @@ namespace FastNodes.Wpf.Tests
             // Reference: the Task K overlay drawer, which implements INodeSelectionDrawer itself.
             f.Editor.NodeDrawer = new TSelDrawer();
             f.Editor.RealizeSelectedLimit = 0;
-            f.Settle(); Wait(300); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             foreach (var n in f.Nodes)
             {
                 n.IsSelected = true;
             }
-            f.Settle(); Wait(300); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             var screen = new Int32Rect(0, 0, (int)f.Editor.ActualWidth, (int)f.Editor.ActualHeight);
             var reference = Shot(f.Editor, screen);
             foreach (var n in f.Nodes)
@@ -1121,7 +1104,7 @@ namespace FastNodes.Wpf.Tests
                 new Pen(new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x3B)), TNodeDrawer.B));
             var first = f.Nodes[0];
             f.Editor.NodeDrawer = new NodeSelectionOverlayDrawer(inner, item => ReferenceEquals(item, first) ? null : outline);
-            f.Settle(); Wait(300); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             var d = f.Editor.Diagnostics;
             long sels = d.NodeSelectionDraws;
             inner.Drawn.Clear();
@@ -1129,7 +1112,7 @@ namespace FastNodes.Wpf.Tests
             {
                 n.IsSelected = true;
             }
-            f.Settle(); Wait(300); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             Assert.Equal(19, d.NodeSelectionDraws - sels);
             // Only the item with no overlay redrew, with the selected look.
             Assert.NotEmpty(inner.Drawn);
@@ -1144,7 +1127,7 @@ namespace FastNodes.Wpf.Tests
             {
                 n.IsSelected = false;
             }
-            f.Settle(); Wait(300); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             Assert.NotEmpty(inner.Drawn);
             Assert.All(inner.Drawn, x => { Assert.Same(first, x.Item); Assert.False(x.Selected); });
         }, nodes: 3);
@@ -1166,14 +1149,14 @@ namespace FastNodes.Wpf.Tests
                 f.Editor.NodeCacheMinVisible = 1;
             }
             f.Editor.RealizeSelectedLimit = 0;
-            f.Settle(); Wait(300); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             var inPlain = Shot(f.Editor, new Int32Rect(32, 63, 17, 17));
             var outPlain = Shot(f.Editor, new Int32Rect(133, 63, 17, 17));
             foreach (var n in f.Nodes)
             {
                 n.IsSelected = true;
             }
-            f.Settle(); Wait(300); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             Assert.Equal(0, f.Editor.RealizedNodeCount);
             var drawn = Shot(f.Editor, NodeRect);
             var inDrawn = Shot(f.Editor, new Int32Rect(32, 63, 17, 17));
@@ -1191,7 +1174,7 @@ namespace FastNodes.Wpf.Tests
             {
                 n.IsSelected = true;
             }
-            f.Settle(); Wait(300); f.Settle();
+            f.Settle(); WaitIdle(); f.Settle();
             Assert.True(f.Editor.RealizedNodeCount >= 1, "the selected nodes have no controls");
             var real = Shot(f.Editor, NodeRect);
             double all = Diff(drawn, real), dIn = DiscDiff(inDrawn, Shot(f.Editor, new Int32Rect(32, 63, 17, 17)), 8, 8.5),
@@ -1290,7 +1273,7 @@ namespace FastNodes.Wpf.Tests
             Assert.Equal(before.Y, after.Y, 3);
 
             f.Nodes[1].IsSelected = false;
-            Wait(200);
+            WaitIdle();
             Assert.Equal(0, f.Editor.RealizedNodeCount);
             Assert.Equal(3, f.Editor.DrawnNodeCount);
             Assert.True(f.Editor.Diagnostics.NodesDerealized >= 1);
@@ -1305,7 +1288,7 @@ namespace FastNodes.Wpf.Tests
             Hover(f.Editor, new Point(700, 380));
             f.Settle(1);
             Assert.Equal(1, f.Editor.RealizedNodeCount);
-            Wait(200);
+            WaitIdle();
             Assert.Equal(0, f.Editor.RealizedNodeCount);
         });
 
@@ -1334,7 +1317,7 @@ namespace FastNodes.Wpf.Tests
                 Frame();
                 frames.Add(Shot(f.Editor, NodeRect));
             }
-            Wait(200);
+            WaitIdle();
             Assert.Equal(0, f.Editor.RealizedNodeCount);
             frames.Add(Shot(f.Editor, NodeRect));
             double worst = frames.Max(fr => Math.Min(Diff(fr, drawn), Diff(fr, real)));
@@ -1346,7 +1329,7 @@ namespace FastNodes.Wpf.Tests
         [Fact]
         public void Without_a_drawer_idle_nodes_are_snapshotted_and_drawn_from_the_capture() => Sta(f =>
         {
-            Wait(300);
+            WaitIdle();
             Assert.Equal(3, f.Editor.Diagnostics.NodeSnapshots);
             Assert.Equal(0, f.Editor.RealizedNodeCount);
             Assert.Equal(3, f.Editor.DrawnNodeCount);
@@ -1377,11 +1360,11 @@ namespace FastNodes.Wpf.Tests
             Assert.Equal(1, e.Diagnostics.LiveLimitRejections);
             Assert.True(e.IsNodeLive(f.Nodes[2]));
             f.Settle();
-            Wait(200);
+            WaitIdle();
             Assert.Equal(1, e.RealizedNodeCount);
             Assert.True(e.SetNodeLive(f.Nodes[2], false));
             f.Settle();
-            Wait(200);
+            WaitIdle();
             Assert.Equal(0, e.RealizedNodeCount);
 
             Assert.True(e.SetNodeLive(f.Nodes[1], true));
@@ -1403,7 +1386,7 @@ namespace FastNodes.Wpf.Tests
             long before = e.Diagnostics.NodeSnapshots;
             focus.Invoke(e, new object[] { c, false });
             f.Settle();
-            Wait(200);
+            WaitIdle();
             Assert.True(e.Diagnostics.NodeSnapshots > before);
             Assert.Equal(0, e.RealizedNodeCount);
         }, snapshot: true);
@@ -1592,7 +1575,7 @@ namespace FastNodes.Wpf.Tests
             for (int i = 0; i < 50 && f.Editor.Diagnostics.NodeImageDraws != last; i++)
             {
                 last = f.Editor.Diagnostics.NodeImageDraws;
-                Wait(200);
+                WaitIdle();
                 f.Settle();
             }
         }
@@ -1601,7 +1584,7 @@ namespace FastNodes.Wpf.Tests
         {
             f.Editor.Zoom = z;
             f.Editor.ViewportOffset = new Point(-2000 * z + 800, -1200 * z + 450);
-            Wait(1000); f.Settle();
+            WaitIdle(); f.Settle();
         }
 
         private static readonly Int32Rect GridRect = new Int32Rect(0, 0, 1400, 800);

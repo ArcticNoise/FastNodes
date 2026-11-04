@@ -17,6 +17,9 @@
     <Compile Include="..\FastNodes.Core\**\*.cs" Exclude="..\FastNodes.Core\obj\**;..\FastNodes.Core\bin\**" LinkBase="Core" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="FastNodes.Wpf.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 </Project>

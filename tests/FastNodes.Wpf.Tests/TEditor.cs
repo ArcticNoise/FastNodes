@@ -3,7 +3,6 @@ using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Windows;
 using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Threading;
 using FastNodes.Core;
 
@@ -34,6 +33,7 @@ namespace FastNodes.Wpf.Tests
                 NodeDrawer = new TNodeDrawer(),
                 RealizeLingerMs = 30,
             };
+            ManualFrameSource.Attach(Editor);
             Window = new Window
             {
                 Width = 800,
@@ -111,21 +111,8 @@ namespace FastNodes.Wpf.Tests
             Pump();
         }
 
-        public static void Pump() => Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(() => { }));
+        public static void Pump() => ManualFrameSource.Pump();
 
-        private static void Frame()
-        {
-            var frame = new DispatcherFrame();
-            EventHandler? h = null;
-            h = (_, __) =>
-            {
-                CompositionTarget.Rendering -= h;
-                Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => frame.Continue = false));
-            };
-            CompositionTarget.Rendering += h;
-            var guard = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Send, (_, __) => frame.Continue = false, Dispatcher.CurrentDispatcher);
-            Dispatcher.PushFrame(frame);
-            guard.Stop();
-        }
+        private static void Frame() => ManualFrameSource.Current.Tick();
     }
 }

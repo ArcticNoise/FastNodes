@@ -40,7 +40,8 @@ namespace FastNodes
         private readonly MatrixTransform _view = new MatrixTransform();
         private readonly PenCache _pens = new PenCache();
         private IConnectionStyler? _styler;
-        private readonly EventHandler _onRendering;
+        private readonly Action<TimeSpan> _onRendering;
+        private IFrameSource _frameSource = new RenderingFrameSource();
 
         private readonly List<NodeContainer?> _nodes = new List<NodeContainer?>();
         private readonly List<Socket?> _sockets = new List<Socket?>();
@@ -2038,7 +2039,7 @@ namespace FastNodes
                 return;
             }
             _hooked = true;
-            CompositionTarget.Rendering += _onRendering;
+            _frameSource.Frame += _onRendering;
         }
 
         private void Unhook()
@@ -2048,10 +2049,30 @@ namespace FastNodes
                 return;
             }
             _hooked = false;
-            CompositionTarget.Rendering -= _onRendering;
+            _frameSource.Frame -= _onRendering;
         }
 
-        private void OnRendering(object? sender, EventArgs e)
+        /// <summary>Where frames come from; tests swap in a source they drive by hand.</summary>
+        internal IFrameSource FrameSource
+        {
+            get => _frameSource;
+            set
+            {
+                bool hooked = _hooked;
+                Unhook();
+                _frameSource = value ?? throw new ArgumentNullException(nameof(value));
+                if (hooked)
+                {
+                    Schedule();
+                }
+            }
+        }
+
+        /// <summary>No frame is scheduled, no timer is armed and no zoom is settling: the editor does nothing until something changes.</summary>
+        internal bool IsIdle
+            => !_hooked && _settleTimer?.IsEnabled != true && _mergeTimer?.IsEnabled != true && _lingerTimer?.IsEnabled != true && !ZoomSettling;
+
+        private void OnRendering(TimeSpan renderingTime)
         {
             Unhook();
             if (_tiesDirty)
@@ -2060,13 +2081,13 @@ namespace FastNodes
                 RefreshZipTies();
             }
             // Rendering can fire more than once per frame; RenderingTime only advances on real frames.
-            if (e is RenderingEventArgs r && r.RenderingTime != _lastRenderingTime)
+            if (renderingTime != _lastRenderingTime)
             {
                 if (_lastRenderingTime != TimeSpan.MinValue)
                 {
-                    _lastFrameGapMs = (r.RenderingTime - _lastRenderingTime).TotalMilliseconds;
+                    _lastFrameGapMs = (renderingTime - _lastRenderingTime).TotalMilliseconds;
                 }
-                _lastRenderingTime = r.RenderingTime;
+                _lastRenderingTime = renderingTime;
                 _frame++;
             }
             if (!IsLoaded)
