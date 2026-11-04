@@ -460,17 +460,26 @@ function Invoke-Build
 {
     $repo = Split-Path $PSScriptRoot -Parent
     $probe = Join-Path $repo 'bench\FastNodes.LoadProbe'
+    New-Item -ItemType Directory $Root -Force | Out-Null
     foreach ($c in $Commits)
     {
         $src = Join-Path $Root "src-$c"
         $out = Join-Path $Root "sp-$c"
-        if (-not (Test-Path $src))
+        if (-not (Test-Path (Join-Path $src 'src')))
         {
             # git archive to a file: piping its binary output through PowerShell corrupts it.
             $tar = Join-Path $Root "src-$c.tar"
             & git -C $repo archive -o $tar $c
+            if ($LASTEXITCODE -ne 0)
+            {
+                throw "git archive failed for $c"
+            }
             New-Item -ItemType Directory $src -Force | Out-Null
             & tar.exe -xf $tar -C $src
+            if ($LASTEXITCODE -ne 0)
+            {
+                throw "tar failed for $c"
+            }
             Remove-Item $tar
         }
         New-Item -ItemType Directory $out -Force | Out-Null
