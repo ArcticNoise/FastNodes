@@ -1538,5 +1538,150 @@ namespace FastNodes.Wpf.Tests
             Assert.Equal(1, f.Editor.ConnectionCount);
             Assert.Equal(40 + TNodeDrawer.InCenter.Y + 20, f.Editor.GetSocketPosition(extra)!.Value.Y, 3);
         });
+
+        [Fact]
+        public void Zoom_thresholds_keep_their_defaults_and_reject_nan_and_negative_values() => Sta(f =>
+        {
+            var e = f.Editor;
+            Assert.Equal(NodeGraphView.DefaultOverviewZoom, e.OverviewZoom);
+            Assert.Equal(0.16, NodeGraphView.DefaultOverviewZoom);
+            Assert.Equal(NodeGraphView.DefaultLabelZoom, e.LabelZoom);
+            Assert.Equal(0.3, NodeGraphView.DefaultLabelZoom);
+            Assert.Equal(double.PositiveInfinity, e.RealizeZoomThreshold);
+            foreach (double bad in new[] { double.NaN, -0.01, double.NegativeInfinity })
+            {
+                Assert.ThrowsAny<ArgumentException>(() => e.OverviewZoom = bad);
+                Assert.ThrowsAny<ArgumentException>(() => e.LabelZoom = bad);
+                Assert.ThrowsAny<ArgumentException>(() => e.RealizeZoomThreshold = bad);
+            }
+            Assert.Equal(0.16, e.OverviewZoom); // a rejected value leaves the old one
+            e.OverviewZoom = 0;
+            e.OverviewZoom = 0.05;
+            e.OverviewZoom = double.PositiveInfinity;
+            e.LabelZoom = 0;
+            e.RealizeZoomThreshold = 0.5;
+            e.RealizeZoomThreshold = double.PositiveInfinity;
+            f.Settle();
+            Assert.Equal(double.PositiveInfinity, e.OverviewZoom);
+        });
+
+        /// <summary>A 20 x 20 grid of wired nodes, settled at zoom 0.5 in the middle of a large window.</summary>
+        private static void WireGrid(Fixture f)
+        {
+            for (int i = 3; i < 400; i++)
+            {
+                f.Nodes.Add(new TNode { Position = new Point(40 + i % 20 * 200, 40 + i / 20 * 120) });
+            }
+            for (int i = 0; i + 1 < f.Nodes.Count; i++)
+            {
+                f.Links.Add(new TLink(f.Nodes[i].Outputs[0], f.Nodes[i + 1].Inputs[0]));
+            }
+            f.Window.Width = 1600; f.Window.Height = 900;
+            ZoomAt(f, 0.5);
+        }
+
+        private static void ZoomAt(Fixture f, double z)
+        {
+            f.Editor.Zoom = z;
+            f.Editor.ViewportOffset = new Point(-2000 * z + 800, -1200 * z + 450);
+            Wait(1000); f.Settle();
+        }
+
+        private static readonly Int32Rect GridRect = new Int32Rect(0, 0, 1400, 800);
+
+        [Fact]
+        public void A_zoom_round_trip_over_an_unchanged_graph_puts_the_wire_tiles_back_without_drawing_them() => Sta(f =>
+        {
+            WireGrid(f);
+            var d = f.Editor.Diagnostics;
+            var before = Shot(f.Editor, GridRect);
+            ZoomAt(f, 4);
+            Assert.True(f.Editor.ParkedTileLevelCount > 0, "the zoomed-out level was not kept");
+            long tiles = d.StaticTiles, levels = d.StaticTileLevels, reuses = d.StaticTileLevelReuses;
+            ZoomAt(f, 0.5);
+            Assert.Equal(reuses + 1, d.StaticTileLevelReuses);
+            Assert.Equal(levels, d.StaticTileLevels);
+            Assert.Equal(tiles, d.StaticTiles); // not one tile drawn again
+            Assert.True(Diff(before, Shot(f.Editor, GridRect)) < 0.01, "the returned tiles do not show the wires as before");
+            ZoomAt(f, 4); // and back in: the zoomed-in level was kept too
+            Assert.Equal(reuses + 2, d.StaticTileLevelReuses);
+            Assert.Equal(tiles, d.StaticTiles);
+        }, nodes: 3);
+
+        [Fact]
+        public void A_new_wire_between_zooms_empties_the_wire_tile_cache() => Sta(f =>
+        {
+            WireGrid(f);
+            var d = f.Editor.Diagnostics;
+            ZoomAt(f, 4);
+            f.Links.Add(new TLink(f.Nodes[0].Outputs[0], f.Nodes[60].Inputs[0]));
+            f.Settle();
+            Assert.Equal(0, f.Editor.ParkedTileLevelCount);
+            long tiles = d.StaticTiles, reuses = d.StaticTileLevelReuses;
+            ZoomAt(f, 0.5);
+            Assert.Equal(reuses, d.StaticTileLevelReuses);
+            Assert.True(d.StaticTiles > tiles, "the level was not drawn again");
+        }, nodes: 3);
+
+        [Fact]
+        public void A_moved_node_between_zooms_empties_the_wire_tile_cache() => Sta(f =>
+        {
+            WireGrid(f);
+            var d = f.Editor.Diagnostics;
+            ZoomAt(f, 4);
+            f.Nodes[42].Position = new Point(f.Nodes[42].Position.X + 300, f.Nodes[42].Position.Y + 50);
+            f.Settle();
+            long reuses = d.StaticTileLevelReuses;
+            ZoomAt(f, 0.5);
+            Assert.Equal(reuses, d.StaticTileLevelReuses);
+        }, nodes: 3);
+
+        [Theory]
+        [InlineData("thickness")]
+        [InlineData("stroke")]
+        [InlineData("curvature")]
+        [InlineData("routes")]
+        public void A_style_change_between_zooms_empties_the_wire_tile_cache(string change) => Sta(f =>
+        {
+            WireGrid(f);
+            var d = f.Editor.Diagnostics;
+            ZoomAt(f, 4);
+            switch (change)
+            {
+                case "thickness":
+                    f.Editor.ConnectionThickness = f.Editor.ConnectionThickness + 2;
+                    break;
+                case "stroke":
+                    f.Editor.ConnectionStroke = Brushes.OrangeRed;
+                    break;
+                case "curvature":
+                    f.Editor.Curvature = 0.1;
+                    break;
+                default:
+                    f.Editor.InvalidateWireRoutes();
+                    break;
+            }
+            f.Settle();
+            long reuses = d.StaticTileLevelReuses;
+            ZoomAt(f, 0.5);
+            Assert.Equal(reuses, d.StaticTileLevelReuses);
+        }, nodes: 3);
+
+        [Fact]
+        public void Wire_tile_cache_levels_of_zero_turn_the_cache_off_and_negative_throws() => Sta(f =>
+        {
+            Assert.Equal(2, f.Editor.WireTileCacheLevels);
+            Assert.Throws<ArgumentOutOfRangeException>(() => f.Editor.WireTileCacheLevels = -1);
+            WireGrid(f);
+            ZoomAt(f, 4);
+            Assert.True(f.Editor.ParkedTileLevelCount > 0, "the zoomed-out level was not kept");
+            f.Editor.WireTileCacheLevels = 0;
+            Assert.Equal(0, f.Editor.ParkedTileLevelCount);
+            long reuses = f.Editor.Diagnostics.StaticTileLevelReuses;
+            ZoomAt(f, 0.5);
+            ZoomAt(f, 4);
+            Assert.Equal(reuses, f.Editor.Diagnostics.StaticTileLevelReuses);
+            Assert.Equal(0, f.Editor.ParkedTileLevelCount);
+        }, nodes: 3);
     }
 }

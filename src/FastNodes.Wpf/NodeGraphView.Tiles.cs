@@ -23,6 +23,13 @@ namespace FastNodes
             /// so the two never show the same wire twice. Set once the level covers the view, in the frame the older one goes.
             /// </summary>
             public bool Revealed;
+            /// <summary>
+            /// Set once the level alone covered the view with no zoom settling and no tile work left: a finished level for a
+            /// zoom the user stopped at. Only such levels are parked for reuse (<see cref="ParkLevel"/>).
+            /// </summary>
+            public bool Settled;
+            /// <summary><see cref="Graph.ConnectionVersion"/> when the level was parked.</summary>
+            public long ParkedVersion;
             public readonly ContainerVisual Root = new ContainerVisual();
             public readonly Dictionary<TileKey, DrawingVisual> Tiles = new Dictionary<TileKey, DrawingVisual>();
 
@@ -89,6 +96,37 @@ namespace FastNodes
         /// <summary>A tile behind the level still shown: near enough 0 that it does not show, above it so WPF caches it.</summary>
         private const double HiddenTileOpacity = 1.0 / 512;
 
+        /// <summary>
+        /// Settled tile levels taken off the layer when another scale replaced them, newest last. Returning to such a zoom with
+        /// the same drawn wires puts the level back instead of drawing every tile again. Any change to what tiles show empties it
+        /// (<see cref="ClearParkedTiles"/>).
+        /// </summary>
+        private readonly List<TileLevel> _tileParked = new List<TileLevel>();
+
+        private int _wireTileCacheLevels = 2;
+
+        /// <summary>
+        /// Finished wire tile levels kept after the zoom leaves them, so zooming back to a zoom shown before, with no
+        /// connection, node move or style change in between, shows its wires again without drawing them. Each kept level holds
+        /// the drawings of the tiles it had (about the view and its margin at that zoom). 0 turns the cache off. Default 2.
+        /// </summary>
+        public int WireTileCacheLevels
+        {
+            get => _wireTileCacheLevels;
+            set
+            {
+                if (value < 0)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(value), value, "WireTileCacheLevels must be 0 or more.");
+                }
+                _wireTileCacheLevels = value;
+                TrimParkedTiles();
+            }
+        }
+
+        /// <summary>Tile levels parked for reuse now.</summary>
+        public int ParkedTileLevelCount => _tileParked.Count;
+
         private bool UseTiles => _connLayer != null && Has(EConnectionRenderFeatures.Cache | EConnectionRenderFeatures.GridLayer | EConnectionRenderFeatures.Tiles);
 
         /// <summary>
@@ -100,6 +138,7 @@ namespace FastNodes
             var layer = _connLayer![1];
             if (!UseTiles)
             {
+                ClearParkedTiles();
                 DropLevel(ref _tileCur);
                 DropLevel(ref _tilePrev);
                 _tilesShown = false;
@@ -124,6 +163,7 @@ namespace FastNodes
             if (content)
             {
                 Diagnostics.StaticTileContentRenders++;
+                ClearParkedTiles();
                 DropLevel(ref _tilePrev);
                 DropLevel(ref _tileCur);
             }
@@ -133,10 +173,15 @@ namespace FastNodes
             }
             else if (_tileRefresh)
             {
+                ClearParkedTiles();
                 _tileStale.UnionWith(_tileCur.Tiles.Keys);
             }
             _tileRefresh = false;
             double scale = TilePlan.ChooseScale(_tileCur?.Scale ?? 0, want, !ZoomSettling, building: _tilePrev != null);
+            if (_tileCur == null || scale != _tileCur.Scale)
+            {
+                scale = ParkedScaleFor(want, !ZoomSettling) ?? scale;
+            }
             if (_tileCur == null || scale != _tileCur.Scale)
             {
                 if (_tileCur != null)
@@ -149,7 +194,7 @@ namespace FastNodes
                     // frame each time). They are dropped instead and redraw as holes; only what the level shows counts.
                     if (_tilePrev == null || TilePlan.KeepsBuildingLevel(CoveredFraction(_tileCur, view, shownOnly: true), CoveredFraction(_tilePrev, view)))
                     {
-                        DropLevel(ref _tilePrev);
+                        ParkLevel(ref _tilePrev);
                         DropUncached(_tileCur);
                         Reveal(_tileCur);
                         _tilePrev = _tileCur;
@@ -160,9 +205,29 @@ namespace FastNodes
                     }
                 }
                 _tileStale.Clear(); // the new level draws every tile fresh
-                _tileCur = new TileLevel(scale) { Revealed = _tilePrev == null };
-                Diagnostics.StaticTileLevels++;
-                layer.Children.Add(_tileCur.Root);
+                var parked = TakeParked(scale);
+                if (parked != null)
+                {
+                    _tileCur = parked;
+                    layer.Children.Add(parked.Root);
+                    Diagnostics.StaticTileLevelReuses++;
+                    if (_tilePrev != null && Covers(parked, view))
+                    {
+                        // Back at a zoom shown before: the kept level shows the whole view, so the older one goes now.
+                        ParkLevel(ref _tilePrev);
+                    }
+                    parked.Revealed = _tilePrev == null;
+                    if (_tilePrev != null)
+                    {
+                        HideUnder(parked, _tilePrev);
+                    }
+                }
+                else
+                {
+                    _tileCur = new TileLevel(scale) { Revealed = _tilePrev == null };
+                    Diagnostics.StaticTileLevels++;
+                    layer.Children.Add(_tileCur.Root);
+                }
             }
             var cur = _tileCur;
             _tileFresh.Clear();
@@ -237,7 +302,7 @@ namespace FastNodes
 
             if (_tilePrev != null && Covers(cur, view))
             {
-                DropLevel(ref _tilePrev);
+                ParkLevel(ref _tilePrev);
             }
             if (_tilePrev == null)
             {
@@ -251,6 +316,10 @@ namespace FastNodes
             else if (!ZoomSettling)
             {
                 _gestureHoles = false;
+                if (_tilePrev == null && _tileStale.Count == 0)
+                {
+                    cur.Settled = true;
+                }
             }
             Diagnostics.StaticTiles += drawnTiles;
             Diagnostics.StaticTileConnections += cost;
@@ -273,6 +342,7 @@ namespace FastNodes
         /// <summary>Marks the current level's drawn tiles under these connections stale; each redraws in place, old bitmap up until then.</summary>
         private void StaleTilesUnder(IEnumerable<ConnectionId> connections)
         {
+            ClearParkedTiles();
             var cur = _tileCur!;
             foreach (var c in connections)
             {
@@ -293,6 +363,7 @@ namespace FastNodes
 
         private void StaleTilesUnder(IReadOnlyList<int> connections, HashSet<TileKey> into)
         {
+            ClearParkedTiles();
             var cur = _tileCur!;
             for (int i = 0; i < connections.Count; i++)
             {
@@ -406,6 +477,102 @@ namespace FastNodes
                 level.Root.Children.Remove(level.Tiles[k]);
                 level.Tiles.Remove(k);
                 _tileStale.Remove(k);
+            }
+        }
+
+        /// <summary>
+        /// Takes the level off the layer like <see cref="DropLevel"/>, but keeps a settled one for <see cref="TakeParked"/>.
+        /// Its tiles hidden at opacity 0 were never cached and are dropped; the rest show at full opacity when it returns.
+        /// </summary>
+        private void ParkLevel(ref TileLevel? level)
+        {
+            if (level == null)
+            {
+                return;
+            }
+            var l = level;
+            DropLevel(ref level);
+            if (!l.Settled || _wireTileCacheLevels == 0 || _staticRides)
+            {
+                return;
+            }
+            DropUncached(l);
+            foreach (var v in l.Tiles.Values)
+            {
+                v.Opacity = 1;
+            }
+            l.Revealed = true;
+            l.ParkedVersion = _graph.ConnectionVersion;
+            _tileParked.RemoveAll(p => p.Scale == l.Scale);
+            _tileParked.Add(l);
+            TrimParkedTiles();
+        }
+
+        /// <summary>The scale of a parked level that can stand in for <paramref name="wanted"/>, or null.</summary>
+        /// <remarks>
+        /// Settled, a parked level within <see cref="LayerCache.ScaleTolerance"/> (the scale the settle would keep anyway).
+        /// Mid-gesture, one within <see cref="LayerCache.SharpenStretch"/> either way: its tiles stretch no more than a
+        /// gesture already lets the current level stretch, and the settle swaps it for a sharp one if the zoom stops elsewhere.
+        /// </remarks>
+        private double? ParkedScaleFor(double wanted, bool settled)
+        {
+            double? best = null;
+            double bestGap = double.MaxValue;
+            foreach (var p in _tileParked)
+            {
+                if (p.ParkedVersion != _graph.ConnectionVersion)
+                {
+                    continue;
+                }
+                double r = wanted / p.Scale;
+                bool fits = settled ? !LayerCache.ScaleDiffers(p.Scale, wanted) : r < LayerCache.SharpenStretch && r > 1 / LayerCache.SharpenStretch;
+                double gap = Math.Abs(Math.Log(r));
+                if (fits && gap < bestGap)
+                {
+                    best = p.Scale;
+                    bestGap = gap;
+                }
+            }
+            return best;
+        }
+
+        private TileLevel? TakeParked(double scale)
+        {
+            for (int i = _tileParked.Count - 1; i >= 0; i--)
+            {
+                var p = _tileParked[i];
+                if (p.Scale == scale && p.ParkedVersion == _graph.ConnectionVersion)
+                {
+                    _tileParked.RemoveAt(i);
+                    return p;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>Hides a returning level's tiles where the older level still shows, as a new level's tiles start.</summary>
+        private void HideUnder(TileLevel level, TileLevel prev)
+        {
+            foreach (var kv in level.Tiles)
+            {
+                if (CoversBox(prev, level.WorldBox(kv.Key)))
+                {
+                    kv.Value.Opacity = HiddenOpacity(level, prev, !ZoomSettling);
+                }
+            }
+        }
+
+        /// <summary>Forgets every parked level: what the tiles show changed (connections, nodes, style, a moved grid).</summary>
+        private void ClearParkedTiles()
+        {
+            _tileParked.Clear();
+        }
+
+        private void TrimParkedTiles()
+        {
+            while (_tileParked.Count > _wireTileCacheLevels)
+            {
+                _tileParked.RemoveAt(0);
             }
         }
 

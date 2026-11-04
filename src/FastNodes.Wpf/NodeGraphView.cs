@@ -1773,6 +1773,9 @@ namespace FastNodes
             // differ from a full redraw (run C: 0.65% of the screen; rounding the shift to device pixels or texels left 0.46%).
             // A fresh level at the same scale replaces them over frames, the shifted one shown until it covers the view.
             cur.MoveOrigin(shift);
+            // Every wire moved: kept levels show them where they were, and this one's grid now sits off a fresh level's.
+            ClearParkedTiles();
+            cur.Settled = false;
             _tilePrev = cur;
             _tileCur = null;
             _tileWork = true;

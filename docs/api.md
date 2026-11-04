@@ -52,6 +52,11 @@ drawer cheaper looks:
 | otherwise | any | `Draw` with `EDetailLevel.Full` |
 
 `EDetailLevel` has `Full`, `NoText` and `Overview`. Setting `OverviewZoom` or `LabelZoom` to 0 turns that level off.
+`OverviewZoom` is the zoom below which nodes are no longer drawn as the full node (`NodeGraphView.DefaultOverviewZoom`,
+0.16); `LabelZoom` defaults to `NodeGraphView.DefaultLabelZoom` (0.3). Change them at your own risk: lower values draw
+and image full nodes at zooms where they are a few pixels wide, which on large graphs costs memory and long frames. Both
+accept any non-negative number (positive infinity: always the reduced look); NaN or a negative value throws
+`ArgumentException` and leaves the old value.
 In both reduced levels hover, a near socket or a selection does not create a control. With an
 `INodeOverviewDrawer`, a node not imaged yet below `LabelZoom` shows its overview look until its image is ready.
 
@@ -60,11 +65,23 @@ a node is selected, so a selection change redraws no node. Return the same insta
 
 When to create controls:
 
-- `RealizeZoomThreshold`: at or above this zoom every node in view gets its control. Default: never.
+- `RealizeZoomThreshold`: at or above this zoom every node in view gets its control. Default: never (positive
+  infinity). At your own risk: a low value creates a control per node in view. NaN or a negative value throws
+  `ArgumentException`.
 - `RealizeSelectedLimit` (16): selected nodes get controls while at most this many are selected.
 - `RealizeLingerMs` (400): how long a node keeps its control after its last reason ends.
 - `InvalidateNodeDrawing(item)` redraws one drawn item (null: all) after a change the item does not report.
 - `RealizedNodeCount`, `DrawnNodeCount` report the current split.
+
+## Wire tile cache
+
+With `ConnectionRendering.Tiles` the cached wires are drawn into tiles at one raster scale per zoom. When the zoom
+settles at a new scale, the finished level for the old zoom is kept instead of discarded: `WireTileCacheLevels`
+(default 2, 0 turns it off, a negative value throws `ArgumentOutOfRangeException`) settled levels, the oldest dropped
+first. Zooming back to a kept zoom (within the 1% scale tolerance once settled, or within 2x while the zoom moves) puts
+that level back without drawing a wire. Any change to what tiles show empties the cache: a connection added or
+removed, a moved node, a stroke, style, router, curvature or thickness change, or the tile grid moving after a drag. `ParkedTileLevelCount` and `Diagnostics.StaticTileLevelReuses` report it. Each kept level holds the rasterized
+tiles of the view and its margin at that zoom, so memory grows by about one view-sized set of tiles per level.
 
 ## Live editors
 

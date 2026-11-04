@@ -144,6 +144,9 @@ namespace FastNodes
         public long StaticTileContentRenders { get; internal set; }
         public long StaticTileLevels { get; internal set; }
 
+        /// <summary>Tile levels put back from the wire tile cache (<see cref="NodeGraphView.WireTileCacheLevels"/>) instead of drawn again.</summary>
+        public long StaticTileLevelReuses { get; internal set; }
+
         /// <summary>Tiles a level reveal showed that were hidden at opacity 0 since an earlier frame, so never cached: each rasterizes in the reveal's render frame.</summary>
         public long StaticTilesRevealedUncached { get; internal set; }
 

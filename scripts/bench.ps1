@@ -29,7 +29,8 @@ param(
     [string[]]$Commits = @('2b74af9', '5d0c3bf', 'b67ac2e', 'a89cadf', 'a8fffe5'),
     [int]$Repeats = 5,
     [int]$BigRepeats = 3,
-    # Extra 10k ops, e.g. 'pan@0.2' pans after zooming to 0.2 about the center.
+    # Extra 10k ops, e.g. 'pan@0.2' pans after zooming to 0.2 about the center; 'zrt' zooms 0.1 -> max -> 0.1 and reports
+    # the return's frames, time-to-settled and private memory.
     [string[]]$BigExtra = @(),
     # When set, run only these ops (from either plan), e.g. -Only band,pan@0.2.
     [string[]]$Only = @()
@@ -237,7 +238,14 @@ function Invoke-Summary
         $t = Get-Content $f.FullName -Raw
         if ($t -match '^OK (\S+) (\d+) (\S+) (\d+) median=([\d.]+) p95=([\d.]+) max=([\d.]+)')
         {
-            [pscustomobject]@{ C = $Matches[1]; N = [int]$Matches[2]; Op = $Matches[3]; Med = [double]$Matches[5]; P95 = [double]$Matches[6]; Max = [double]$Matches[7] }
+            $row = [pscustomobject]@{ C = $Matches[1]; N = [int]$Matches[2]; Op = $Matches[3]; Med = [double]$Matches[5]; P95 = [double]$Matches[6]; Max = [double]$Matches[7]; Settle = $null; Mem = $null }
+            # zrt also reports time-to-settled and process private memory after the round trip.
+            if ($t -match 'settle_ms=([\d.]+) private_mb=([\d.]+)')
+            {
+                $row.Settle = [double]$Matches[1]
+                $row.Mem = [double]$Matches[2]
+            }
+            $row
         }
     }
     $fails = @(Get-ChildItem $RunsDir -Filter result.txt -Recurse -ErrorAction SilentlyContinue | Where-Object { (Get-Content $_.FullName -Raw) -notmatch '^OK' })
@@ -246,8 +254,8 @@ function Invoke-Summary
     [void]$sb.AppendLine('')
     [void]$sb.AppendLine('Frame interval ms, medians across repeats of each run''s median / p95 / max. Range is p95 min-max across repeats.')
     [void]$sb.AppendLine('')
-    [void]$sb.AppendLine('| scene | probe | commit | runs | median | p95 | max | p95 range |')
-    [void]$sb.AppendLine('|---|---|---|---|---|---|---|---|')
+    [void]$sb.AppendLine('| scene | probe | commit | runs | median | p95 | max | p95 range | settle ms | private MB |')
+    [void]$sb.AppendLine('|---|---|---|---|---|---|---|---|---|---|')
     # Every label found in runs\, not just -Commits (which defaults to the old commit list): -Commits order first, others after.
     $labels = @($rows | ForEach-Object { $_.C } | Select-Object -Unique | Sort-Object { $i = [array]::IndexOf($Commits, $_); if ($i -lt 0) { [int]::MaxValue } else { $i } }, { $_ })
     foreach ($g in $rows | Group-Object N, Op | Sort-Object { $_.Group[0].N }, { $_.Group[0].Op })
@@ -260,7 +268,11 @@ function Invoke-Summary
                 continue
             }
             $p = $x | ForEach-Object { $_.P95 }
-            [void]$sb.AppendLine(('| {0} | {1} | {2} | {3} | {4:F1} | {5:F1} | {6:F1} | {7:F1}-{8:F1} |' -f $x[0].N, $x[0].Op, $c, $x.Count, (Get-Median ($x | ForEach-Object { $_.Med })), (Get-Median $p), (Get-Median ($x | ForEach-Object { $_.Max })), ($p | Measure-Object -Minimum).Minimum, ($p | Measure-Object -Maximum).Maximum))
+            $settle = @($x | Where-Object { $null -ne $_.Settle } | ForEach-Object { $_.Settle })
+            $mem = @($x | Where-Object { $null -ne $_.Mem } | ForEach-Object { $_.Mem })
+            $settleText = if ($settle.Count -gt 0) { '{0:F0} ({1:F0}-{2:F0})' -f (Get-Median $settle), ($settle | Measure-Object -Minimum).Minimum, ($settle | Measure-Object -Maximum).Maximum } else { '' }
+            $memText = if ($mem.Count -gt 0) { '{0:F0}' -f (Get-Median $mem) } else { '' }
+            [void]$sb.AppendLine(('| {0} | {1} | {2} | {3} | {4:F1} | {5:F1} | {6:F1} | {7:F1}-{8:F1} | {9} | {10} |' -f $x[0].N, $x[0].Op, $c, $x.Count, (Get-Median ($x | ForEach-Object { $_.Med })), (Get-Median $p), (Get-Median ($x | ForEach-Object { $_.Max })), ($p | Measure-Object -Minimum).Minimum, ($p | Measure-Object -Maximum).Maximum, $settleText, $memText))
         }
     }
     [void]$sb.AppendLine('')

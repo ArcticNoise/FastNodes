@@ -91,9 +91,13 @@ namespace FastNodes
 
         public static readonly DependencyProperty RealizeZoomThresholdProperty = DependencyProperty.Register(
             nameof(RealizeZoomThreshold), typeof(double), typeof(NodeGraphView),
-            new PropertyMetadata(double.PositiveInfinity, (d, e) => ((NodeGraphView)d).MarkRealize()));
+            new PropertyMetadata(double.PositiveInfinity, (d, e) => ((NodeGraphView)d).MarkRealize()), IsZoomThreshold);
 
-        /// <summary>At this zoom or above every node in view gets its control. Default: never.</summary>
+        /// <summary>
+        /// At this zoom or above every node in view gets its control. Default: never (positive infinity).
+        /// At your own risk: a low value realizes a WPF control for every node in view, which costs layout, memory and frame
+        /// time on large graphs. Must not be NaN or negative; setting either throws <see cref="ArgumentException"/>.
+        /// </summary>
         public double RealizeZoomThreshold
         {
             get => (double)GetValue(RealizeZoomThresholdProperty);
@@ -113,12 +117,19 @@ namespace FastNodes
 
         public static readonly DependencyProperty OverviewZoomProperty = DependencyProperty.Register(
             nameof(OverviewZoom), typeof(double), typeof(NodeGraphView),
-            new PropertyMetadata(0.16, (d, e) => ((NodeGraphView)d).MarkCull()));
+            new PropertyMetadata(DefaultOverviewZoom, (d, e) => ((NodeGraphView)d).MarkCull()), IsZoomThreshold);
+
+        /// <summary>Default of <see cref="OverviewZoom"/>.</summary>
+        public const double DefaultOverviewZoom = 0.16;
 
         /// <summary>
         /// Below this zoom a <see cref="NodeDrawer"/> that is an <see cref="INodeOverviewDrawer"/> draws idle nodes with
-        /// <see cref="INodeOverviewDrawer.DrawOverview"/>. 0 turns the overview look off. The default 0.16 keeps the full
-        /// look down to about a sixth of full size; a fitted 10 000-node scene (zoom 0.1) stays in the overview look.
+        /// <see cref="INodeOverviewDrawer.DrawOverview"/> instead of the full node. 0 turns the overview look off. The default
+        /// 0.16 keeps the full look down to about a sixth of full size; a fitted 10 000-node scene (zoom 0.1) stays in the
+        /// overview look.
+        /// At your own risk: a lower value draws and images the full node at zooms where it is a few pixels wide, which on large
+        /// graphs costs memory and long frames while zooming and panning; the default was chosen by measurement. Must not be NaN
+        /// or negative; setting either throws <see cref="ArgumentException"/>.
         /// </summary>
         public double OverviewZoom
         {
@@ -128,13 +139,21 @@ namespace FastNodes
 
         public static readonly DependencyProperty LabelZoomProperty = DependencyProperty.Register(
             nameof(LabelZoom), typeof(double), typeof(NodeGraphView),
-            new PropertyMetadata(0.3, (d, e) => ((NodeGraphView)d).MarkCull()));
+            new PropertyMetadata(DefaultLabelZoom, (d, e) => ((NodeGraphView)d).MarkCull()), IsZoomThreshold);
+
+        /// <summary>Default of <see cref="LabelZoom"/>.</summary>
+        public const double DefaultLabelZoom = 0.3;
+
+        /// <summary>A zoom threshold: any non-negative number, positive infinity included; not NaN.</summary>
+        private static bool IsZoomThreshold(object value) => value is double d && d >= 0;
 
         /// <summary>
         /// Below this zoom (and at or above <see cref="OverviewZoom"/>) a <see cref="NodeDrawer"/> that supports
         /// <see cref="EDetailLevel.NoText"/> through <see cref="INodeDetailDrawer"/> draws idle nodes without text. Hover, a near
         /// socket or a selection then does not realize a node, as in the overview. With an <see cref="INodeOverviewDrawer"/>, a
         /// node not imaged yet below this zoom shows its overview look until its image is ready. 0 turns both off.
+        /// At your own risk, like <see cref="OverviewZoom"/>. Must not be NaN or negative; setting either throws
+        /// <see cref="ArgumentException"/>.
         /// </summary>
         public double LabelZoom
         {
