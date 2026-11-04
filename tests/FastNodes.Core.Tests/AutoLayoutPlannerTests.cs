@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Xunit;
 
 namespace FastNodes.Core.Tests
@@ -268,6 +270,119 @@ namespace FastNodes.Core.Tests
                 Assert.DoesNotContain(2, t.Edges);
                 Assert.DoesNotContain(3, t.Edges);
             }
+        }
+
+        // What NodeGraphView.AutoLayout does with a plan: move the nodes, then put the suggested pins on their edges
+        // (source → pin 1 → … → pin n → target), new pins and wires getting the next ids. Edges come back sorted by
+        // (source, target, connection id), as the view lists them.
+        private static (List<Vec> Sizes, List<Vec> At, List<bool> Pins, List<LayoutEdge> Edges) Apply(
+            List<Vec> sizes, List<bool> pins, List<(LayoutEdge Edge, int Id)> conns, LayoutPlan plan, ref int nextId)
+        {
+            var at = new List<Vec>(plan.Positions);
+            var removed = new HashSet<int>();
+            var added = new List<(LayoutEdge, int)>();
+            foreach (var r in plan.Reroutes)
+            {
+                removed.Add(r.Edge);
+                int prev = conns[r.Edge].Edge.Source;
+                foreach (var p in r.Points)
+                {
+                    sizes.Add(new Vec(28, 16));
+                    pins.Add(true);
+                    at.Add(p - new Vec(14, 8));
+                    added.Add((new LayoutEdge(prev, sizes.Count - 1), nextId++));
+                    prev = sizes.Count - 1;
+                }
+                added.Add((new LayoutEdge(prev, conns[r.Edge].Edge.Target), nextId++));
+            }
+            var keep = new List<(LayoutEdge Edge, int Id)>();
+            for (int e = 0; e < conns.Count; e++)
+            {
+                if (!removed.Contains(e))
+                {
+                    keep.Add(conns[e]);
+                }
+            }
+            keep.AddRange(added);
+            keep.Sort((a, b) => a.Edge.Source != b.Edge.Source ? a.Edge.Source.CompareTo(b.Edge.Source)
+                : a.Edge.Target != b.Edge.Target ? a.Edge.Target.CompareTo(b.Edge.Target) : a.Id.CompareTo(b.Id));
+            conns.Clear();
+            conns.AddRange(keep);
+            return (sizes, at, pins, keep.ConvertAll(c => c.Edge));
+        }
+
+        [Theory]
+        [InlineData(EAutoLayoutAlgorithm.LayeredWithReroutes, 1)]
+        [InlineData(EAutoLayoutAlgorithm.LayeredWithReroutes, 7)]
+        [InlineData(EAutoLayoutAlgorithm.LayeredWithReroutesAndZipTies, 3)]
+        [InlineData(EAutoLayoutAlgorithm.LayeredWithReroutesAndZipTies, 11)]
+        public void Planning_again_after_inserting_the_pins_changes_nothing_and_no_node_covers_a_pin(EAutoLayoutAlgorithm algorithm, int seed)
+        {
+            var rng = new System.Random(seed);
+            int n = 30;
+            var sizes = new List<Vec>();
+            var pins = new List<bool>();
+            for (int i = 0; i < n; i++)
+            {
+                sizes.Add(new Vec(90 + rng.Next(50), 40 + rng.Next(50)));
+                pins.Add(false);
+            }
+            var conns = new List<(LayoutEdge Edge, int Id)>();
+            int nextId = 0;
+            for (int i = 0; i < 60; i++)
+            {
+                int a = rng.Next(n - 1), b = rng.Next(n - 1);
+                if (a < b)
+                {
+                    conns.Add((new LayoutEdge(a, b), nextId++));
+                }
+            }
+            // Node n - 1 is a note: no wires.
+            conns.Sort((x, y) => x.Edge.Source != y.Edge.Source ? x.Edge.Source.CompareTo(y.Edge.Source)
+                : x.Edge.Target != y.Edge.Target ? x.Edge.Target.CompareTo(y.Edge.Target) : x.Id.CompareTo(y.Id));
+            var o = new LayoutOptions { Algorithm = algorithm };
+            var first = AutoLayoutPlanner.Plan(sizes, conns.ConvertAll(c => c.Edge), o, pins, null);
+            Assert.NotEmpty(first.Reroutes);
+            var (s1, at1, p1, e1) = Apply(sizes, pins, conns, first, ref nextId);
+            int pinCount = p1.FindAll(p => p).Count;
+
+            var second = AutoLayoutPlanner.Plan(s1, e1, o, p1, at1);
+            Assert.Empty(second.Reroutes);
+            Assert.Equal(at1, second.Positions);
+            var third = AutoLayoutPlanner.Plan(s1, e1, o, p1, second.Positions);
+            Assert.Equal(at1, third.Positions);
+            Assert.Equal(pinCount, s1.Count - n);
+            for (int i = 0; i < s1.Count; i++)
+            {
+                if (p1[i])
+                {
+                    continue;
+                }
+                var node = new Box(at1[i].X, at1[i].Y, s1[i].X, s1[i].Y);
+                for (int j = 0; j < s1.Count; j++)
+                {
+                    if (p1[j])
+                    {
+                        var pin = new Box(at1[j].X + 1e-6, at1[j].Y + 1e-6, s1[j].X - 2e-6, s1[j].Y - 2e-6);
+                        Assert.False(node.Intersects(pin), FormattableString.Invariant($"node {i} covers pin {j}"));
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public void A_chain_on_an_edge_that_no_longer_skips_a_layer_sits_in_the_gap_before_the_target()
+        {
+            // 0 → pin 2 → 1: one logical edge between adjacent layers.
+            var sizes = new[] { new Vec(100, 60), new Vec(100, 60), new Vec(28, 16) };
+            var edges = new[] { new LayoutEdge(0, 2), new LayoutEdge(2, 1) };
+            var o = new LayoutOptions { Algorithm = EAutoLayoutAlgorithm.LayeredWithReroutes };
+            var plan = AutoLayoutPlanner.Plan(sizes, edges, o, new[] { false, false, true }, null);
+            Assert.Empty(plan.Reroutes);
+            Assert.Equal(new Vec(0, 0), plan.Positions[0]);
+            Assert.Equal(new Vec(180, 0), plan.Positions[1]);
+            // Halfway between 0's right edge and 1's left edge, at their centre height.
+            Assert.Equal(new Vec(140 - 14, 30 - 8), plan.Positions[2]);
         }
     }
 }

@@ -34,6 +34,7 @@ namespace FastNodes
             var index = new Dictionary<NodeId, int>(ids.Count);
             var sizes = new List<Vec>(ids.Count);
             var from = new List<Vec>(ids.Count);
+            var pins = new List<bool>(ids.Count);
             double left = double.MaxValue, top = double.MaxValue;
             for (int i = 0; i < ids.Count; i++)
             {
@@ -41,15 +42,24 @@ namespace FastNodes
                 index[ids[i]] = i;
                 sizes.Add(new Vec(b.Width, b.Height));
                 from.Add(b.Location);
-                left = System.Math.Min(left, b.X);
-                top = System.Math.Min(top, b.Y);
+                pins.Add(IsReroute(ids[i]));
+                // The plan's (0, 0) is the top-left of the nodes it lays out; pins are placed around them.
+                if (!pins[i])
+                {
+                    left = System.Math.Min(left, b.X);
+                    top = System.Math.Min(top, b.Y);
+                }
+            }
+            if (left == double.MaxValue)
+            {
+                return false;
             }
             var conns = new List<ConnectionId>();
             // Ties are checked against the wires as this view draws them.
             var o = (options ?? AutoLayoutOptions)?.Clone() ?? new LayoutOptions();
             o.Curvature = Curvature;
             o.ZipTieSpacing = ZipTieSpacing;
-            var plan = AutoLayoutPlanner.Plan(sizes, LayoutEdges(ids, index, conns), o);
+            var plan = AutoLayoutPlanner.Plan(sizes, LayoutEdges(ids, index, conns), o, pins, from);
             var at = plan.Positions;
             var sink = ActiveUndoSink;
             bool batch = sink != null && !_batchOpen && !_moveBatchOpen;

@@ -9,7 +9,20 @@ namespace FastNodes.Core
     /// </summary>
     public static class AutoLayoutPlanner
     {
-        public static LayoutPlan Plan(IReadOnlyList<Vec> sizes, IReadOnlyList<LayoutEdge> edges, LayoutOptions? options = null)
+        public static LayoutPlan Plan(IReadOnlyList<Vec> sizes, IReadOnlyList<LayoutEdge> edges, LayoutOptions? options = null) =>
+            Plan(sizes, edges, options, null, null);
+
+        /// <summary>
+        /// As <see cref="Plan(IReadOnlyList{Vec}, IReadOnlyList{LayoutEdge}, LayoutOptions?)"/>, with the reroute pins already in
+        /// the graph marked in <paramref name="reroutes"/>. Each chain of pins counts as the one logical edge it carries, so the
+        /// layering ignores the pins and running the plan again on its own result gives the same positions. The pins are then
+        /// placed again (in <see cref="LayoutPlan.Positions"/>) at the heights the planner picks for that edge, reserving those
+        /// heights so other pins and wires keep clear of them; no new pins are suggested for an edge that already has some.
+        /// <paramref name="current"/> (top-left per node, any origin) matches chains between the same two nodes to their
+        /// nearest slots and keeps pins that carry no edge where they are, relative to the other nodes.
+        /// </summary>
+        public static LayoutPlan Plan(IReadOnlyList<Vec> sizes, IReadOnlyList<LayoutEdge> edges, LayoutOptions? options,
+            IReadOnlyList<bool>? reroutes, IReadOnlyList<Vec>? current)
         {
             if (sizes == null)
             {
@@ -20,6 +33,36 @@ namespace FastNodes.Core
                 throw new ArgumentNullException(nameof(edges));
             }
             options ??= new LayoutOptions();
+            if (reroutes == null || options.Algorithm == EAutoLayoutAlgorithm.Grid || !Any(reroutes, sizes.Count))
+            {
+                return PlanCore(sizes, edges, options, null);
+            }
+            return RerouteChains.Plan(sizes, edges, options, reroutes, current);
+        }
+
+        private static bool Any(IReadOnlyList<bool> flags, int n)
+        {
+            for (int i = 0; i < n && i < flags.Count; i++)
+            {
+                if (flags[i])
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // chained: edges that already carry pins; they get reroute points (to re-place those pins) but no tie.
+        internal static LayoutPlan PlanCore(IReadOnlyList<Vec> sizes, IReadOnlyList<LayoutEdge> edges, LayoutOptions options, HashSet<int>? chained)
+        {
+            if (sizes == null)
+            {
+                throw new ArgumentNullException(nameof(sizes));
+            }
+            if (edges == null)
+            {
+                throw new ArgumentNullException(nameof(edges));
+            }
             if (options.Algorithm == EAutoLayoutAlgorithm.Grid)
             {
                 return new LayoutPlan(Grid(sizes, options));
@@ -32,13 +75,13 @@ namespace FastNodes.Core
                 return plan;
             }
             var layers = Layers(sizes, plan.Positions, out var columns, out var right);
-            if (reroutes)
+            if (reroutes || chained != null)
             {
-                AddReroutes(sizes, edges, options, plan, layers, columns, right);
+                AddReroutes(sizes, edges, options, plan, layers, columns, right, reroutes ? null : chained);
             }
             if (ties)
             {
-                AddTies(sizes, edges, options, plan, layers, columns, right);
+                AddTies(sizes, edges, options, plan, layers, columns, right, chained);
             }
             return plan;
         }
@@ -109,7 +152,7 @@ namespace FastNodes.Core
         private static Vec Center(IReadOnlyList<Vec> sizes, Vec[] at, int i) => at[i] + sizes[i] * 0.5;
 
         private static void AddReroutes(IReadOnlyList<Vec> sizes, IReadOnlyList<LayoutEdge> edges, LayoutOptions o, LayoutPlan plan,
-            int[] layer, List<List<int>> columns, List<double> right)
+            int[] layer, List<List<int>> columns, List<double> right, HashSet<int>? only)
         {
             var at = plan.Positions;
             double half = o.NodeSpacing / 2;
@@ -118,7 +161,7 @@ namespace FastNodes.Core
             for (int e = 0; e < edges.Count; e++)
             {
                 int s = edges[e].Source, t = edges[e].Target;
-                if ((uint)s >= (uint)at.Length || (uint)t >= (uint)at.Length || layer[t] - layer[s] < 2)
+                if ((uint)s >= (uint)at.Length || (uint)t >= (uint)at.Length || layer[t] - layer[s] < 2 || (only != null && !only.Contains(e)))
                 {
                     continue;
                 }
@@ -193,11 +236,11 @@ namespace FastNodes.Core
         }
 
         private static void AddTies(IReadOnlyList<Vec> sizes, IReadOnlyList<LayoutEdge> edges, LayoutOptions o, LayoutPlan plan,
-            int[] layer, List<List<int>> columns, List<double> right)
+            int[] layer, List<List<int>> columns, List<double> right, HashSet<int>? chained)
         {
             var at = plan.Positions;
             // A rerouted edge is replaced by two wires once the pin goes in, so it cannot be tied as one.
-            var rerouted = new HashSet<int>();
+            var rerouted = chained != null ? new HashSet<int>(chained) : new HashSet<int>();
             foreach (var r in plan.Reroutes)
             {
                 rerouted.Add(r.Edge);

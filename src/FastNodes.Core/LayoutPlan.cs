@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace FastNodes.Core
 {
-    /// <summary>What <see cref="AutoLayoutPlanner.Plan"/> returns: node positions plus optional reroute pins and zip ties.</summary>
+    /// <summary>What <see cref="AutoLayoutPlanner"/> returns: node positions plus optional reroute pins and zip ties.</summary>
     public sealed class LayoutPlan
     {
         public LayoutPlan(Vec[] positions)

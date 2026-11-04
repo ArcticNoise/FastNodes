@@ -620,6 +620,15 @@ null means the defaults. The planner is pure Core: `AutoLayoutPlanner.Plan(sizes
 | `LayeredWithReroutesAndZipTies` | Both. A rerouted edge is never tied, because the pin replaces it with two wires. |
 | `Grid` | Square-ish grid of equal cells in node order; edges are ignored. |
 
+Auto-layout is idempotent with pins in the graph. `NodeGraphView.AutoLayout` marks the `IRerouteNode` items and passes
+them with the current positions to `AutoLayoutPlanner.Plan(sizes, edges, options, reroutes, current)`. Each chain of pins
+counts as the one logical edge it carries (a pin that fans out is on several), so the layering never sees pins and a second
+run lays the nodes out exactly as the first. The existing pins are put back on the slots the planner picks for their edge
+(chains between the same two nodes take the nearest slot), and those slots are reserved as obstacles, so no node lands on a
+pin and no new pins are added to that edge. Extra pins, or pins on an edge that no longer skips a layer, go evenly on the
+straight run into the gap before the target's layer; pins on no edge between nodes keep their place. The layout's
+top-left is the nodes' top-left, without pins. This works with every layered algorithm, including `Layered`.
+
 `NodeGraphView.AutoLayout` copies the options and fills in `Curvature` and `ZipTieSpacing` from the view. Suggestions go through `CreateZipTieCommand` (ties first), then `InsertRerouteCommand` with one `RerouteRequest` per edge whose `WorldPoints` lists the chain, inside the same `Layout` undo batch.
 When a command is unset, or refuses, that suggestion is skipped.
 
