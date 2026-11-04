@@ -238,13 +238,24 @@ namespace FastNodes.Wpf.Tests
             Assert.All(Descendants<Socket>(f.Editor), s => Assert.NotNull(s.Template));
         });
 
-        /// <summary>Waits for <paramref name="n"/> render frames; the editor applies culling and caches on a frame.</summary>
+        /// <summary>
+        /// Waits for <paramref name="n"/> render frames; the editor applies culling and caches on a frame. Rendering fires
+        /// more than once per frame when the dispatcher is busy (a loaded machine), and the editor counts only events with a
+        /// new RenderingTime, so this counts those too.
+        /// </summary>
         private static void Frames(int n)
         {
             int left = n;
+            var last = TimeSpan.MinValue;
             var frame = new DispatcherFrame();
-            EventHandler onFrame = (_, __) =>
+            EventHandler onFrame = (_, e) =>
             {
+                var time = ((RenderingEventArgs)e).RenderingTime;
+                if (time == last)
+                {
+                    return;
+                }
+                last = time;
                 if (--left <= 0)
                 {
                     frame.Continue = false;
