@@ -204,6 +204,10 @@ namespace FastNodes
             return ZipTieLayout.Segment(t.Position.ToVec(), t.Angle, n, ZipTieSpacing);
         }
 
+        /// <summary>The tie waypoints the view gave a connection item's wire (tests).</summary>
+        internal IReadOnlyList<ZipWaypoint>? WaypointsOf(object connectionItem)
+            => _connByItem.TryGetValue(connectionItem, out var id) && _graph.Contains(id) ? _graph.GetConnectionWaypoints(id) : null;
+
         // ---- source tracking ----
 
         private void OnZipTiesSourceChanged()
@@ -220,7 +224,27 @@ namespace FastNodes
             ResyncTies();
         }
 
-        private void OnZipTiesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) => ResyncTies();
+        // An add appends and coalesces the refresh into the next frame: a layout that creates many ties pays for one
+        // refresh, not one per tie over all ties so far. An insert before the end or any other change resyncs from the source.
+        private void OnZipTiesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            if (e.Action != NotifyCollectionChangedAction.Add || e.NewItems == null || e.NewStartingIndex != _ties.Count)
+            {
+                ResyncTies();
+                return;
+            }
+            foreach (var item in e.NewItems)
+            {
+                if (item is IZipTie t)
+                {
+                    _ties.Add(t);
+                    Watch(t, true);
+                }
+            }
+            _tieIndex = null;
+            _tiesDirty = true;
+            Schedule();
+        }
 
         private void ResyncTies()
         {

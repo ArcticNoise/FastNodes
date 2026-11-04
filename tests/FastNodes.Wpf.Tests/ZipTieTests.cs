@@ -21,6 +21,34 @@ namespace FastNodes.Wpf.Tests
         private static object? Wire(NodeGraphView e, Point world) => e.HitTest(e.WorldToScreen(world)).Connection;
 
         [Fact]
+        public void Ties_added_one_by_one_route_their_wires_as_a_whole_source_does() => TEditor.Run(f =>
+        {
+            // Adds are applied on the next frame in one refresh; the result must match a full resync of the same ties.
+            var e = f.Editor;
+            var (a, b) = TwoWires(f);
+            var one = new TZipTie { Position = new Point(250, 90), Angle = 0 };
+            one.Wires.Add(a);
+            var two = new TZipTie { Position = new Point(300, 140), Angle = 30 };
+            two.Wires.Add(a);
+            two.Wires.Add(b);
+            var ties = new ObservableCollection<TZipTie>();
+            e.ZipTiesSource = ties;
+            f.Settle();
+            ties.Add(one);
+            ties.Add(two);
+            f.Settle();
+            var viaA = e.WaypointsOf(a)!.ToList();
+            var viaB = e.WaypointsOf(b)!.ToList();
+            Assert.Equal(2, viaA.Count);
+            Assert.Single(viaB);
+
+            e.ZipTiesSource = new ObservableCollection<TZipTie> { one, two };
+            f.Settle();
+            Assert.Equal(viaA, e.WaypointsOf(a)!);
+            Assert.Equal(viaB, e.WaypointsOf(b)!);
+        });
+
+        [Fact]
         public void A_stroke_across_wires_asks_for_a_tie_holding_them_in_one_AddZipTie_batch() => TEditor.Run(f =>
         {
             var e = f.Editor;
