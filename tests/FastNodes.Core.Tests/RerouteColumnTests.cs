@@ -87,17 +87,49 @@ namespace FastNodes.Core.Tests
         }
 
         [Fact]
+        public void FreeHeight_MatchesThePlainScan_InDenseStacksOfPins()
+        {
+            // Many wants at a few heights build long stacks of pins that searches skip across.
+            var rng = new Random(2);
+            for (int trial = 0; trial < 200; trial++)
+            {
+                int n = rng.Next(1, 6);
+                var at = new Vec[n];
+                var sizes = new Vec[n];
+                var column = new List<int>();
+                for (int i = 0; i < n; i++)
+                {
+                    at[i] = new Vec(0, rng.Next(0, 60) * 5);
+                    sizes[i] = new Vec(10, rng.Next(1, 8) * 5);
+                    column.Add(i);
+                }
+                column.Sort((a, b) => at[a].Y.CompareTo(at[b].Y));
+                double half = rng.Next(1, 4) * 5, spacing = rng.Next(0, 3) == 0 ? 3.7 : rng.Next(1, 4) * 5;
+                var sut = new RerouteColumn(column, at, sizes, half, spacing);
+                var taken = new List<double>();
+                for (int k = 0; k < 150; k++)
+                {
+                    double want = rng.Next(4) == 0 ? rng.Next(-50, 400) / 3.0 : rng.Next(3) * 100;
+                    double expected = Scan(column, at, sizes, want, half, taken, spacing);
+                    Assert.Equal(expected, sut.FreeHeight(want));
+                    taken.Add(expected);
+                    sut.Take(expected);
+                }
+            }
+        }
+
+        [Fact]
         public void FreeHeight_ManyPinsInOneColumn_StaysFast()
         {
             var at = new[] { new Vec(0, 0) };
             var sizes = new[] { new Vec(10, 100) };
             var sut = new RerouteColumn(new List<int> { 0 }, at, sizes, 10, 4);
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            for (int i = 0; i < 5_000; i++)
+            for (int i = 0; i < 50_000; i++)
             {
                 sut.Take(sut.FreeHeight(50));
             }
-            Assert.True(watch.ElapsedMilliseconds < 5000, "too slow");
+            Assert.True(watch.ElapsedMilliseconds < 3000, "too slow: a search walks the whole stack of pins");
         }
     }
 }

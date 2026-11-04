@@ -23,6 +23,14 @@ namespace FastNodes.Core
         // Taken pin heights, sorted, with the order each was taken in.
         private readonly List<double> _taken = new();
         private readonly List<int> _takenOrder = new();
+        // The union of the open ranges the taken pins block, as disjoint sorted open intervals. A search that meets a candidate
+        // deep inside one skips the rest of it: in a dense stack of pins every candidate in between is blocked, and walking
+        // them one by one made each search linear in the stack.
+        private readonly List<double> _blockLo = new();
+        private readonly List<double> _blockHi = new();
+        // Skips stop this far short of a blocked range's end; the candidates near the end are checked one by one, so rounding
+        // in the range bounds never skips a clear candidate.
+        private const double SkipMargin = 1e-6;
 
         public RerouteColumn(List<int> column, Vec[] at, IReadOnlyList<Vec> sizes, double half, double spacing)
         {
@@ -59,6 +67,39 @@ namespace FastNodes.Core
             int i = LowerBound(_taken, y);
             _taken.Insert(i, y);
             _takenOrder.Insert(i, _takenOrder.Count);
+            double r = _spacing - 1e-9;
+            if (r <= 0)
+            {
+                return;
+            }
+            double lo = y - r, hi = y + r;
+            int first = LowerBound(_blockHi, lo);
+            if (first < _blockHi.Count && _blockHi[first] == lo)
+            {
+                first++; // open ranges that only touch leave the touching point clear
+            }
+            int last = first;
+            while (last < _blockLo.Count && _blockLo[last] < hi)
+            {
+                lo = Math.Min(lo, _blockLo[last]);
+                hi = Math.Max(hi, _blockHi[last]);
+                last++;
+            }
+            _blockLo.RemoveRange(first, last - first);
+            _blockHi.RemoveRange(first, last - first);
+            _blockLo.Insert(first, lo);
+            _blockHi.Insert(first, hi);
+        }
+
+        // The blocked range around v, if v lies inside one with room to skip: (lo, hi) of that range, else null.
+        private (double Lo, double Hi)? BlockAround(double v)
+        {
+            int i = LowerBound(_blockLo, v) - 1;
+            if (i < 0 || !(v < _blockHi[i]))
+            {
+                return null;
+            }
+            return (_blockLo[i], _blockHi[i]);
         }
 
         /// <summary>
@@ -173,6 +214,25 @@ namespace FastNodes.Core
                     foundValue = v;
                     foundKey = Math.Min(foundKey, k);
                 }
+                else if (BlockAround(v) is var (lo, hi) && (upward ? v < hi - SkipMargin : v > lo + SkipMargin))
+                {
+                    // Every candidate strictly inside the pins' blocked range is blocked: resume near its far end.
+                    if (upward)
+                    {
+                        double to = hi - SkipMargin;
+                        a = LowerBound(_nodeValue, to);
+                        b = FirstTaken(to, -_spacing);
+                        c = FirstTaken(to, _spacing);
+                    }
+                    else
+                    {
+                        double to = lo + SkipMargin;
+                        a = CountAtMost(_nodeValue, to) - 1;
+                        b = LastTaken(to, -_spacing);
+                        c = LastTaken(to, _spacing);
+                    }
+                    continue;
+                }
                 if (pick == 0)
                 {
                     a += step;
@@ -197,6 +257,44 @@ namespace FastNodes.Core
             {
                 int mid = (lo + hi) >> 1;
                 if (_taken[mid] + offset < want)
+                {
+                    lo = mid + 1;
+                }
+                else
+                {
+                    hi = mid;
+                }
+            }
+            return lo;
+        }
+
+        // Index of the last taken pin whose candidate (pin + offset) is at most bound, or -1.
+        private int LastTaken(double bound, double offset)
+        {
+            int lo = 0, hi = _taken.Count;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) >> 1;
+                if (_taken[mid] + offset <= bound)
+                {
+                    lo = mid + 1;
+                }
+                else
+                {
+                    hi = mid;
+                }
+            }
+            return lo - 1;
+        }
+
+        // Count of values at most y.
+        private static int CountAtMost(IReadOnlyList<double> values, double y)
+        {
+            int lo = 0, hi = values.Count;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) >> 1;
+                if (values[mid] <= y)
                 {
                     lo = mid + 1;
                 }
