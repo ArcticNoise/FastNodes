@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Built by scripts/bench.ps1 -Build against an exported tree of each commit: /p:Tree=<src-commit>. -->
+  <PropertyGroup>
+    <Tree Condition="'$(Tree)' == ''">$(MSBuildThisFileDirectory)..\..</Tree>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <LangVersion>12.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <ApplicationManifest>$(Tree)\samples\FastNodes.Demo\app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(Tree)\samples\FastNodes.Playground\FastNodes.Playground.csproj" />
+    <ProjectReference Include="$(Tree)\src\FastNodes.Wpf\FastNodes.Wpf.csproj" />
+  </ItemGroup>
+</Project>

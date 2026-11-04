@@ -11,12 +11,17 @@
     so a rerun resumes where the previous run stopped. Delete a step folder to rerun it.
   - The child probe is placed in a kill-on-close job object: when the runner dies, so does the child.
   - Probes are expected prebuilt at <Root>\lp-<commit>\bin\Release\net8.0-windows\LoadProbe.exe.
+  - The scenario ops ($ScenarioOps) run bench\FastNodes.LoadProbe from this repo instead; -Build exports each commit to
+    <Root>\src-<commit> and builds that probe against it into <Root>\sp-<commit>. A commit without an API the scenario
+    needs fails its step with "UNSUPPORTED missing <member>".
 
 .EXAMPLE
   scripts\bench.ps1 -Start     # preflight, then launch the runner detached; refuses if one is running
   scripts\bench.ps1 -Status    # print state and verify PIDs
   scripts\bench.ps1 -Stop      # kill the runner and its child tree only
   scripts\bench.ps1 -Summary   # rebuild summary.md from finished steps
+  scripts\bench.ps1 -Build -Root C:\b -Commits b7a3638,HEAD   # build the scenario probe per commit
+  scripts\bench.ps1 -Start -Root C:\b -Commits b7a3638,78f2cd4 -Repeats 0 -BigExtra layout,layoutrt,tie,cut,gridzoom,tiedrag -Only layout,layoutrt,tie,cut,gridzoom,tiedrag
 #>
 [CmdletBinding(DefaultParameterSetName = 'Status')]
 param(
@@ -25,6 +30,7 @@ param(
     [Parameter(ParameterSetName = 'Status')][switch]$Status,
     [Parameter(ParameterSetName = 'Stop')][switch]$Stop,
     [Parameter(ParameterSetName = 'Summary')][switch]$Summary,
+    [Parameter(ParameterSetName = 'Build')][switch]$Build,
     [string]$Root = 'C:\Users\ArcticNoise\FastNodes\bench',
     [string[]]$Commits = @('2b74af9', '5d0c3bf', 'b67ac2e', 'a89cadf', 'a8fffe5'),
     [int]$Repeats = 5,
@@ -46,6 +52,11 @@ $SummaryFile = Join-Path $Root 'summary.md'
 
 # Probe plan: scene size, probe op, timeout. 'drag1' = drag one node, 'drag' = rubber-band select all then drag,
 # 'offdrag' = select all then drag off screen, 'band' = rubber-band, 'rdrag' = drag right part past the edge.
+# Scenario ops of bench\FastNodes.LoadProbe (10k nodes, 100k wires, except tiedrag: 1k nodes, 10k wires, still listed
+# under 10000): layout = AutoLayout, layoutrt = AutoLayout with reroutes and zip ties, tie = 8 zip-tie strokes across
+# the graph, cut = a cut line across the middle, gridzoom = Lines grid while wheel-zooming, tiedrag = select all and
+# drag with ties. op ms = the operation's own time, frame ms = the frames after it (during it for gridzoom/tiedrag).
+$ScenarioOps = @('layout', 'layoutrt', 'tie', 'cut', 'gridzoom', 'tiedrag')
 $SmallOps = @('drag1', 'drag', 'offdrag', 'band', 'zoomin', 'zoomout', 'rdrag', 'pan')
 $BigOps = @('drag1', 'pan')
 $BigExtra = @($BigExtra | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
@@ -238,7 +249,16 @@ function Invoke-Summary
         $t = Get-Content $f.FullName -Raw
         if ($t -match '^OK (\S+) (\d+) (\S+) (\d+) median=([\d.]+) p95=([\d.]+) max=([\d.]+)')
         {
-            $row = [pscustomobject]@{ C = $Matches[1]; N = [int]$Matches[2]; Op = $Matches[3]; Med = [double]$Matches[5]; P95 = [double]$Matches[6]; Max = [double]$Matches[7]; Settle = $null; Mem = $null }
+            $row = [pscustomobject]@{ C = $Matches[1]; N = [int]$Matches[2]; Op = $Matches[3]; Med = [double]$Matches[5]; P95 = [double]$Matches[6]; Max = [double]$Matches[7]; Settle = $null; Mem = $null; OpMs = $null }
+            # Scenario ops report their operation's time and private memory.
+            if ($t -match 'op_ms=([\d.]+)')
+            {
+                $row.OpMs = [double]$Matches[1]
+            }
+            if ($t -match 'private_mb=([\d.]+)')
+            {
+                $row.Mem = [double]$Matches[1]
+            }
             # zrt also reports time-to-settled and process private memory after the round trip.
             if ($t -match 'settle_ms=([\d.]+) private_mb=([\d.]+)')
             {
@@ -254,8 +274,8 @@ function Invoke-Summary
     [void]$sb.AppendLine('')
     [void]$sb.AppendLine('Frame interval ms, medians across repeats of each run''s median / p95 / max. Range is p95 min-max across repeats.')
     [void]$sb.AppendLine('')
-    [void]$sb.AppendLine('| scene | probe | commit | runs | median | p95 | max | p95 range | settle ms | private MB |')
-    [void]$sb.AppendLine('|---|---|---|---|---|---|---|---|---|---|')
+    [void]$sb.AppendLine('| scene | probe | commit | runs | median | p95 | max | p95 range | settle ms | private MB | op ms |')
+    [void]$sb.AppendLine('|---|---|---|---|---|---|---|---|---|---|---|')
     # Every label found in runs\, not just -Commits (which defaults to the old commit list): -Commits order first, others after.
     $labels = @($rows | ForEach-Object { $_.C } | Select-Object -Unique | Sort-Object { $i = [array]::IndexOf($Commits, $_); if ($i -lt 0) { [int]::MaxValue } else { $i } }, { $_ })
     foreach ($g in $rows | Group-Object N, Op | Sort-Object { $_.Group[0].N }, { $_.Group[0].Op })
@@ -271,8 +291,10 @@ function Invoke-Summary
             $settle = @($x | Where-Object { $null -ne $_.Settle } | ForEach-Object { $_.Settle })
             $mem = @($x | Where-Object { $null -ne $_.Mem } | ForEach-Object { $_.Mem })
             $settleText = if ($settle.Count -gt 0) { '{0:F0} ({1:F0}-{2:F0})' -f (Get-Median $settle), ($settle | Measure-Object -Minimum).Minimum, ($settle | Measure-Object -Maximum).Maximum } else { '' }
+            $opMs = @($x | Where-Object { $null -ne $_.OpMs } | ForEach-Object { $_.OpMs })
+            $opText = if ($opMs.Count -gt 0) { '{0:F0} ({1:F0}-{2:F0})' -f (Get-Median $opMs), ($opMs | Measure-Object -Minimum).Minimum, ($opMs | Measure-Object -Maximum).Maximum } else { '' }
             $memText = if ($mem.Count -gt 0) { '{0:F0}' -f (Get-Median $mem) } else { '' }
-            [void]$sb.AppendLine(('| {0} | {1} | {2} | {3} | {4:F1} | {5:F1} | {6:F1} | {7:F1}-{8:F1} | {9} | {10} |' -f $x[0].N, $x[0].Op, $c, $x.Count, (Get-Median ($x | ForEach-Object { $_.Med })), (Get-Median $p), (Get-Median ($x | ForEach-Object { $_.Max })), ($p | Measure-Object -Minimum).Minimum, ($p | Measure-Object -Maximum).Maximum, $settleText, $memText))
+            [void]$sb.AppendLine(('| {0} | {1} | {2} | {3} | {4:F1} | {5:F1} | {6:F1} | {7:F1}-{8:F1} | {9} | {10} | {11} |' -f $x[0].N, $x[0].Op, $c, $x.Count, (Get-Median ($x | ForEach-Object { $_.Med })), (Get-Median $p), (Get-Median ($x | ForEach-Object { $_.Max })), ($p | Measure-Object -Minimum).Minimum, ($p | Measure-Object -Maximum).Maximum, $settleText, $memText, $opText))
         }
     }
     [void]$sb.AppendLine('')
@@ -370,7 +392,7 @@ function Invoke-Run
             # LoadProbe waits on these gate files (written by a profiler driver in profiled runs).
             [IO.File]::WriteAllText((Join-Path $dir 'go'), '')
             [IO.File]::WriteAllText((Join-Path $dir 'done'), '')
-            $exe = Join-Path $Root "lp-$($s.Commit)\bin\Release\net8.0-windows\LoadProbe.exe"
+            $exe = if ($ScenarioOps -contains $s.Op) { Join-Path $Root "sp-$($s.Commit)\bin\Release\net8.0-windows\FastNodes.LoadProbe.exe" } else { Join-Path $Root "lp-$($s.Commit)\bin\Release\net8.0-windows\LoadProbe.exe" }
             $state.currentStep = $s.Key
             $child = Start-Process $exe -ArgumentList "`"$dir`" 0 pace - $($s.N) 4 $($s.Op)" -PassThru
             [BenchJob]::Assign($child.Handle)
@@ -399,7 +421,7 @@ function Invoke-Run
             }
             else
             {
-                $err = if (Test-Path $log) { (Get-Content $log | Select-String 'ERROR' | Select-Object -First 1) } else { 'no interact.log' }
+                $err = if (Test-Path $log) { (Get-Content $log | Select-String 'ERROR|UNSUPPORTED' | Select-Object -First 1) } else { 'no interact.log' }
                 $text = "FAIL exit=$($child.ExitCode) $err"
             }
             Write-Atomic $result $text
@@ -434,8 +456,39 @@ function Invoke-Run
     }
 }
 
+function Invoke-Build
+{
+    $repo = Split-Path $PSScriptRoot -Parent
+    $probe = Join-Path $repo 'bench\FastNodes.LoadProbe'
+    foreach ($c in $Commits)
+    {
+        $src = Join-Path $Root "src-$c"
+        $out = Join-Path $Root "sp-$c"
+        if (-not (Test-Path $src))
+        {
+            # git archive to a file: piping its binary output through PowerShell corrupts it.
+            $tar = Join-Path $Root "src-$c.tar"
+            & git -C $repo archive -o $tar $c
+            New-Item -ItemType Directory $src -Force | Out-Null
+            & tar.exe -xf $tar -C $src
+            Remove-Item $tar
+        }
+        New-Item -ItemType Directory $out -Force | Out-Null
+        Copy-Item (Join-Path $probe '*.cs'), (Join-Path $probe '*.csproj') $out -Force
+        & dotnet build (Join-Path $out 'FastNodes.LoadProbe.csproj') -c Release -nologo -v q "/p:Tree=$src"
+        if ($LASTEXITCODE -ne 0)
+        {
+            throw "probe build failed for $c"
+        }
+    }
+}
+
 switch ($PSCmdlet.ParameterSetName)
 {
+    'Build'
+    {
+        Invoke-Build
+    }
     'Status'
     {
         Invoke-Status
