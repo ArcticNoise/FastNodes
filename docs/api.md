@@ -458,7 +458,7 @@ was hit; convert a screen point with `view.HitTest` when you need the items.
 
 ## Reroute pins
 
-A reroute pin is an ordinary node item that implements the empty marker interface `IRerouteNode`, with one input and one
+A reroute pin is an ordinary node item that implements `IRerouteNode` (one member, `Angle`), with one input and one
 output. Because it is your own view-model node, it saves, copies and pastes with the rest of your graph and drags like any node.
 
 Template it as a mini node: a body with a background (so the whole body hit-tests and drags), a real input `Socket` on its
@@ -472,6 +472,16 @@ Playground pin is 28 x 16 (`RerouteNode.Width/Height`) with 10 px sockets.
 | `InsertReroute(object connectionItem, Point world)` | The same from code. Returns false when the command did not run. |
 | `RerouteRequest` | `Connection`, `Source`, `Target`, `SourceNode`, `TargetNode`, `WorldPoint`, `WorldPoints` (pin centres source → target; one for a double-click, a chain from auto-layout). |
 | `UndoBatch.InsertReroute` | The batch name for both. |
+| `IRerouteNode.Angle` | Clockwise degrees, 0 = input left, output right. Store it in your view model (it is part of your saved graph) and raise `PropertyChanged`. |
+| `NodeGraphCommands.RotateClockwise` / `RotateCounterClockwise` | Ctrl+R / Ctrl+Shift+R: turn the selected pins 15°. Disabled without a selected pin. |
+| `RotateReroutes(int steps)` / `RotateReroute(IRerouteNode pin, int steps)` | The same from code (positive = clockwise); the second turns the selection when `pin` is in it. |
+| Shift+wheel over a pin | Wheel down = clockwise; turns the selection when the pin is selected. |
+| `UndoBatch.RotateReroute` | The batch name for rotation; undo restores the angles you captured. |
+| `FastNodes.Core.RerouteRotation` | `StepDegrees` (15), `Rotate(angle, steps)` (snaps to the step grid, wraps to [0, 360)), `OutputHeading(angle)`. |
+
+To rotate, put `RenderTransformOrigin="0.5,0.5"` and a `RotateTransform` bound to `Angle` on the template root. The editor
+re-reads the socket centres through that transform after `Angle` changes, and wires leave the output along the angle and
+enter the input against it (`Graph.SetSocketHeading`, `CubicBezier.Connection(source, sourceHeading, target, targetHeading, …)`).
 
 Your command adds one pin per entry in `WorldPoints`, removes `Connection` and chains `Source → pin 1 → … → pin n → Target`.
 

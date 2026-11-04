@@ -17,6 +17,11 @@ namespace FastNodes.Playground
 
         public const double Height = 16;
 
+        private double _angle;
+
+        /// <summary>Clockwise degrees; the template rotates around the body centre and the editor turns the sockets with it.</summary>
+        public double Angle { get => _angle; set => Set(ref _angle, value); }
+
         public SocketViewModel Input { get; }
 
         public SocketViewModel Output { get; }

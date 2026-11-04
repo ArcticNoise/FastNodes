@@ -85,7 +85,10 @@
         <!-- Reroute pin: a mini node. The whole body drags it; the real input socket sits on its left edge and the real
              output socket on its right, so wires attach to (and can be dragged from) them like any other socket. -->
         <DataTemplate DataType="{x:Type pg:RerouteNode}">
-            <Grid Width="28" Height="16" Background="Transparent">
+            <Grid Width="28" Height="16" Background="Transparent" RenderTransformOrigin="0.5,0.5">
+                <Grid.RenderTransform>
+                    <RotateTransform Angle="{Binding Angle}" />
+                </Grid.RenderTransform>
                 <Border Margin="4,1" CornerRadius="5" Background="#FF2A2E35" BorderBrush="{Binding Input.Brush}" BorderThickness="1.5" />
                 <fn:Socket Item="{Binding Input}" Direction="Input" BorderBrush="{Binding Input.Brush}" Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-5,0,0,0" />
                 <fn:Socket Item="{Binding Output}" Direction="Output" BorderBrush="{Binding Output.Brush}" Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-5,0" />

@@ -381,6 +381,10 @@ namespace FastNodes.Playground
                 foreach (var n in level.Nodes)
                 {
                     s.Positions.Add((n, n.Position));
+                    if (n is RerouteNode pin)
+                    {
+                        s.PinAngles.Add((pin, pin.Angle));
+                    }
                     if (n is SubgraphNode sg)
                     {
                         s.Subgraphs.Add((sg, sg.Inputs.ToArray(), sg.Outputs.ToArray(), sg.Ports.ToArray()));
@@ -412,6 +416,10 @@ namespace FastNodes.Playground
             foreach (var (n, p) in s.Positions)
             {
                 n.Position = p;
+            }
+            foreach (var (pin, a) in s.PinAngles)
+            {
+                pin.Angle = a;
             }
             foreach (var (level, ties) in s.Ties)
             {
@@ -466,6 +474,8 @@ namespace FastNodes.Playground
             public List<(GraphLevel Level, NodeViewModel[] Nodes, ConnectionViewModel[] Connections)> Levels { get; } = new();
 
             public List<(NodeViewModel Node, Point Position)> Positions { get; } = new();
+
+            public List<(RerouteNode Pin, double Angle)> PinAngles { get; } = new();
 
             public List<(GraphLevel Level, ZipTie[] Ties)> Ties { get; } = new();
 

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Windows.Threading;
 using System.Windows;
 using System.Windows.Input;
 using FastNodes.Core;
@@ -76,6 +77,95 @@ namespace FastNodes
         }
 
         private bool IsReroute(NodeId id) => RecOf(id)?.Item is IRerouteNode;
+
+        /// <summary>The selected reroute pins, in selection order.</summary>
+        internal List<IRerouteNode> SelectedReroutes()
+        {
+            var list = new List<IRerouteNode>();
+            foreach (var id in _ctl.SelectedNodes)
+            {
+                if (RecOf(id)?.Item is IRerouteNode pin)
+                {
+                    list.Add(pin);
+                }
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// Turns the selected reroute pins by <paramref name="steps"/> × 15° (positive = clockwise) in one
+        /// <see cref="UndoBatch.RotateReroute"/> batch. False when no pin is selected.
+        /// </summary>
+        public bool RotateReroutes(int steps) => RotatePins(SelectedReroutes(), steps);
+
+        /// <summary>
+        /// Turns <paramref name="pin"/> by <paramref name="steps"/> × 15°; when it is selected, all selected pins turn with it.
+        /// </summary>
+        public bool RotateReroute(IRerouteNode pin, int steps)
+        {
+            var selected = SelectedReroutes();
+            return RotatePins(selected.Contains(pin) ? selected : new List<IRerouteNode> { pin }, steps);
+        }
+
+        private bool RotatePins(List<IRerouteNode> pins, int steps)
+        {
+            if (pins.Count == 0 || steps == 0)
+            {
+                return false;
+            }
+            return InGesture(UndoBatch.RotateReroute, () =>
+            {
+                EnsureBatch();
+                foreach (var pin in pins)
+                {
+                    pin.Angle = RerouteRotation.Rotate(pin.Angle, steps);
+                }
+                return true;
+            });
+        }
+
+        /// <summary>Shift+wheel over a pin turns it (and the other selected pins, when it is selected): wheel down clockwise.</summary>
+        private bool TryWheelRotate(Point screen, int delta)
+        {
+            var hit = _ctl.HitTest(screen.ToVec());
+            if (hit.Kind != EHitKind.Node || RecOf(hit.Node)?.Item is not IRerouteNode pin)
+            {
+                return false;
+            }
+            var pins = System.Linq.Enumerable.Contains(_ctl.SelectedNodes, hit.Node) ? SelectedReroutes() : new List<IRerouteNode> { pin };
+            RotatePins(pins, delta < 0 ? 1 : -1);
+            return true;
+        }
+
+        /// <summary>A pin's wires leave along its rotated edges: output along the angle, input against it.</summary>
+        private void ApplyRerouteHeading(SocketId id, object? nodeItem)
+        {
+            if (nodeItem is not IRerouteNode pin)
+            {
+                return;
+            }
+            var h = RerouteRotation.OutputHeading(pin.Angle);
+            _graph.SetSocketHeading(id, _graph.GetSocketDirection(id) == ESocketDirection.Input ? new Vec(-h.X, -h.Y) : h);
+        }
+
+        /// <summary>After the template's RotateTransform took the new angle, re-anchor the pin's sockets and turn their headings.</summary>
+        private void OnRerouteAngleChanged(NodeRec r)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Render, new System.Action(() =>
+            {
+                var c = r.C;
+                if (c == null)
+                {
+                    return;
+                }
+                foreach (var s in c.Sockets)
+                {
+                    UpdateSocketAnchor(c, s);
+                }
+                MarkAllConnectionsDirty();
+                Schedule();
+            }));
+        }
 
         /// <summary>Joins what fed deleted reroute pins to what they fed. Call after the nodes were deleted, inside the batch.</summary>
         private void BypassReroutes(List<(SocketId Source, SocketId Target)> plan)

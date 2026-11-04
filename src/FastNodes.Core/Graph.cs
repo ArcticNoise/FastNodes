@@ -23,6 +23,7 @@ namespace FastNodes.Core
             public ESocketDirection Direction;
             public Vec Offset;
             public double Radius;
+            public Vec Heading;
             public List<int> Connections;
         }
 
@@ -252,6 +253,32 @@ namespace FastNodes.Core
         public void SetSocketDirection(SocketId socket, ESocketDirection direction) => _sockets[socket.Value].Direction = direction;
 
         public ESocketDirection GetSocketDirection(SocketId socket) => _sockets[socket.Value].Direction;
+
+        /// <summary>
+        /// The unit direction a wire leaves <paramref name="socket"/> in, pointing away from its node. <see cref="Vec.Zero"/>
+        /// (the default) means the usual: outputs to the right, inputs to the left. A rotated reroute pin sets it.
+        /// </summary>
+        public void SetSocketHeading(SocketId socket, Vec heading)
+        {
+            ref SocketRec s = ref _sockets[socket.Value];
+            if (s.Heading == heading)
+            {
+                return;
+            }
+            s.Heading = heading;
+            if (s.Connections.Count == 0)
+            {
+                return;
+            }
+            for (int i = 0; i < s.Connections.Count; i++)
+            {
+                RecomputeCurve(s.Connections[i]);
+            }
+            ConnectionVersion++;
+        }
+
+        /// <summary>The heading set with <see cref="SetSocketHeading"/>, or <see cref="Vec.Zero"/> for the default.</summary>
+        public Vec GetSocketHeading(SocketId socket) => _sockets[socket.Value].Heading;
 
         public NodeId GetSocketNode(SocketId socket) => new NodeId(_sockets[socket.Value].Node);
 
@@ -510,7 +537,7 @@ namespace FastNodes.Core
             ref ConnRec rec = ref _conns[c];
             Vec a = GetSocketPosition(new SocketId(rec.Source));
             Vec b = GetSocketPosition(new SocketId(rec.Target));
-            rec.Curve = CubicBezier.Connection(a, b, _curvature);
+            rec.Curve = CubicBezier.Connection(a, _sockets[rec.Source].Heading, b, _sockets[rec.Target].Heading, _curvature);
             rec.Path = rec.Via != null ? WaypointPath.Build(a, b, rec.Via, _curvature) : _router?.Route(a, b);
             if (rec.Path != null && rec.Path.Length < 2)
             {

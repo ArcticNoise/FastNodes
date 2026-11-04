@@ -646,9 +646,11 @@ namespace FastNodes.Core
                 originIsInput = t == _origin;
             }
             Vec start = _graph.GetSocketPosition(_origin);
+            Vec oh = _graph.GetSocketHeading(_origin);
+            Vec eh = target.HasValue ? _graph.GetSocketHeading(target.Value) : Vec.Zero;
             CubicBezier curve = originIsInput
-                ? CubicBezier.Connection(end, start, _graph.Curvature)
-                : CubicBezier.Connection(start, end, _graph.Curvature);
+                ? CubicBezier.Connection(end, eh, start, oh, _graph.Curvature)
+                : CubicBezier.Connection(start, oh, end, eh, _graph.Curvature);
             _pending = new PendingConnection(_origin, target, verdict, curve);
             _host.OnPendingConnectionChanged(_pending);
         }

@@ -52,6 +52,14 @@ namespace FastNodes
         /// <summary>Adds an output to the subgraph being shown with <see cref="NodeGraphView.AddSubgraphPort"/>.</summary>
         public static readonly RoutedUICommand AddSubgraphOutput = new RoutedUICommand("Add subgraph output", nameof(AddSubgraphOutput), typeof(NodeGraphCommands));
 
+        /// <summary>Turns the selected reroute pins 15° clockwise with <see cref="NodeGraphView.RotateReroutes"/>. Ctrl+R.</summary>
+        public static readonly RoutedUICommand RotateClockwise = new RoutedUICommand(
+            "Rotate pin 15° clockwise", nameof(RotateClockwise), typeof(NodeGraphCommands), new InputGestureCollection { new KeyGesture(Key.R, ModifierKeys.Control) });
+
+        /// <summary>Turns the selected reroute pins 15° counter-clockwise. Ctrl+Shift+R.</summary>
+        public static readonly RoutedUICommand RotateCounterClockwise = new RoutedUICommand(
+            "Rotate pin 15° counter-clockwise", nameof(RotateCounterClockwise), typeof(NodeGraphCommands), new InputGestureCollection { new KeyGesture(Key.R, ModifierKeys.Control | ModifierKeys.Shift) });
+
         /// <summary>Clears the selection.</summary>
         public static readonly RoutedUICommand ClearSelection = new RoutedUICommand("Clear selection", nameof(ClearSelection), typeof(NodeGraphCommands));
     }

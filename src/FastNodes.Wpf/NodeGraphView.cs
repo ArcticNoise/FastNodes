@@ -1037,6 +1037,7 @@ namespace FastNodes
             Diagnostics.SocketAnchorUpdates++;
             Point center = s.TransformToAncestor(c).Transform(new Point(s.ActualWidth / 2, s.ActualHeight / 2));
             var id = s.Id.Value;
+            ApplyRerouteHeading(id, c.Id.HasValue ? RecOf(c.Id.Value)?.Item : null);
             if (_graph.ConnectionCountOf(id) == 0)
             {
                 _graph.SetSocketAnchor(id, center.ToVec(), Math.Max(s.ActualWidth, s.ActualHeight) / 2);
@@ -1630,6 +1631,11 @@ namespace FastNodes
             base.OnMouseWheel(e);
             if (e.Handled)
             {
+                return;
+            }
+            if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0 && TryWheelRotate(e.GetPosition(this), e.Delta))
+            {
+                e.Handled = true;
                 return;
             }
             _ctl.Wheel(e.GetPosition(this).ToVec(), e.Delta);

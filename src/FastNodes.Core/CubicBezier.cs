@@ -30,6 +30,24 @@ namespace FastNodes.Core
             return new CubicBezier(source, new Vec(source.X + d, source.Y), new Vec(target.X - d, target.Y), target);
         }
 
+        /// <summary>
+        /// Curve leaving <paramref name="source"/> along <paramref name="sourceHeading"/> and entering <paramref name="target"/>
+        /// against <paramref name="targetHeading"/> (the direction pointing away from the target's node). A zero heading is the
+        /// default (right for the source, left for the target); with both zero this is <see cref="Connection(Vec, Vec, double, double)"/>.
+        /// </summary>
+        public static CubicBezier Connection(Vec source, Vec sourceHeading, Vec target, Vec targetHeading, double curvature = 0.5, double minTangent = 40)
+        {
+            if (sourceHeading == Vec.Zero && targetHeading == Vec.Zero)
+            {
+                return Connection(source, target, curvature, minTangent);
+            }
+            Vec sh = sourceHeading == Vec.Zero ? new Vec(1, 0) : sourceHeading;
+            Vec th = targetHeading == Vec.Zero ? new Vec(-1, 0) : targetHeading;
+            double dx = target.X - source.X, dy = target.Y - source.Y;
+            double d = Math.Max(Math.Sqrt(dx * dx + dy * dy) * curvature, minTangent);
+            return new CubicBezier(source, new Vec(source.X + sh.X * d, source.Y + sh.Y * d), new Vec(target.X + th.X * d, target.Y + th.Y * d), target);
+        }
+
         public Vec PointAt(double t)
         {
             double u = 1 - t;

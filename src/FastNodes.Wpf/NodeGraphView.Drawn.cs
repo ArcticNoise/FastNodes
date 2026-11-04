@@ -591,6 +591,10 @@ namespace FastNodes
                 // Any other change may add or drop sockets or resize the node, realized or not.
                 Redescribe(r);
             }
+            if (r.C != null && sender is IRerouteNode && (all || name == nameof(IRerouteNode.Angle)))
+            {
+                OnRerouteAngleChanged(r);
+            }
             if (r.C != null)
             {
                 return; // a container binds it

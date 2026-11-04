@@ -150,6 +150,11 @@ namespace FastNodes.Playground
             if (e.Hit.Node is NodeViewModel node)
             {
                 menu.Items.Add(Item("Center on " + node.Title, () => _editor.CenterOn(node)));
+                if (node is RerouteNode pin)
+                {
+                    menu.Items.Add(Item("Rotate 15° clockwise\tCtrl+R", () => _editor.RotateReroute(pin, 1)));
+                    menu.Items.Add(Item("Rotate 15° counter-clockwise\tCtrl+Shift+R", () => _editor.RotateReroute(pin, -1)));
+                }
                 if (_editor.DataContext is MainViewModel vm)
                 {
                     menu.Items.Add(Item("Delete", () => vm.DeleteNodesCommand.Execute(new[] { node })));

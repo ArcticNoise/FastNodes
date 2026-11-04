@@ -24,6 +24,8 @@ namespace FastNodes
             Bind(t, NodeGraphCommands.ExitSubgraph, (v, _) => v.ExitSubgraph(), (v, _) => v.CanEditSubgraphs());
             Bind(t, NodeGraphCommands.AddSubgraphInput, (v, _) => v.AddSubgraphPort(ESocketDirection.Input), (v, _) => v.CanEditSubgraphs());
             Bind(t, NodeGraphCommands.AddSubgraphOutput, (v, _) => v.AddSubgraphPort(ESocketDirection.Output), (v, _) => v.CanEditSubgraphs());
+            Bind(t, NodeGraphCommands.RotateClockwise, (v, _) => v.RotateReroutes(1), (v, _) => v.SelectedReroutes().Count > 0);
+            Bind(t, NodeGraphCommands.RotateCounterClockwise, (v, _) => v.RotateReroutes(-1), (v, _) => v.SelectedReroutes().Count > 0);
             Bind(t, ApplicationCommands.Copy, (v, _) => v.RunCopy(), (v, _) => v.CanCopy(v.CopyCommand));
             Bind(t, ApplicationCommands.Cut, (v, _) => v.RunCut(), (v, _) => v.CanCopy(v.CutCommand));
             Bind(t, NodeGraphCommands.Duplicate, (v, _) => v.ForwardInBatch(UndoBatch.Duplicate, v.DuplicateCommand, v.SelectionParameter()), (v, _) => v.CanForwardSelection(v.DuplicateCommand));

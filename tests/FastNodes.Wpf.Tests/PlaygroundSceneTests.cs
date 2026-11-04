@@ -122,6 +122,36 @@ namespace FastNodes.Wpf.Tests
             Assert.Same(pin.Output, editor.HitTest(editor.WorldToScreen(output)).Socket);
         });
 
+        [Fact]
+        public void Rotating_a_pin_turns_its_sockets_and_round_trips_through_undo() => RunPlayground(w =>
+        {
+            var editor = (NodeGraphView)w.FindName("Editor");
+            var pin = Pin(w, editor);
+            var c = new Point(pin.Position.X + RerouteNode.Width / 2, pin.Position.Y + RerouteNode.Height / 2);
+            Assert.True(editor.RotateReroute(pin, 6));
+            Settle(w);
+            Assert.Equal(90, pin.Angle);
+            // Clockwise 90°: input on top, output at the bottom of the body centre.
+            var input = editor.GetSocketPosition(pin.Input)!.Value;
+            var output = editor.GetSocketPosition(pin.Output)!.Value;
+            Assert.Equal(c.X, input.X, 1);
+            Assert.Equal(c.Y - RerouteNode.Width / 2, input.Y, 1);
+            Assert.Equal(c.X, output.X, 1);
+            Assert.Equal(c.Y + RerouteNode.Width / 2, output.Y, 1);
+            Assert.True(editor.RotateReroute(pin, -7));
+            Assert.Equal(345, pin.Angle);
+            editor.UndoCommand!.Execute(null);
+            Settle(w);
+            Assert.Equal(90, pin.Angle);
+            editor.UndoCommand!.Execute(null);
+            Settle(w);
+            Assert.Equal(0, pin.Angle);
+            Assert.Equal(c.Y, editor.GetSocketPosition(pin.Output)!.Value.Y, 1);
+            editor.RedoCommand!.Execute(null);
+            Settle(w);
+            Assert.Equal(90, pin.Angle);
+        });
+
         private static T Find<T>(DependencyObject root, string content) where T : ContentControl =>
             Walk(root).OfType<T>().First(c => Equals(c.Content, content));
 
