@@ -34,7 +34,7 @@ namespace FastNodes
                 top = System.Math.Min(top, b.Y);
             }
             var at = LayeredLayout.Arrange(sizes, LayoutEdges(ids, index), options);
-            var sink = UndoSink;
+            var sink = ActiveUndoSink;
             bool batch = sink != null && !_batchOpen && !_moveBatchOpen;
             if (batch)
             {

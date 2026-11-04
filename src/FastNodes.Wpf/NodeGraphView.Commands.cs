@@ -28,21 +28,22 @@ namespace FastNodes
             Bind(t, ApplicationCommands.Cut, (v, _) => v.RunCut(), (v, _) => v.CanCopy(v.CutCommand));
             Bind(t, NodeGraphCommands.Duplicate, (v, _) => v.ForwardInBatch(UndoBatch.Duplicate, v.DuplicateCommand, v.SelectionParameter()), (v, _) => v.CanForwardSelection(v.DuplicateCommand));
             Bind(t, ApplicationCommands.Paste, (v, p) => v.RunPaste(v.PastePoint(p)), (v, p) => v.PasteRequested != null || v.CanForward(v.PasteCommand, v.PastePoint(p)));
-            Bind(t, ApplicationCommands.Undo, (v, p) => v.Forward(v.UndoCommand, p), (v, p) => v.CanForward(v.UndoCommand, p));
-            Bind(t, ApplicationCommands.Redo, (v, p) => v.Forward(v.RedoCommand, p), (v, p) => v.CanForward(v.RedoCommand, p));
+            Bind(t, ApplicationCommands.Undo, (v, p) => v.Forward(v.UndoCommand, p), (v, p) => v.CanForward(v.UndoCommand, p), v => v.IsUndoEnabled);
+            Bind(t, ApplicationCommands.Redo, (v, p) => v.Forward(v.RedoCommand, p), (v, p) => v.CanForward(v.RedoCommand, p), v => v.IsUndoEnabled);
         }
 
         private delegate void Run(NodeGraphView view, object? parameter);
 
         private delegate bool Can(NodeGraphView view, object? parameter);
 
-        private static void Bind(System.Type type, ICommand command, Run run, Can can)
+        /// <summary>Binds <paramref name="command"/> on the class. While <paramref name="owns"/> is false the view leaves it unhandled, so it routes on to the host.</summary>
+        private static void Bind(System.Type type, ICommand command, Run run, Can can, System.Func<NodeGraphView, bool>? owns = null)
         {
             CommandManager.RegisterClassCommandBinding(type, new CommandBinding(
                 command,
                 (s, e) =>
                 {
-                    if (s is NodeGraphView v)
+                    if (s is NodeGraphView v && (owns == null || owns(v)))
                     {
                         run(v, e.Parameter);
                         e.Handled = true;
@@ -50,7 +51,7 @@ namespace FastNodes
                 },
                 (s, e) =>
                 {
-                    if (s is NodeGraphView v)
+                    if (s is NodeGraphView v && (owns == null || owns(v)))
                     {
                         e.CanExecute = can(v, e.Parameter);
                         e.Handled = true;

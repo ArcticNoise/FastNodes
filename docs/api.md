@@ -174,6 +174,11 @@ public sealed class UndoLog : IEditorUndoSink
 
 Ctrl+Z and Ctrl+Y run `UndoCommand` and `RedoCommand` with the routed command's parameter.
 
+
+### Turning undo off
+
+`IsUndoEnabled` (DP, default `true`). When `false` the view opens no `UndoSink` batches and leaves `ApplicationCommands.Undo`/`Redo` (Ctrl+Z, Ctrl+Y) unhandled, so they route on to the host's own bindings; `UndoCommand`/`RedoCommand` are not called. Every event and command (`NodesMoved`, `DisconnectCommand`, ...) still fires. A batch already open when it is switched off is still closed on the sink that opened it. The library records no history itself; undo always lives in the view model.
+
 ## Hit testing and queries
 
 ```csharp

@@ -13,6 +13,9 @@ namespace FastNodes
         private string? _gesture;
         private bool _batchOpen;
         private bool _moveBatchOpen;
+        // The sinks the open batches began on, so turning IsUndoEnabled off or swapping UndoSink mid-gesture still closes them.
+        private IEditorUndoSink? _batchSink;
+        private IEditorUndoSink? _moveBatchSink;
 
         /// <summary>A node item joined <see cref="System.Windows.Controls.ItemsControl.ItemsSource"/>.</summary>
         public event EventHandler<GraphItemEventArgs>? NodeAdded;
@@ -53,6 +56,21 @@ namespace FastNodes
             nameof(UndoSink), typeof(IEditorUndoSink), typeof(NodeGraphView), new PropertyMetadata(null));
 
         /// <summary>Receives the begin and end of every gesture that changes the view model, to group it into one undo step.</summary>
+        public static readonly DependencyProperty IsUndoEnabledProperty = DependencyProperty.Register(
+            nameof(IsUndoEnabled), typeof(bool), typeof(NodeGraphView), new PropertyMetadata(true, (d, _) => System.Windows.Input.CommandManager.InvalidateRequerySuggested()));
+
+        /// <summary>
+        /// When false the view opens no batches on <see cref="UndoSink"/> and does not handle Undo/Redo (Ctrl+Z, Ctrl+Y),
+        /// so the keys bubble to the host's own undo system. Events still fire. Default true.
+        /// </summary>
+        public bool IsUndoEnabled
+        {
+            get => (bool)GetValue(IsUndoEnabledProperty);
+            set => SetValue(IsUndoEnabledProperty, value);
+        }
+
+        private IEditorUndoSink? ActiveUndoSink => IsUndoEnabled ? UndoSink : null;
+
         public IEditorUndoSink? UndoSink
         {
             get => (IEditorUndoSink?)GetValue(UndoSinkProperty);
@@ -188,10 +206,11 @@ namespace FastNodes
 
         private void OnDragStartedCore(IReadOnlyList<NodeId> nodes, IReadOnlyList<Vec> from)
         {
-            var sink = UndoSink;
+            var sink = ActiveUndoSink;
             if (sink != null && !_moveBatchOpen)
             {
                 _moveBatchOpen = true;
+                _moveBatchSink = sink;
                 sink.BeginBatch(UndoBatch.Move);
             }
             var handler = DragStarted;
@@ -222,7 +241,9 @@ namespace FastNodes
             if (_moveBatchOpen)
             {
                 _moveBatchOpen = false;
-                UndoSink?.EndBatch();
+                var open = _moveBatchSink;
+                _moveBatchSink = null;
+                open?.EndBatch();
             }
         }
 
@@ -265,7 +286,9 @@ namespace FastNodes
                 if (outer == null && _batchOpen)
                 {
                     _batchOpen = false;
-                    UndoSink?.EndBatch();
+                    var open = _batchSink;
+                    _batchSink = null;
+                    open?.EndBatch();
                 }
             }
         }
@@ -277,10 +300,11 @@ namespace FastNodes
             {
                 return;
             }
-            var sink = UndoSink;
+            var sink = ActiveUndoSink;
             if (sink != null)
             {
                 _batchOpen = true;
+                _batchSink = sink;
                 sink.BeginBatch(_gesture ?? UndoBatch.Delete);
             }
         }

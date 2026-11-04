@@ -175,7 +175,7 @@ namespace FastNodes
 
         private void InSubgraphBatch(string name, Action change)
         {
-            var sink = UndoSink;
+            var sink = ActiveUndoSink;
             bool batch = sink != null && !_batchOpen && !_moveBatchOpen;
             if (batch)
             {
