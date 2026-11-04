@@ -5,7 +5,7 @@ using System.Windows;
 
 namespace FastNodes.Wpf.Tests
 {
-    public sealed class TNode : INotifyPropertyChanged
+    public class TNode : INotifyPropertyChanged
     {
         private Point _position;
         private bool _isSelected;

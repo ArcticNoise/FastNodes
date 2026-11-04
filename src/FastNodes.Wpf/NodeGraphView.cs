@@ -1455,8 +1455,11 @@ namespace FastNodes
             }
             if (items.Count > 0 && cmd.CanExecute(items))
             {
+                // Planned before the delete, while the pins' wires are still known.
+                var bypass = RerouteBypass.Plan(_graph, nodes, IsReroute);
                 EnsureBatch();
                 cmd.Execute(items);
+                BypassReroutes(bypass);
             }
         }
 
@@ -1531,6 +1534,12 @@ namespace FastNodes
                 Focus();
             }
             var mods = Conv.Modifiers();
+            if (button == EPointerButton.Left && e.ClickCount == 2 && mods == EInputModifiers.None && !_activeButton.HasValue && TryInsertRerouteAt(_lastPointer))
+            {
+                e.Handled = true;
+                AfterGesture();
+                return;
+            }
             if (TryPressGroup(_lastPointer, button.Value) || InGesture(UndoBatch.Disconnect, () => _ctl.PointerDown(_lastPointer.ToVec(), button.Value, mods)))
             {
                 e.Handled = true;

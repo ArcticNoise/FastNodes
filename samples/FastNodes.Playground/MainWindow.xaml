@@ -82,6 +82,14 @@
                 <TextBlock Text="{Binding Inner.Nodes.Count, StringFormat='{}{0} inner nodes, Ctrl+Enter to open'}" Foreground="{StaticResource Muted}" Margin="4" />
             </ContentControl>
         </DataTemplate>
+        <!-- Reroute pin: a small dot with its input on the left edge and its output on the right. -->
+        <DataTemplate DataType="{x:Type pg:RerouteNode}">
+            <Grid Width="16" Height="16">
+                <Ellipse Fill="#FF3A3F47" Stroke="{Binding Input.Brush}" StrokeThickness="2" />
+                <fn:Socket Item="{Binding Input}" Direction="Input" BorderBrush="{Binding Input.Brush}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-7,0,0,0" Opacity="0" />
+                <fn:Socket Item="{Binding Output}" Direction="Output" BorderBrush="{Binding Output.Brush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-7,0" Opacity="0" />
+            </Grid>
+        </DataTemplate>
         <DataTemplate DataType="{x:Type pg:BoundaryNode}">
             <ContentControl Template="{StaticResource NodeShell}" Background="#FF55606E" Focusable="False">
                 <FrameworkElement Width="40" />
@@ -145,6 +153,7 @@
             <Button Content="+ Out" ToolTip="Add an output socket to the subgraph being shown" Command="fn:NodeGraphCommands.AddSubgraphOutput" CommandTarget="{Binding ElementName=Editor}" />
             <TextBlock x:Name="Breadcrumb" Text="{Binding Breadcrumb}" Foreground="{StaticResource Text}" VerticalAlignment="Center" Margin="8,0" />
             <TextBlock Text="Cut wires: Ctrl+Alt+left drag" ToolTip="Draw a line with Ctrl+Alt held and the left button; every wire it crosses is disconnected as one undo step. Alt+click a socket to disconnect all of its wires." Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0" />
+            <TextBlock Text="Reroute: double-click a wire" ToolTip="Double-click a wire to put a reroute pin on it; drag the pin like a node. Deleting a pin reconnects its wires." Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0" />
             <CheckBox Content="Undo" ToolTip="NodeGraphView.IsUndoEnabled: off = no undo batches, Ctrl+Z/Ctrl+Y left to the host" IsChecked="{Binding IsUndoEnabled, ElementName=Editor}" VerticalAlignment="Center" Margin="12,0,0,0" />
             <TextBlock Text="Demos:" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0" />
             <CheckBox Content="Events" Tag="Events" Checked="OnDemo" Unchecked="OnDemo" />

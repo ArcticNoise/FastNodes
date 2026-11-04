@@ -33,6 +33,7 @@ namespace FastNodes.Playground
             ConnectCommand = new RelayCommand(p => Connect((ConnectionRequest)p!), p => CanConnect(p as ConnectionRequest));
             DisconnectCommand = new RelayCommand(p => Current.Connections.Remove((ConnectionViewModel)p!), p => p is ConnectionViewModel);
             DeleteNodesCommand = new RelayCommand(p => DeleteNodes(((IEnumerable)p!).Cast<NodeViewModel>().ToList()), p => p is IEnumerable);
+            InsertRerouteCommand = new RelayCommand(p => InsertReroute((RerouteRequest)p!), p => p is RerouteRequest { Source: SocketViewModel });
             UndoCommand = new RelayCommand(_ => Step(_undo, _redo), _ => _undo.Count > 0 && _pending == null);
             RedoCommand = new RelayCommand(_ => Step(_redo, _undo), _ => _redo.Count > 0 && _pending == null);
             ExitToCommand = new RelayCommand(p => ExitTo(Convert.ToInt32(p, CultureInfo.InvariantCulture)));
@@ -43,6 +44,9 @@ namespace FastNodes.Playground
         public ICommand DisconnectCommand { get; }
 
         public ICommand DeleteNodesCommand { get; }
+
+        /// <summary>Double-clicking a wire puts a <see cref="RerouteNode"/> on it.</summary>
+        public ICommand InsertRerouteCommand { get; }
 
         public ICommand UndoCommand { get; }
 
@@ -286,6 +290,19 @@ namespace FastNodes.Playground
                 level.Connections.Remove(old);
             }
             level.Connections.Add(new ConnectionViewModel(source, target));
+        }
+
+        private void InsertReroute(RerouteRequest r)
+        {
+            var source = (SocketViewModel)r.Source;
+            var target = (SocketViewModel)r.Target;
+            var level = Current;
+            // The pin is about 16 units across; center it on the click.
+            var pin = new RerouteNode(source.Type, new Point(r.WorldPoint.X - 8, r.WorldPoint.Y - 8));
+            level.Nodes.Add(pin);
+            level.Connections.Remove((ConnectionViewModel)r.Connection);
+            level.Connections.Add(new ConnectionViewModel(source, pin.Input));
+            level.Connections.Add(new ConnectionViewModel(pin.Output, target));
         }
 
         private void DeleteNodes(IReadOnlyCollection<NodeViewModel> nodes)

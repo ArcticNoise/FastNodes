@@ -1,0 +1,94 @@
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Input;
+using FastNodes.Core;
+
+namespace FastNodes
+{
+    public partial class NodeGraphView
+    {
+        public static readonly DependencyProperty InsertRerouteCommandProperty = DependencyProperty.Register(
+            nameof(InsertRerouteCommand), typeof(ICommand), typeof(NodeGraphView), new PropertyMetadata(null));
+
+        /// <summary>
+        /// Runs with a <see cref="RerouteRequest"/> when a wire is double-clicked or <see cref="InsertReroute"/> is called, in one
+        /// <see cref="UndoBatch.InsertReroute"/> batch. Null turns wire double-click off.
+        /// </summary>
+        public ICommand? InsertRerouteCommand
+        {
+            get => (ICommand?)GetValue(InsertRerouteCommandProperty);
+            set => SetValue(InsertRerouteCommandProperty, value);
+        }
+
+        /// <summary>Asks <see cref="InsertRerouteCommand"/> to split <paramref name="connectionItem"/> at <paramref name="worldPoint"/>. False when it did not run.</summary>
+        public bool InsertReroute(object connectionItem, Point worldPoint)
+        {
+            if (connectionItem == null || !_connByItem.TryGetValue(connectionItem, out var id) || !_graph.Contains(id))
+            {
+                return false;
+            }
+            return InsertRerouteAt(id, worldPoint);
+        }
+
+        private bool InsertRerouteAt(ConnectionId id, Point worldPoint)
+        {
+            var cmd = InsertRerouteCommand;
+            var item = id.Value < _connItems.Count ? _connItems[id.Value] : null;
+            var s = _graph.GetSource(id);
+            var t = _graph.GetTarget(id);
+            object? source = s.Value < _socketItems.Count ? _socketItems[s.Value] : null;
+            object? target = t.Value < _socketItems.Count ? _socketItems[t.Value] : null;
+            if (cmd == null || item == null || source == null || target == null)
+            {
+                return false;
+            }
+            var req = new RerouteRequest(item, source, target, RecOf(_graph.GetSocketNode(s))?.Item, RecOf(_graph.GetSocketNode(t))?.Item, worldPoint);
+            if (!cmd.CanExecute(req))
+            {
+                return false;
+            }
+            return InGesture(UndoBatch.InsertReroute, () =>
+            {
+                EnsureBatch();
+                cmd.Execute(req);
+                return true;
+            });
+        }
+
+        /// <summary>A left double-click on a wire inserts a reroute pin there. True when it did.</summary>
+        private bool TryInsertRerouteAt(Point screen)
+        {
+            if (InsertRerouteCommand == null)
+            {
+                return false;
+            }
+            var hit = _ctl.HitTest(screen.ToVec());
+            if (hit.Kind != EHitKind.Connection)
+            {
+                return false;
+            }
+            return InsertRerouteAt(hit.Connection, _ctl.Viewport.ScreenToWorld(screen.ToVec()).ToPoint());
+        }
+
+        private bool IsReroute(NodeId id) => RecOf(id)?.Item is IRerouteNode;
+
+        /// <summary>Joins what fed deleted reroute pins to what they fed. Call after the nodes were deleted, inside the batch.</summary>
+        private void BypassReroutes(List<(SocketId Source, SocketId Target)> plan)
+        {
+            var cmd = ConnectCommand;
+            if (cmd == null)
+            {
+                return;
+            }
+            foreach (var (s, t) in plan)
+            {
+                var req = MakeRequest(s, t);
+                if (req != null && Validate(req).Allowed && cmd.CanExecute(req))
+                {
+                    EnsureBatch();
+                    cmd.Execute(req);
+                }
+            }
+        }
+    }
+}

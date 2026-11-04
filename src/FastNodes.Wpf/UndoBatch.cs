@@ -15,6 +15,9 @@ namespace FastNodes
         /// <summary>A cut line (Ctrl+Alt+left drag) or <see cref="NodeGraphView.CutConnections"/>: every connection it crossed.</summary>
         public const string CutWires = "CutWires";
 
+        /// <summary>A wire double-click or <see cref="NodeGraphView.InsertReroute"/>: the pin and its two wires.</summary>
+        public const string InsertReroute = "InsertReroute";
+
         /// <summary>The cut command.</summary>
         public const string Cut = "Cut";
 

@@ -20,6 +20,7 @@ namespace FastNodes.Playground
             Editor.ConnectCommand = _subgraphs.ConnectCommand;
             Editor.DisconnectCommand = _subgraphs.DisconnectCommand;
             Editor.DeleteNodesCommand = _subgraphs.DeleteNodesCommand;
+            Editor.InsertRerouteCommand = _subgraphs.InsertRerouteCommand;
             Editor.UndoCommand = _subgraphs.UndoCommand;
             Editor.RedoCommand = _subgraphs.RedoCommand;
             Breadcrumb.DataContext = _subgraphs;

@@ -456,6 +456,24 @@ view.InteractionTools.Add(new KnifeTool());
 and change the view model themselves. `HitResult` is a `FastNodes.Core` struct with `Kind` and the graph id of what
 was hit; convert a screen point with `view.HitTest` when you need the items.
 
+## Reroute pins
+
+A reroute pin is an ordinary node item that implements the empty marker interface `IRerouteNode`, with one input and one
+output. Because it is your own view-model node, it saves, copies and pastes with the rest of your graph and drags like any node.
+
+| Member | Meaning |
+|---|---|
+| `InsertRerouteCommand` (DP) | Runs with a `RerouteRequest` when a wire is double-clicked (left button, no modifiers). Null turns the gesture off. |
+| `InsertReroute(object connectionItem, Point world)` | The same from code. Returns false when the command did not run. |
+| `RerouteRequest` | `Connection`, `Source`, `Target`, `SourceNode`, `TargetNode`, `WorldPoint`. |
+| `UndoBatch.InsertReroute` | The batch name for both. |
+
+Your command adds the pin at `WorldPoint`, removes `Connection` and adds `Source → pin` and `pin → Target`.
+
+When pins are deleted (Delete key or `DeleteNodesCommand`), the editor plans the bypass first: every output that fed a chain
+of deleted pins is connected to every input that the chain fed. After `DeleteNodesCommand` runs, it sends those pairs to
+`ConnectCommand` (after `ConnectionValidator`) in the same undo batch. `FastNodes.Core.RerouteBypass.Plan` is the planner.
+
 ## Groups
 
 `GroupsSource` is a list of your group objects; `GroupDrawer` (`INodeGroupDrawer`) gives each one's world bounds and
