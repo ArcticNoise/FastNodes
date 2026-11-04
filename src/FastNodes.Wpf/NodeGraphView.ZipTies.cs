@@ -335,7 +335,7 @@ namespace FastNodes
                         touched.Add(c);
                     }
                 }
-                StaleTilesUnder(touched);
+                StaleCellsUnder(touched);
             }
             foreach (var old in _tied)
             {
@@ -349,7 +349,7 @@ namespace FastNodes
             _tied.UnionWith(via.Keys);
             if (touched != null)
             {
-                StaleTilesUnder(touched);
+                StaleCellsUnder(touched);
                 _drawnConnVersion = _graph.ConnectionVersion; // the stale tiles cover the whole change
                 _tileWork = true;
                 Schedule();

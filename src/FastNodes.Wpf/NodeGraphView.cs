@@ -1105,6 +1105,7 @@ namespace FastNodes
             if (local)
             {
                 _tileStale.UnionWith(_tileStaleOld);
+                _tileWhole.UnionWith(_tileStaleOld);
                 StaleTilesUnder(_graph.ConnectionsOfSocketRaw(id));
                 _drawnConnVersion = _graph.ConnectionVersion; // the stale tiles cover the whole change
                 _tileWork = true;

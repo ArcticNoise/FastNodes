@@ -36,6 +36,8 @@ namespace FastNodes
             public double SettledZoom;
             public readonly ContainerVisual Root = new ContainerVisual();
             public readonly Dictionary<TileKey, DrawingVisual> Tiles = new Dictionary<TileKey, DrawingVisual>();
+            /// <summary>Tiles redrawn in part: each one's patch over the cells it cut out of the tile (<see cref="TryPatchTile"/>).</summary>
+            public readonly Dictionary<TileKey, TilePatch> Patches = new Dictionary<TileKey, TilePatch>();
 
             /// <summary>
             /// Where the tile grid sits in world space. A select-all drag that rode the tiles moves every wire with them, so
@@ -225,12 +227,13 @@ namespace FastNodes
             }
             if (content || _tileCur == null)
             {
-                _tileStale.Clear();
+                ClearStale();
             }
             else if (_tileRefresh)
             {
                 ClearParkedTiles();
                 _tileStale.UnionWith(_tileCur.Tiles.Keys);
+                _tileWhole.UnionWith(_tileCur.Tiles.Keys);
             }
             _tileRefresh = false;
             double scale = TilePlan.ChooseScale(_tileCur?.Scale ?? 0, want, !ZoomSettling, building: _tilePrev != null);
@@ -260,7 +263,7 @@ namespace FastNodes
                         DropLevel(ref _tileCur);
                     }
                 }
-                _tileStale.Clear(); // the new level draws every tile fresh
+                ClearStale(); // the new level draws every tile fresh
                 var parked = TakeParked(scale);
                 if (parked != null)
                 {
@@ -336,7 +339,7 @@ namespace FastNodes
                     more = true;
                     continue;
                 }
-                int c = DrawTile(cur, k);
+                int c = TryPatchTile(cur, k, out int patched) ? patched : DrawTile(cur, k);
                 cost += c;
                 cur.DrawnConnections += c;
                 _tileFresh.Add(k);
@@ -355,9 +358,7 @@ namespace FastNodes
             }
             foreach (var k in _tileDrop)
             {
-                cur.Root.Children.Remove(cur.Tiles[k]);
-                cur.Tiles.Remove(k);
-                _tileStale.Remove(k);
+                RemoveTile(cur, k);
             }
 
             if (_tilePrev != null && Covers(cur, view))
@@ -416,6 +417,7 @@ namespace FastNodes
                     if (cur.Tiles.ContainsKey(k))
                     {
                         _tileStale.Add(k);
+                        _tileWhole.Add(k);
                     }
                 }
             }
@@ -437,6 +439,10 @@ namespace FastNodes
                     if (cur.Tiles.ContainsKey(k))
                     {
                         into.Add(k);
+                        if (into == _tileStale)
+                        {
+                            _tileWhole.Add(k);
+                        }
                     }
                 }
             }
@@ -516,7 +522,7 @@ namespace FastNodes
                 {
                     Diagnostics.StaticTilesRevealedUncached++;
                 }
-                kv.Value.Opacity = 1;
+                SetTileOpacity(level, kv.Key, 1);
             }
         }
 
@@ -536,9 +542,7 @@ namespace FastNodes
             }
             foreach (var k in _tileDrop)
             {
-                level.Root.Children.Remove(level.Tiles[k]);
-                level.Tiles.Remove(k);
-                _tileStale.Remove(k);
+                RemoveTile(level, k);
             }
         }
 
@@ -560,9 +564,9 @@ namespace FastNodes
                 return;
             }
             DropUncached(l);
-            foreach (var v in l.Tiles.Values)
+            foreach (var k in l.Tiles.Keys)
             {
-                v.Opacity = 1;
+                SetTileOpacity(l, k, 1);
             }
             l.Revealed = true;
             l.ParkedVersion = _graph.ConnectionVersion;
@@ -607,7 +611,7 @@ namespace FastNodes
             {
                 if (CoversBox(prev, level.WorldBox(kv.Key)))
                 {
-                    kv.Value.Opacity = HiddenOpacity(level, prev, !ZoomSettling);
+                    SetTileOpacity(level, kv.Key, HiddenOpacity(level, prev, !ZoomSettling));
                 }
             }
         }
@@ -787,11 +791,7 @@ namespace FastNodes
             {
                 visual.Opacity = HiddenOpacity(level, _tilePrev, !ZoomSettling);
             }
-            if (level.Tiles.TryGetValue(k, out var old))
-            {
-                level.Root.Children.Remove(old);
-            }
-            _tileStale.Remove(k);
+            RemoveTile(level, k);
             level.Tiles[k] = visual;
             level.Root.Children.Add(visual);
             return Math.Max(1, drawn);

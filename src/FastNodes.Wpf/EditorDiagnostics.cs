@@ -138,6 +138,8 @@ namespace FastNodes
 
         /// <summary>Static tiles rasterized (<see cref="EConnectionRenderFeatures.Tiles"/>), and the connections drawn into them.</summary>
         public long StaticTiles { get; internal set; }
+        /// <summary>Tiles redrawn only in their stale cells (a patch over the cells; the tile keeps its bitmap).</summary>
+        public long StaticTilePatches { get; internal set; }
         public long StaticTileConnections { get; internal set; }
 
         /// <summary>Tile renders that redrew for a content change, and tile levels started (a new scale or a content change).</summary>
@@ -179,7 +181,7 @@ namespace FastNodes
         {
             CanvasMeasures = CanvasArranges = DirectArranges = ContainerArranges = SocketAnchorUpdates = 0;
             SocketRegistrations = ContainersPrepared = NodesDerealized = NodeDraws = NodeSnapshots = EditorFrames = VisibilityChanges = CacheModeChanges = VisibleCacheModeChanges = NodesRealizedLate = 0;
-            CacheScaleRefreshes = GestureCacheRescales = NodeSharpEvents = NodeImageDraws = NodeOverviewSwitches = NodeSelectionDraws = ZIndexChanges = StaticRenders = StaticTiles = StaticTileConnections = LiveRenders = RigidRenders = RideTileFills = GridRenders = RigidMoves = StaticRides = StaticRebases = LocalMerges = StaticTilesRevealedUncached = 0;
+            CacheScaleRefreshes = GestureCacheRescales = NodeSharpEvents = NodeImageDraws = NodeOverviewSwitches = NodeSelectionDraws = ZIndexChanges = StaticRenders = StaticTiles = StaticTilePatches = StaticTileConnections = LiveRenders = RigidRenders = RideTileFills = GridRenders = RigidMoves = StaticRides = StaticRebases = LocalMerges = StaticTilesRevealedUncached = 0;
             CanvasMeasureMs = CanvasArrangeMs = SocketRegistrationMs = ContainerPrepareMs = NodeDrawMs = 0;
             EditorFrameMs = CullMs = LastNodeSharpMs = NodeSharpMaxMs = StaticRenderMs = LiveRenderMs = RigidRenderMs = 0;
             LastStaticDrawn = LastStaticCacheWidth = LastStaticCacheHeight = LastStaticGeometries = 0;
