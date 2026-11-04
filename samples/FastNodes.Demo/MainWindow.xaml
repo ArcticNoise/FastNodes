@@ -142,7 +142,7 @@
                        ConnectionsSource="{Binding Connections}"
                        ConnectionSourcePath="Source"
                        ConnectionTargetPath="Target"
-                       ConnectionStrokePath="Stroke"
+                       ConnectionStrokePath="Stroke" PendingConnectionStrokePath="Brush"
                        ConnectionThickness="2.5"
                        ConnectCommand="{Binding ConnectCommand}"
                        DisconnectCommand="{Binding DisconnectCommand}"

@@ -197,6 +197,41 @@ namespace FastNodes
             set => SetValue(PendingConnectionStrokeProperty, value);
         }
 
+        public static readonly DependencyProperty PendingConnectionStrokePathProperty = DependencyProperty.Register(
+            nameof(PendingConnectionStrokePath), typeof(string), typeof(NodeGraphView),
+            new PropertyMetadata(null, (d, e) => ((NodeGraphView)d).OnPendingStrokePathChanged()));
+
+        /// <summary>
+        /// Optional path from the dragged-from socket item to a <see cref="Brush"/> for the wire being dragged, so it has the
+        /// socket's colour before it connects. Falls back to <see cref="PendingConnectionStroke"/> when unset or not a brush.
+        /// </summary>
+        public string? PendingConnectionStrokePath
+        {
+            get => (string?)GetValue(PendingConnectionStrokePathProperty);
+            set => SetValue(PendingConnectionStrokePathProperty, value);
+        }
+
+        private MemberPath? _pendingStrokePath;
+
+        private void OnPendingStrokePathChanged()
+        {
+            _pendingStrokePath = string.IsNullOrWhiteSpace(PendingConnectionStrokePath) ? null : new MemberPath(PendingConnectionStrokePath!);
+            _overlayDirty = true;
+        }
+
+        /// <summary>The dragged wire's brush: the origin socket's brush through the path, else the fixed pending stroke.</summary>
+        private Brush? PendingStroke(PendingConnection p)
+        {
+            if (_pendingStrokePath != null && p.Origin.Value < _socketItems.Count && _socketItems[p.Origin.Value] is object item)
+            {
+                if (_pendingStrokePath.GetValue(item) is Brush b)
+                {
+                    return b;
+                }
+            }
+            return PendingConnectionStroke;
+        }
+
         public static readonly DependencyProperty RejectedConnectionStrokeProperty = DependencyProperty.Register(
             nameof(RejectedConnectionStroke), typeof(Brush), typeof(NodeGraphView),
             new PropertyMetadata(Frozen(Color.FromRgb(0xFF, 0x55, 0x55)), OnLookChanged));
@@ -2812,7 +2847,7 @@ namespace FastNodes
                 if (_pending.HasValue)
                 {
                     var p = _pending.Value;
-                    Brush? brush = p.Target.HasValue && !p.CanDrop ? RejectedConnectionStroke : PendingConnectionStroke;
+                    Brush? brush = p.Target.HasValue && !p.CanDrop ? RejectedConnectionStroke : PendingStroke(p);
                     var pen = _pens.Get(brush);
                     if (pen != null)
                     {

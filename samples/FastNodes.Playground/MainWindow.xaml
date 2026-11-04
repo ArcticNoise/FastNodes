@@ -190,6 +190,7 @@
                        ConnectionSourcePath="Source"
                        ConnectionTargetPath="Target"
                        ConnectionStrokePath="Stroke"
+                       PendingConnectionStrokePath="Brush"
                        ConnectionThickness="2.5"
                        SelectedConnectionStroke="#FFFFB03B"
                        Background="#FF1B1D22"
