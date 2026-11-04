@@ -281,12 +281,25 @@ namespace FastNodes.Playground
             public Drawing? GetBadge(object item) => (RuntimeHelpers.GetHashCode(item) & 7) == 0 ? Dot : null;
         }
 
-        /// <summary>Unreal-style background: 16-unit minor cells, a darker major line every 8.</summary>
+        /// <summary>Unreal-style background: 16-unit minor cells in a faint grey, a brighter section line every 8.</summary>
         private void SetGridLines(bool on)
         {
             _editor.GridStyle = on ? Core.EGridStyle.Lines : Core.EGridStyle.Dots;
             _editor.GridSpacing = on ? 16 : 32;
             _editor.GridMajorEvery = 8;
+            _editor.GridBrush = on ? MinorLine : DotBrush;
+            _editor.GridMajorBrush = MajorLine;
+        }
+
+        private static readonly Brush DotBrush = Frozen(Color.FromRgb(0x30, 0x34, 0x3C));
+        private static readonly Brush MinorLine = Frozen(Color.FromRgb(0x2A, 0x2D, 0x34));
+        private static readonly Brush MajorLine = Frozen(Color.FromArgb(0xFF, 0x5E, 0x65, 0x74));
+
+        private static Brush Frozen(Color c)
+        {
+            var b = new SolidColorBrush(c);
+            b.Freeze();
+            return b;
         }
     }
 }

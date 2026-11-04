@@ -532,9 +532,9 @@ namespace FastNodes
 
         public static readonly DependencyProperty GridMajorBrushProperty = DependencyProperty.Register(
             nameof(GridMajorBrush), typeof(Brush), typeof(NodeGraphView),
-            new PropertyMetadata(Frozen(Color.FromRgb(0x1A, 0x1C, 0x21)), OnLookChanged));
+            new PropertyMetadata(Frozen(Color.FromRgb(0x5A, 0x61, 0x70)), OnLookChanged));
 
-        /// <summary>Lines style: major line color; null draws only minor lines.</summary>
+        /// <summary>Lines style: major (section) line color, by default a light grey clearly brighter than <see cref="GridBrush"/>; null draws only minor lines.</summary>
         public Brush? GridMajorBrush
         {
             get => (Brush?)GetValue(GridMajorBrushProperty);
