@@ -1239,6 +1239,7 @@ namespace FastNodes
             var cid = _graph.Connect(src, dst);
             SetAt(_connItems, cid.Value, item);
             _connByItem[item] = cid;
+            _tiesDirty |= _ties.Count > 0;
             RefreshConnected(sa);
             RefreshConnected(sb);
             _staticDirty = true;
@@ -1257,6 +1258,7 @@ namespace FastNodes
 
         private void DropConnection(ConnectionId cid, object item)
         {
+            _tiesDirty |= _ties.Count > 0;
             _ctl.Forget(cid);
             _drag.Remove(cid);
             _graph.Disconnect(cid);
@@ -1534,6 +1536,12 @@ namespace FastNodes
                 Focus();
             }
             var mods = Conv.Modifiers();
+            if (TryPressZipTie(_lastPointer, e))
+            {
+                e.Handled = true;
+                AfterGesture();
+                return;
+            }
             if (button == EPointerButton.Left && e.ClickCount == 2 && mods == EInputModifiers.None && !_activeButton.HasValue && TryInsertRerouteAt(_lastPointer))
             {
                 e.Handled = true;
@@ -1555,6 +1563,11 @@ namespace FastNodes
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            if (TryMoveZipTie(e.GetPosition(this)))
+            {
+                e.Handled = true;
+                return;
+            }
             if (!_activeButton.HasValue)
             {
                 UpdateHover(e.GetPosition(this));
@@ -1568,6 +1581,12 @@ namespace FastNodes
         protected override void OnMouseUp(MouseButtonEventArgs e)
         {
             base.OnMouseUp(e);
+            if (e.ChangedButton == MouseButton.Left && TryReleaseZipTie(e.GetPosition(this)))
+            {
+                e.Handled = true;
+                AfterGesture();
+                return;
+            }
             var button = Conv.Button(e.ChangedButton);
             if (!button.HasValue || button != _activeButton)
             {
@@ -1588,6 +1607,10 @@ namespace FastNodes
         protected override void OnLostMouseCapture(MouseEventArgs e)
         {
             base.OnLostMouseCapture(e);
+            if (TryReleaseZipTie(_lastPointer))
+            {
+                return;
+            }
             if (!_activeButton.HasValue)
             {
                 return;
@@ -1981,6 +2004,11 @@ namespace FastNodes
         private void OnRendering(object? sender, EventArgs e)
         {
             Unhook();
+            if (_tiesDirty)
+            {
+                _tiesDirty = false;
+                RefreshZipTies();
+            }
             // Rendering can fire more than once per frame; RenderingTime only advances on real frames.
             if (e is RenderingEventArgs r && r.RenderingTime != _lastRenderingTime)
             {
@@ -2754,6 +2782,7 @@ namespace FastNodes
                         dc.DrawGeometry(null, pen, geo);
                     }
                 }
+                RenderZipTies(dc);
                 RenderCutLine(dc);
                 if (_selectionRect.HasValue)
                 {

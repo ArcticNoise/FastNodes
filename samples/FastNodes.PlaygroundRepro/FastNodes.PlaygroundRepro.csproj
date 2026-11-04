@@ -29,6 +29,7 @@
     <ApplicationDefinition Include="..\FastNodes.Playground\App.xaml" Link="App.xaml" />
     <Compile Include="..\FastNodes.Playground\App.xaml.cs" Link="App.xaml.cs" />
     <Compile Include="..\FastNodes.Playground\RerouteNode.cs" Link="RerouteNode.cs" />
+    <Compile Include="..\FastNodes.Playground\ZipTie.cs" Link="ZipTie.cs" />
     <Page Include="..\FastNodes.Playground\MainWindow.xaml" Link="MainWindow.xaml" />
     <Compile Include="..\FastNodes.Playground\MainWindow.xaml.cs" Link="MainWindow.xaml.cs" />
     <Compile Include="..\FastNodes.Playground\StressFace.cs" Link="StressFace.cs" />

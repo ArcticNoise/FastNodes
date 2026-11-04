@@ -21,6 +21,8 @@ namespace FastNodes.Playground
             Editor.DisconnectCommand = _subgraphs.DisconnectCommand;
             Editor.DeleteNodesCommand = _subgraphs.DeleteNodesCommand;
             Editor.InsertRerouteCommand = _subgraphs.InsertRerouteCommand;
+            Editor.CreateZipTieCommand = _subgraphs.CreateZipTieCommand;
+            Editor.RemoveZipTieCommand = _subgraphs.RemoveZipTieCommand;
             Editor.UndoCommand = _subgraphs.UndoCommand;
             Editor.RedoCommand = _subgraphs.RedoCommand;
             Breadcrumb.DataContext = _subgraphs;

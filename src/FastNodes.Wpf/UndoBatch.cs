@@ -18,6 +18,15 @@ namespace FastNodes
         /// <summary>A wire double-click or <see cref="NodeGraphView.InsertReroute"/>: the pin and its two wires.</summary>
         public const string InsertReroute = "InsertReroute";
 
+        /// <summary>A Z-drag across wires.</summary>
+        public const string AddZipTie = "AddZipTie";
+
+        /// <summary>A Z-drag across ties, or a tie double-click.</summary>
+        public const string RemoveZipTie = "RemoveZipTie";
+
+        /// <summary>Dragging (or Shift-drag rotating) a tie.</summary>
+        public const string MoveZipTie = "MoveZipTie";
+
         /// <summary>The cut command.</summary>
         public const string Cut = "Cut";
 

@@ -17,6 +17,8 @@ namespace FastNodes.Playground
 
         public ObservableCollection<ConnectionViewModel> Connections { get; }
 
+        public ObservableCollection<ZipTie> ZipTies { get; } = new ObservableCollection<ZipTie>();
+
         /// <summary>The subgraph this level is the inside of; null for the top level.</summary>
         public SubgraphNode? Owner { get; }
     }

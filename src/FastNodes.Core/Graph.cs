@@ -32,6 +32,7 @@ namespace FastNodes.Core
             public int Target;
             public CubicBezier Curve;
             public Vec[]? Path;
+            public ZipWaypoint[]? Via;
             public Box Bounds;
         }
 
@@ -90,6 +91,24 @@ namespace FastNodes.Core
             }
             ConnectionVersion++;
         }
+
+        /// <summary>
+        /// Forces a connection through <paramref name="waypoints"/> in order (zip ties), overriding the <see cref="Router"/>;
+        /// null or empty restores the normal route. The path follows the sockets when nodes move.
+        /// </summary>
+        public void SetConnectionWaypoints(ConnectionId connection, IReadOnlyList<ZipWaypoint>? waypoints)
+        {
+            ref ConnRec rec = ref _conns[connection.Value];
+            if (rec.Via == null && (waypoints == null || waypoints.Count == 0))
+            {
+                return;
+            }
+            rec.Via = waypoints == null || waypoints.Count == 0 ? null : new List<ZipWaypoint>(waypoints).ToArray();
+            RecomputeCurve(connection.Value);
+            ConnectionVersion++;
+        }
+
+        public IReadOnlyList<ZipWaypoint>? GetConnectionWaypoints(ConnectionId connection) => _conns[connection.Value].Via;
 
         /// <summary>Routed polyline of a connection, or null when it draws as <see cref="GetCurve"/>.</summary>
         public Vec[]? GetPath(ConnectionId connection) => _conns[connection.Value].Path;
@@ -492,7 +511,7 @@ namespace FastNodes.Core
             Vec a = GetSocketPosition(new SocketId(rec.Source));
             Vec b = GetSocketPosition(new SocketId(rec.Target));
             rec.Curve = CubicBezier.Connection(a, b, _curvature);
-            rec.Path = _router?.Route(a, b);
+            rec.Path = rec.Via != null ? WaypointPath.Build(a, b, rec.Via, _curvature) : _router?.Route(a, b);
             if (rec.Path != null && rec.Path.Length < 2)
             {
                 rec.Path = null;

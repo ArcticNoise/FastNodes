@@ -237,6 +237,10 @@ namespace FastNodes
                     NodesMoved?.Invoke(this, args);
                 }
             }
+            if (!cancelled)
+            {
+                MoveTiesWithNodes(nodes, from);
+            }
             EndGroupDrag(cancelled);
             if (_moveBatchOpen)
             {

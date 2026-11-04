@@ -33,6 +33,8 @@ namespace FastNodes.Playground
             ConnectCommand = new RelayCommand(p => Connect((ConnectionRequest)p!), p => CanConnect(p as ConnectionRequest));
             DisconnectCommand = new RelayCommand(p => Current.Connections.Remove((ConnectionViewModel)p!), p => p is ConnectionViewModel);
             DeleteNodesCommand = new RelayCommand(p => DeleteNodes(((IEnumerable)p!).Cast<NodeViewModel>().ToList()), p => p is IEnumerable);
+            CreateZipTieCommand = new RelayCommand(p => { var r = (ZipTieRequest)p!; Current.ZipTies.Add(new ZipTie(r.Position, r.Angle, r.Connections)); }, p => p is ZipTieRequest);
+            RemoveZipTieCommand = new RelayCommand(p => Current.ZipTies.Remove((ZipTie)p!), p => p is ZipTie);
             InsertRerouteCommand = new RelayCommand(p => InsertReroute((RerouteRequest)p!), p => p is RerouteRequest { Source: SocketViewModel });
             UndoCommand = new RelayCommand(_ => Step(_undo, _redo), _ => _undo.Count > 0 && _pending == null);
             RedoCommand = new RelayCommand(_ => Step(_redo, _undo), _ => _redo.Count > 0 && _pending == null);
@@ -47,6 +49,11 @@ namespace FastNodes.Playground
 
         /// <summary>Double-clicking a wire puts a <see cref="RerouteNode"/> on it.</summary>
         public ICommand InsertRerouteCommand { get; }
+
+        /// <summary>Z+drag across wires adds a <see cref="ZipTie"/> to the level shown.</summary>
+        public ICommand CreateZipTieCommand { get; }
+
+        public ICommand RemoveZipTieCommand { get; }
 
         public ICommand UndoCommand { get; }
 
@@ -75,6 +82,7 @@ namespace FastNodes.Playground
         {
             _editor.ItemsSource = Current.Nodes;
             _editor.ConnectionsSource = Current.Connections;
+            _editor.ZipTiesSource = Current.ZipTies;
             Breadcrumb = string.Join(" › ", _path.Select(l => l.Owner?.Title ?? "Top"));
         }
 
@@ -360,6 +368,11 @@ namespace FastNodes.Playground
             {
                 var level = todo.Pop();
                 s.Levels.Add((level, level.Nodes.ToArray(), level.Connections.ToArray()));
+                s.Ties.Add((level, level.ZipTies.ToArray()));
+                foreach (var t in level.ZipTies)
+                {
+                    s.TieStates.Add((t, t.Position, t.Angle, t.Wires.ToArray()));
+                }
                 foreach (var n in level.Nodes)
                 {
                     s.Positions.Add((n, n.Position));
@@ -394,6 +407,16 @@ namespace FastNodes.Playground
             foreach (var (n, p) in s.Positions)
             {
                 n.Position = p;
+            }
+            foreach (var (level, ties) in s.Ties)
+            {
+                Sync(level.ZipTies, ties);
+            }
+            foreach (var (t, p, a, wires) in s.TieStates)
+            {
+                t.Position = p;
+                t.Angle = a;
+                Sync(t.Wires, wires);
             }
             if (!_path.SequenceEqual(s.Path))
             {
@@ -438,6 +461,10 @@ namespace FastNodes.Playground
             public List<(GraphLevel Level, NodeViewModel[] Nodes, ConnectionViewModel[] Connections)> Levels { get; } = new();
 
             public List<(NodeViewModel Node, Point Position)> Positions { get; } = new();
+
+            public List<(GraphLevel Level, ZipTie[] Ties)> Ties { get; } = new();
+
+            public List<(ZipTie Tie, Point Position, double Angle, ConnectionViewModel[] Wires)> TieStates { get; } = new();
 
             public List<(SubgraphNode Node, SocketViewModel[] Inputs, SocketViewModel[] Outputs, PortBinding[] Ports)> Subgraphs { get; } = new();
         }

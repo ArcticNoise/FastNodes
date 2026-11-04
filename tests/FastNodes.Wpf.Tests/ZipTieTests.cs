@@ -1,0 +1,95 @@
+using System.Collections.ObjectModel;
+using System.Windows;
+using Xunit;
+
+namespace FastNodes.Wpf.Tests
+{
+    public class ZipTieTests
+    {
+        private static (TLink A, TLink B) TwoWires(TEditor f)
+        {
+            f.Nodes[2].Position = new Point(440, 200);
+            var a = new TLink(f.Nodes[0].Outputs[0], f.Nodes[1].Inputs[0]);
+            var b = new TLink(f.Nodes[0].Outputs[0], f.Nodes[2].Inputs[0]);
+            f.Links.Add(a);
+            f.Links.Add(b);
+            f.Settle();
+            return (a, b);
+        }
+
+        private static object? Wire(NodeGraphView e, Point world) => e.HitTest(e.WorldToScreen(world)).Connection;
+
+        [Fact]
+        public void A_stroke_across_wires_asks_for_a_tie_holding_them_in_one_AddZipTie_batch() => TEditor.Run(f =>
+        {
+            var e = f.Editor;
+            var (a, b) = TwoWires(f);
+            var ties = new ObservableCollection<TZipTie>();
+            e.ZipTiesSource = ties;
+            ZipTieRequest? got = null;
+            e.CreateZipTieCommand = new TCommand(o =>
+            {
+                got = (ZipTieRequest)o!;
+                var t = new TZipTie { Position = got.Position, Angle = got.Angle };
+                foreach (var c in got.Connections)
+                {
+                    t.Wires.Add(c);
+                }
+                ties.Add(t);
+            });
+            var sink = new TUndoSink();
+            e.UndoSink = sink;
+            Point s = e.GetSocketPosition(f.Nodes[0].Outputs[0])!.Value;
+
+            int n = e.ZipTieStroke(new[] { new Point(s.X + 5, s.Y - 10000), new Point(s.X + 5, s.Y + 10000) });
+            f.Settle();
+
+            Assert.Equal(2, n);
+            Assert.Equal(new object[] { a, b }.OrderBy(x => x.GetHashCode()), got!.Connections.OrderBy(x => x.GetHashCode()));
+            Assert.Equal(0, got.Angle % 15);
+            Assert.Equal(new[] { "begin AddZipTie", "end" }, sink.Log);
+            Assert.Same(ties[0], e.ZipTieAt(ties[0].Position));
+        });
+
+        [Fact]
+        public void A_stroke_across_a_tie_removes_it_instead() => TEditor.Run(f =>
+        {
+            var e = f.Editor;
+            var (a, b) = TwoWires(f);
+            var tie = new TZipTie { Position = new Point(300, 120), Angle = 0 };
+            tie.Wires.Add(a);
+            tie.Wires.Add(b);
+            var ties = new ObservableCollection<TZipTie> { tie };
+            e.ZipTiesSource = ties;
+            e.CreateZipTieCommand = new TCommand(_ => Assert.Fail("should remove, not create"));
+            e.RemoveZipTieCommand = new TCommand(o => ties.Remove((TZipTie)o!));
+            f.Settle();
+
+            // a horizontal stroke through the tie center crosses the (vertical) tie
+            Assert.Equal(1, e.ZipTieStroke(new[] { new Point(280, 120), new Point(320, 120) }));
+            Assert.Empty(ties);
+        });
+
+        [Fact]
+        public void Tied_wires_pass_through_the_tie_and_are_released_when_it_goes() => TEditor.Run(f =>
+        {
+            var e = f.Editor;
+            var (a, b) = TwoWires(f);
+            var tie = new TZipTie { Position = new Point(300, 400), Angle = 0 };
+            tie.Wires.Add(a);
+            var ties = new ObservableCollection<TZipTie> { tie };
+            e.ZipTiesSource = ties;
+            f.Settle();
+
+            // the wire was pulled down to the tie, so it is hittable there
+            Assert.Same(a, Wire(e, new Point(300, 400)));
+            tie.Position = new Point(300, 500);
+            f.Settle();
+            Assert.Same(a, Wire(e, new Point(300, 500)));
+
+            ties.Clear();
+            f.Settle();
+            Assert.Null(Wire(e, new Point(300, 500)));
+        });
+    }
+}

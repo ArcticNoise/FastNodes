@@ -474,6 +474,31 @@ When pins are deleted (Delete key or `DeleteNodesCommand`), the editor plans the
 of deleted pins is connected to every input that the chain fed. After `DeleteNodesCommand` runs, it sends those pairs to
 `ConnectCommand` (after `ConnectionValidator`) in the same undo batch. `FastNodes.Core.RerouteBypass.Plan` is the planner.
 
+## Zip ties
+
+A zip tie gathers several wires and routes them through one point, side by side, at an angle. Ties are plain data that you own,
+so they serialize with the rest of your model.
+
+- `IZipTie`: `Point Position`, `double Angle` (degrees; 0 means the tie is vertical and wires pass through it left to right), and
+  `IList Connections` (your connection items). Raise `INotifyPropertyChanged`, and use an `INotifyCollectionChanged` list for
+  `Connections`, so the editor sees changes.
+- `ZipTiesSource` (DP): your collection of ties.
+- `CreateZipTieCommand` (DP) receives a `ZipTieRequest` (`Connections`, `Position`, `Angle`). Add a tie to `ZipTiesSource` to accept it.
+- `RemoveZipTieCommand` (DP) receives the `IZipTie` to remove.
+- `ZipTieSpacing` (default 8) sets the gap between wires at a tie, and `ZipTieBrush` (default Gold) sets its colour.
+- `ZipTieAt(Point world)` returns the tie at that world point. `ZipTieStroke(IReadOnlyList<Point> world)` does what the gesture
+  does: it removes any ties the stroke crosses, or otherwise ties the wires it crosses. It returns how many ties it removed or
+  wires it tied.
+- Core: `Graph.SetConnectionWaypoints` / `GetConnectionWaypoints`, `ZipWaypoint`, `WaypointPath`, `ZipTieLayout`.
+
+Gestures:
+- Hold Z and left-drag across wires to tie them. The tie is centred on the stroke, and its angle is snapped to 15°.
+- Z-drag across an existing tie to remove it. Double-clicking a tie also removes it.
+- Drag a tie to move it. Shift-drag rotates it in 15° steps.
+- Ties move with their nodes when a node drag ends.
+
+Undo batches: `AddZipTie`, `RemoveZipTie`, `MoveZipTie`.
+
 ## Groups
 
 `GroupsSource` is a list of your group objects; `GroupDrawer` (`INodeGroupDrawer`) gives each one's world bounds and

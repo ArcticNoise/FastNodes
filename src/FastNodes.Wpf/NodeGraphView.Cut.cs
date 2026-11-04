@@ -58,7 +58,7 @@ namespace FastNodes
 
         private void RenderCutLine(DrawingContext dc)
         {
-            var stroke = CutStroke;
+            var stroke = _tieStroke != null ? ZipTieBrush : CutStroke;
             if (_cutPath == null || _cutPath.Count < 2 || stroke == null)
             {
                 return;
