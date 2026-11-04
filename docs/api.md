@@ -595,7 +595,7 @@ null means the defaults. The planner is pure Core: `AutoLayoutPlanner.Plan(sizes
 |---|---|
 | `Layered` (default) | `LayeredLayout`, as before. |
 | `LayeredWithReroutes` | Gives every forward edge that skips layers a chain of pins, two per skipped layer, at that column's left and right edges. The height is the gap nearest the straight line from source to target, at least half a `NodeSpacing` from every node in the column. Inside a column the wire runs straight and horizontal; it bends only in the empty gaps between columns, so it crosses no node between its end layers. A pin can share a gap with another edge's pin. |
-| `LayeredWithZipTies` | Adds one zip tie per bundle of at least `ZipTieMinWires` (default 3) forward edges between the same two layers. The tie goes in the gap after the source layer, at the bundle's mean height, and is vertical. |
+| `LayeredWithZipTies` | Adds one zip tie per bundle of at least `ZipTieMinWires` (default 3) forward edges between the same two layers. The tie goes in the gap after the source layer, at the bundle's mean height. Its `Angle` is the wires' mean heading (`ZipTieLayout.AngleFor`, snapped to 15°), so the tie lies across the bundle: vertical for a level bundle, tilted for a diagonal one. |
 | `LayeredWithReroutesAndZipTies` | Both. A rerouted edge is never tied, because the pin replaces it with two wires. |
 | `Grid` | Square-ish grid of equal cells in node order; edges are ignored. |
 

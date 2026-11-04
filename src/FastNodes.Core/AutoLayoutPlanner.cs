@@ -218,12 +218,17 @@ namespace FastNodes.Core
                     continue;
                 }
                 double y = 0;
-                foreach (int e in list)
+                var ends = new (Vec Source, Vec Target)[list.Count];
+                for (int i = 0; i < list.Count; i++)
                 {
-                    y += (Center(sizes, at, edges[e].Source).Y + Center(sizes, at, edges[e].Target).Y) / 2;
+                    int s = edges[list[i]].Source, t = edges[list[i]].Target;
+                    // Wires leave the source's right edge and enter the target's left edge, at mid height.
+                    ends[i] = (new Vec(at[s].X + sizes[s].X, at[s].Y + sizes[s].Y / 2), new Vec(at[t].X, at[t].Y + sizes[t].Y / 2));
+                    y += (ends[i].Source.Y + ends[i].Target.Y) / 2;
                 }
                 int sl = (int)(key >> 32);
-                plan.Ties.Add(new LayoutTie(list, new Vec(right[sl] + o.LayerSpacing / 2, y / list.Count), 0));
+                // Perpendicular to the bundle: the angle is the wires' mean heading, snapped to 15 degrees.
+                plan.Ties.Add(new LayoutTie(list, new Vec(right[sl] + o.LayerSpacing / 2, y / list.Count), ZipTieLayout.AngleFor(ends, 15)));
             }
         }
     }

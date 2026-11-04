@@ -35,6 +35,34 @@ namespace FastNodes.Core.Tests
         }
 
         [Fact]
+        public void An_uneven_bundle_gets_a_tie_across_its_mean_heading_not_a_vertical_one()
+        {
+            // Sources 1-3 feed target 6 and source 1 also feeds tall target 4; source 0 feeds tall targets 4 and 5.
+            // The tall targets pull the layers out of line, so the layer-0 → layer-1 bundle is not level.
+            var sizes = new[] { new Vec(100, 40), new Vec(100, 40), new Vec(100, 40), new Vec(100, 40), new Vec(100, 300), new Vec(100, 300), new Vec(100, 40) };
+            var edges = new[] { new LayoutEdge(1, 6), new LayoutEdge(2, 6), new LayoutEdge(3, 6), new LayoutEdge(0, 4), new LayoutEdge(0, 5), new LayoutEdge(1, 4) };
+            var plan = AutoLayoutPlanner.Plan(sizes, edges, new LayoutOptions { Algorithm = EAutoLayoutAlgorithm.LayeredWithZipTies });
+            var tie = Assert.Single(plan.Ties);
+            var at = plan.Positions;
+            var ends = new System.Collections.Generic.List<(Vec, Vec)>();
+            foreach (int e in tie.Edges)
+            {
+                int s = edges[e].Source, t = edges[e].Target;
+                ends.Add((new Vec(at[s].X + sizes[s].X, at[s].Y + sizes[s].Y / 2), new Vec(at[t].X, at[t].Y + sizes[t].Y / 2)));
+            }
+            Assert.Equal(ZipTieLayout.AngleFor(ends, 15), tie.Angle);
+            Assert.NotEqual(0, tie.Angle);
+        }
+
+        [Fact]
+        public void A_level_bundle_gets_a_vertical_tie()
+        {
+            var edges = new[] { new LayoutEdge(0, 3), new LayoutEdge(1, 4), new LayoutEdge(2, 5) };
+            var plan = AutoLayoutPlanner.Plan(Sizes(6), edges, new LayoutOptions { Algorithm = EAutoLayoutAlgorithm.LayeredWithZipTies });
+            Assert.Equal(0, Assert.Single(plan.Ties).Angle);
+        }
+
+        [Fact]
         public void An_edge_skipping_a_layer_gets_two_pins_at_that_columns_edges_clear_of_its_nodes()
         {
             var o = new LayoutOptions { Algorithm = EAutoLayoutAlgorithm.LayeredWithReroutes };
