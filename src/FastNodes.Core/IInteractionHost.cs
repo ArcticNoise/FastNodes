@@ -25,5 +25,8 @@ namespace FastNodes.Core
         void OnDragEnded(IReadOnlyList<NodeId> nodes, IReadOnlyList<Vec> from, bool cancelled);
         /// <summary>A right click (press and release without a pan) at a screen point; <paramref name="hit"/> is what lies there.</summary>
         void OnContextRequested(Vec screen, HitResult hit);
+
+        /// <summary>The cut line changed (world space), or null when the cut ended.</summary>
+        void OnCutPathChanged(IReadOnlyList<Vec>? path);
     }
 }

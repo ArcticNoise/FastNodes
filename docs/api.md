@@ -112,6 +112,18 @@ view.SetNodeLive(first, false);
 `SetNodeLive(item, live)` returns false when `RealizeLiveLimit` (default 16) nodes are already live. Each live node
 is a full control in every frame, so keep the limit small. `IsNodeLive(item)` and `LiveNodeCount` read the state.
 
+## Cutting wires
+
+| Gesture / API | Effect |
+|---|---|
+| Ctrl+Alt+right drag | draws a dashed line (`CutStroke`, default orange red); on release every connection it crosses is sent to `DisconnectCommand`, all in one `UndoBatch.CutWires` batch. Escape cancels. |
+| Alt+click a socket | disconnects every connection of that socket, one `UndoBatch.Disconnect` batch |
+| `int CutConnections(IEnumerable<Point> worldPath)` | the cut line from code; returns how many were requested |
+| `int DisconnectSocket(object socketItem)` | Alt+click from code; 0 for an unknown item |
+| `InteractionOptions.CutButton` / `CutModifiers` | rebind the gesture (default `Right`, `Control \| Alt`); `CutModifiers = None` turns it off |
+
+Core: `Graph.ConnectionsCrossing(path, results)` queries the connection index per segment and tests the routed polyline or the flattened bezier (24 steps), so the cost follows the wires near the line, not the wire count. Right drag without the modifiers still pans.
+
 ## Events and undo
 
 | Event | Args |

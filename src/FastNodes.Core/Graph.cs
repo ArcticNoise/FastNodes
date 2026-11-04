@@ -514,6 +514,71 @@ namespace FastNodes.Core
             return new Box(minX, minY, maxX - minX, maxY - minY);
         }
 
+        /// <summary>Segments a Bezier connection is split into for <see cref="ConnectionsCrossing"/>.</summary>
+        private const int CrossingSteps = 24;
+
+        private readonly HashSet<int> _crossSeen = new HashSet<int>();
+
+        /// <summary>
+        /// Appends every connection the polyline <paramref name="path"/> (world space) crosses, each once, in the order found.
+        /// Each segment queries the connection index with its own bounds, so the cost follows the wires near the path, not the graph.
+        /// </summary>
+        public void ConnectionsCrossing(IReadOnlyList<Vec> path, List<ConnectionId> results)
+        {
+            _crossSeen.Clear();
+            for (int s = 0; s + 1 < path.Count; s++)
+            {
+                Vec a = path[s], b = path[s + 1];
+                _scratch.Clear();
+                _connIndex.Query(Box.FromCorners(a, b).Inflate(1), _scratch); // a straight wire or cut has a zero-size box
+                for (int i = 0; i < _scratch.Count; i++)
+                {
+                    int id = _scratch[i];
+                    if (_crossSeen.Contains(id) || !Crosses(ref _conns[id], a, b))
+                    {
+                        continue;
+                    }
+                    _crossSeen.Add(id);
+                    results.Add(new ConnectionId(id));
+                }
+            }
+        }
+
+        private static bool Crosses(ref ConnRec c, Vec a, Vec b)
+        {
+            if (c.Path != null)
+            {
+                for (int i = 0; i + 1 < c.Path.Length; i++)
+                {
+                    if (SegmentsIntersect(a, b, c.Path[i], c.Path[i + 1]))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            Vec prev = c.Curve.P0;
+            for (int i = 1; i <= CrossingSteps; i++)
+            {
+                Vec next = c.Curve.PointAt(i / (double)CrossingSteps);
+                if (SegmentsIntersect(a, b, prev, next))
+                {
+                    return true;
+                }
+                prev = next;
+            }
+            return false;
+        }
+
+        private static double Cross(Vec o, Vec a, Vec b) => (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
+
+        private static bool SegmentsIntersect(Vec p1, Vec p2, Vec q1, Vec q2)
+        {
+            double d1 = Cross(q1, q2, p1), d2 = Cross(q1, q2, p2), d3 = Cross(p1, p2, q1), d4 = Cross(p1, p2, q2);
+            // Half-open sides: a vertex exactly on the other line counts for one of the two segments sharing it, not none.
+            return (d1 >= 0) != (d2 >= 0) && (d3 >= 0) != (d4 >= 0);
+        }
+
         private static double PolylineDistanceSquared(Vec[] path, Vec p)
         {
             double best = double.MaxValue;

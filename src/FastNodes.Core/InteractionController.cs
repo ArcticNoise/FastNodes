@@ -33,6 +33,8 @@ namespace FastNodes.Core
         private bool _panTravelled;
         private SocketId _origin;
         private PendingConnection? _pending;
+        private readonly List<Vec> _cutPath = new List<Vec>();
+        private readonly List<ConnectionId> _cutScratch = new List<ConnectionId>();
 
         public InteractionController(Graph graph, IInteractionHost host, InteractionOptions? options = null)
         {
@@ -134,6 +136,14 @@ namespace FastNodes.Core
             {
                 return true;
             }
+            if (Options.CutModifiers != EInputModifiers.None && button == Options.CutButton && (mods & Options.CutModifiers) == Options.CutModifiers)
+            {
+                _cutPath.Clear();
+                _cutPath.Add(_pressWorld);
+                _mode = EInteractionMode.Cutting;
+                _host.OnCutPathChanged(_cutPath);
+                return true;
+            }
             if (button != EPointerButton.Left)
             {
                 _panStart = Viewport;
@@ -148,11 +158,7 @@ namespace FastNodes.Core
                 case EHitKind.Socket:
                     if ((mods & EInputModifiers.Alt) != 0)
                     {
-                        var conns = new List<int>(_graph.ConnectionsOfSocketRaw(hit.Socket));
-                        foreach (int c in conns)
-                        {
-                            _host.OnDisconnectRequested(new ConnectionId(c));
-                        }
+                        DisconnectSocket(hit.Socket);
                         return true;
                     }
                     BeginConnecting(hit.Socket);
@@ -247,6 +253,14 @@ namespace FastNodes.Core
                     _toolWorld = world;
                     _tool!.Move(world);
                     break;
+                case EInteractionMode.Cutting:
+                    double step = Options.DragThreshold / Viewport.Zoom;
+                    if ((world - _cutPath[_cutPath.Count - 1]).LengthSquared >= step * step)
+                    {
+                        _cutPath.Add(world);
+                        _host.OnCutPathChanged(_cutPath);
+                    }
+                    break;
                 case EInteractionMode.Panning:
                     SetViewport(_panStart.PanBy(screen - _pressScreen));
                     if (!_panTravelled && (screen - _pressScreen).LengthSquared >= Options.DragThreshold * Options.DragThreshold)
@@ -285,6 +299,13 @@ namespace FastNodes.Core
             {
                 case EInteractionMode.Tool:
                     EndTool(false);
+                    break;
+                case EInteractionMode.Cutting:
+                    _mode = EInteractionMode.Idle;
+                    _cutPath.Add(Viewport.ScreenToWorld(screen));
+                    _host.OnCutPathChanged(null);
+                    Cut(_cutPath);
+                    _cutPath.Clear();
                     break;
                 case EInteractionMode.Connecting:
                     PendingConnection? p = _pending;
@@ -407,6 +428,35 @@ namespace FastNodes.Core
             tool.End(_toolWorld, cancelled);
         }
 
+        /// <summary>
+        /// Disconnects every connection the world-space polyline <paramref name="worldPath"/> crosses, through
+        /// <see cref="IInteractionHost.OnDisconnectRequested"/>. Returns how many were requested.
+        /// </summary>
+        public int Cut(IReadOnlyList<Vec> worldPath)
+        {
+            _cutScratch.Clear();
+            _graph.ConnectionsCrossing(worldPath, _cutScratch);
+            var found = new List<ConnectionId>(_cutScratch);
+            foreach (var c in found)
+            {
+                _selectedConnections.Remove(c);
+                _host.OnDisconnectRequested(c);
+            }
+            return found.Count;
+        }
+
+        /// <summary>Requests a disconnect of every connection of <paramref name="socket"/>. Returns how many.</summary>
+        public int DisconnectSocket(SocketId socket)
+        {
+            var conns = new List<int>(_graph.ConnectionsOfSocketRaw(socket));
+            foreach (int c in conns)
+            {
+                _selectedConnections.Remove(new ConnectionId(c));
+                _host.OnDisconnectRequested(new ConnectionId(c));
+            }
+            return conns.Count;
+        }
+
         /// <summary>Aborts the current gesture and restores what it changed. Returns false when idle.</summary>
         public bool Cancel()
         {
@@ -416,6 +466,10 @@ namespace FastNodes.Core
                     return false;
                 case EInteractionMode.Tool:
                     EndTool(true);
+                    break;
+                case EInteractionMode.Cutting:
+                    _cutPath.Clear();
+                    _host.OnCutPathChanged(null);
                     break;
                 case EInteractionMode.DraggingNodes:
                     for (int i = 0; i < _dragNodes.Count; i++)

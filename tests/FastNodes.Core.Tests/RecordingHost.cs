@@ -29,4 +29,7 @@ public sealed class RecordingHost : IInteractionHost
     public void OnDragStarted(IReadOnlyList<NodeId> nodes, IReadOnlyList<Vec> from) => Drags.Add(("start", nodes.Count, from[0]));
     public void OnDragEnded(IReadOnlyList<NodeId> nodes, IReadOnlyList<Vec> from, bool cancelled) => Drags.Add((cancelled ? "cancel" : "end", nodes.Count, from[0]));
     public void OnContextRequested(Vec screen, HitResult hit) => ContextRequests.Add((screen, hit));
+    public List<Vec>? CutPath;
+    public int CutPathUpdates;
+    public void OnCutPathChanged(IReadOnlyList<Vec>? path) { CutPath = path?.ToList(); CutPathUpdates++; }
 }

@@ -12,5 +12,8 @@ namespace FastNodes.Core
 
         /// <summary>An <see cref="IInteractionTool"/> owns the gesture.</summary>
         Tool,
+
+        /// <summary>Drawing a cut line; every connection it crosses is disconnected on release.</summary>
+        Cutting,
     }
 }

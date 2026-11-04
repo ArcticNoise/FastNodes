@@ -1504,7 +1504,7 @@ namespace FastNodes
                 return;
             }
             _lastPointer = e.GetPosition(this);
-            InGesture(UndoBatch.Connect, () => { _ctl.PointerUp(_lastPointer.ToVec(), button.Value); return true; });
+            InGesture(UpBatch, () => { _ctl.PointerUp(_lastPointer.ToVec(), button.Value); return true; });
             EndGroupDrag(true);
             e.Handled = true;
             if (_ctl.Mode == EInteractionMode.Idle)
@@ -1524,7 +1524,7 @@ namespace FastNodes
             }
             var button = _activeButton.Value;
             _activeButton = null;
-            InGesture(UndoBatch.Connect, () => { _ctl.PointerUp(_lastPointer.ToVec(), button); return true; });
+            InGesture(UpBatch, () => { _ctl.PointerUp(_lastPointer.ToVec(), button); return true; });
             EndGroupDrag(true);
             AfterGesture();
         }
@@ -2637,6 +2637,7 @@ namespace FastNodes
                         dc.DrawGeometry(null, pen, geo);
                     }
                 }
+                RenderCutLine(dc);
                 if (_selectionRect.HasValue)
                 {
                     var stroke = SelectionStroke;
