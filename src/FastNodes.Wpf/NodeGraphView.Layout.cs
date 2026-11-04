@@ -45,7 +45,11 @@ namespace FastNodes
                 top = System.Math.Min(top, b.Y);
             }
             var conns = new List<ConnectionId>();
-            var plan = AutoLayoutPlanner.Plan(sizes, LayoutEdges(ids, index, conns), options);
+            // Ties are checked against the wires as this view draws them.
+            var o = (options ?? AutoLayoutOptions)?.Clone() ?? new LayoutOptions();
+            o.Curvature = Curvature;
+            o.ZipTieSpacing = ZipTieSpacing;
+            var plan = AutoLayoutPlanner.Plan(sizes, LayoutEdges(ids, index, conns), o);
             var at = plan.Positions;
             var sink = ActiveUndoSink;
             bool batch = sink != null && !_batchOpen && !_moveBatchOpen;

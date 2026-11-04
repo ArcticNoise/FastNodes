@@ -17,5 +17,17 @@ namespace FastNodes.Core
 
         /// <summary>The fewest edges between the same two layers that get a zip tie.</summary>
         public int ZipTieMinWires { get; set; } = 3;
+
+        /// <summary>
+        /// Wire curvature used to check that suggested ties route their wires clear of nodes. Match the view's
+        /// <c>Curvature</c>; <c>NodeGraphView.AutoLayout</c> fills it in from the view.
+        /// </summary>
+        public double Curvature { get; set; } = 0.5;
+
+        /// <summary>Distance between tied wires, as the view's <c>ZipTieSpacing</c>; filled in by <c>NodeGraphView.AutoLayout</c>.</summary>
+        public double ZipTieSpacing { get; set; } = 8;
+
+        /// <summary>Copy of these options.</summary>
+        public LayoutOptions Clone() => (LayoutOptions)MemberwiseClone();
     }
 }

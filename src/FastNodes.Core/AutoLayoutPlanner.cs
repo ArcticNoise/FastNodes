@@ -38,7 +38,7 @@ namespace FastNodes.Core
             }
             if (ties)
             {
-                AddTies(sizes, edges, options, plan, layers, right);
+                AddTies(sizes, edges, options, plan, layers, columns, right);
             }
             return plan;
         }
@@ -183,7 +183,7 @@ namespace FastNodes.Core
         }
 
         private static void AddTies(IReadOnlyList<Vec> sizes, IReadOnlyList<LayoutEdge> edges, LayoutOptions o, LayoutPlan plan,
-            int[] layer, List<double> right)
+            int[] layer, List<List<int>> columns, List<double> right)
         {
             var at = plan.Positions;
             // A rerouted edge is replaced by two wires once the pin goes in, so it cannot be tied as one.
@@ -210,6 +210,12 @@ namespace FastNodes.Core
                 list.Add(e);
             }
             int min = Math.Max(2, o.ZipTieMinWires);
+            var left = new double[columns.Count];
+            for (int k = 0; k < columns.Count; k++)
+            {
+                left[k] = columns[k].Count > 0 ? at[columns[k][0]].X : 0;
+            }
+            var ctx = new TieContext(sizes, edges, o, at, layer, columns, left, right);
             foreach (var key in order)
             {
                 var list = bundles[key];
@@ -217,19 +223,39 @@ namespace FastNodes.Core
                 {
                     continue;
                 }
-                double y = 0;
-                var ends = new (Vec Source, Vec Target)[list.Count];
-                for (int i = 0; i < list.Count; i++)
-                {
-                    int s = edges[list[i]].Source, t = edges[list[i]].Target;
-                    // Wires leave the source's right edge and enter the target's left edge, at mid height.
-                    ends[i] = (new Vec(at[s].X + sizes[s].X, at[s].Y + sizes[s].Y / 2), new Vec(at[t].X, at[t].Y + sizes[t].Y / 2));
-                    y += (ends[i].Source.Y + ends[i].Target.Y) / 2;
-                }
-                int sl = (int)(key >> 32);
-                // Perpendicular to the bundle: the angle is the wires' mean heading, snapped to 15 degrees.
-                plan.Ties.Add(new LayoutTie(list, new Vec(right[sl] + o.LayerSpacing / 2, y / list.Count), ZipTieLayout.AngleFor(ends, 15)));
+                // Neighbours first: sort by where the wire crosses the gap, then split until every part routes clear.
+                list.Sort((x, y) => ctx.Mid(x).CompareTo(ctx.Mid(y)));
+                Split(ctx, list, 0, list.Count, min, (int)(key >> 32), plan);
             }
+        }
+
+        // A tie over list[from..to) is kept if its wires, drawn through it, cross no node. Otherwise split the run at its
+        // widest vertical gap and try both halves; a part with fewer than min wires gets no tie.
+        private static void Split(TieContext c, List<int> list, int from, int to, int min, int sl, LayoutPlan plan)
+        {
+            if (to - from < min)
+            {
+                return;
+            }
+            var tie = c.TryTie(list, from, to, sl);
+            if (tie != null)
+            {
+                plan.Ties.Add(tie);
+                return;
+            }
+            int cut = from + 1;
+            double widest = double.MinValue;
+            for (int i = from + 1; i < to; i++)
+            {
+                double g = c.Mid(list[i]) - c.Mid(list[i - 1]);
+                if (g > widest)
+                {
+                    widest = g;
+                    cut = i;
+                }
+            }
+            Split(c, list, from, cut, min, sl, plan);
+            Split(c, list, cut, to, min, sl, plan);
         }
     }
 }

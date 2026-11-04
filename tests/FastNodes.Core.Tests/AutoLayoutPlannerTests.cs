@@ -34,6 +34,57 @@ namespace FastNodes.Core.Tests
             Assert.Equal(new Vec(0, 80), at[3]);
         }
 
+        [Theory]
+        [InlineData(EAutoLayoutAlgorithm.LayeredWithZipTies, 7)]
+        [InlineData(EAutoLayoutAlgorithm.LayeredWithReroutesAndZipTies, 11)]
+        [InlineData(EAutoLayoutAlgorithm.LayeredWithReroutesAndZipTies, 5)]
+        [InlineData(EAutoLayoutAlgorithm.LayeredWithZipTies, 13)]
+        public void Tied_wires_drawn_through_their_tie_cross_no_node(EAutoLayoutAlgorithm algorithm, int seed)
+        {
+            var rng = new System.Random(seed);
+            int n = 40;
+            var sizes = new Vec[n];
+            for (int i = 0; i < n; i++)
+            {
+                sizes[i] = new Vec(90 + rng.Next(50), 40 + rng.Next(50));
+            }
+            var edges = new System.Collections.Generic.List<LayoutEdge>();
+            for (int i = 0; i < 90; i++)
+            {
+                int a = rng.Next(n), b = rng.Next(n);
+                if (a < b)
+                {
+                    edges.Add(new LayoutEdge(a, b));
+                }
+            }
+            var o = new LayoutOptions { Algorithm = algorithm };
+            var plan = AutoLayoutPlanner.Plan(sizes, edges, o);
+            var at = plan.Positions;
+            Assert.NotEmpty(plan.Ties);
+            foreach (var tie in plan.Ties)
+            {
+                var ends = new System.Collections.Generic.List<(Vec, Vec)>();
+                foreach (int e in tie.Edges)
+                {
+                    int s = edges[e].Source, t = edges[e].Target;
+                    ends.Add((new Vec(at[s].X + sizes[s].X, at[s].Y + sizes[s].Y / 2), new Vec(at[t].X, at[t].Y + sizes[t].Y / 2)));
+                }
+                var via = ZipTieLayout.Plan(tie.Position, tie.Angle, ends, o.ZipTieSpacing);
+                for (int i = 0; i < ends.Count; i++)
+                {
+                    var path = WaypointPath.Build(ends[i].Item1, ends[i].Item2, new[] { via[i] }, o.Curvature);
+                    foreach (var q in path)
+                    {
+                        for (int v = 0; v < n; v++)
+                        {
+                            bool inside = q.X > at[v].X + 0.5 && q.X < at[v].X + sizes[v].X - 0.5 && q.Y > at[v].Y + 0.5 && q.Y < at[v].Y + sizes[v].Y - 0.5;
+                            Assert.False(inside, System.FormattableString.Invariant($"tied edge {tie.Edges[i]} crosses node {v}"));
+                        }
+                    }
+                }
+            }
+        }
+
         [Fact]
         public void An_uneven_bundle_gets_a_tie_across_its_mean_heading_not_a_vertical_one()
         {

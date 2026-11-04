@@ -601,11 +601,11 @@ null means the defaults. The planner is pure Core: `AutoLayoutPlanner.Plan(sizes
 |---|---|
 | `Layered` (default) | `LayeredLayout`, as before. |
 | `LayeredWithReroutes` | Gives every forward edge that skips layers a chain of pins, two per skipped layer, at that column's left and right edges. The height is the gap nearest the straight line from source to target, at least half a `NodeSpacing` from every node in the column. Inside a column the wire runs straight and horizontal; it bends only in the empty gaps between columns, so it crosses no node between its end layers. A pin can share a gap with another edge's pin. |
-| `LayeredWithZipTies` | Adds one zip tie per bundle of at least `ZipTieMinWires` (default 3) forward edges between the same two layers. The tie goes in the gap after the source layer, at the bundle's mean height. Its `Angle` is the wires' mean heading (`ZipTieLayout.AngleFor`, snapped to 15°), so the tie lies across the bundle: vertical for a level bundle, tilted for a diagonal one. |
+| `LayeredWithZipTies` | Suggests zip ties for bundles of forward edges between the same two layers. A bundle is sorted by height and each run of at least `ZipTieMinWires` (default 3) wires is tried as one tie. The tie sits in the middle of the gap after the source layer, at the run's mean height. Its `Angle` is the wires' mean heading (`ZipTieLayout.AngleFor`, snapped to 15°), so the tie lies across the bundle. The planner draws each wire through the tie with `LayoutOptions.Curvature` and `ZipTieSpacing`. If any wire would enter a node, it splits the run at its widest height gap and tries both halves; a part with fewer than `ZipTieMinWires` wires gets no tie. Tied wires therefore never cross nodes. Skip-layer bundles in this mode usually get no tie, because the wires pass through the skipped columns. |
 | `LayeredWithReroutesAndZipTies` | Both. A rerouted edge is never tied, because the pin replaces it with two wires. |
 | `Grid` | Square-ish grid of equal cells in node order; edges are ignored. |
 
-Suggestions go through `CreateZipTieCommand` (ties first), then `InsertRerouteCommand` with one `RerouteRequest` per edge whose `WorldPoints` lists the chain, inside the same `Layout` undo batch.
+`NodeGraphView.AutoLayout` copies the options and fills in `Curvature` and `ZipTieSpacing` from the view. Suggestions go through `CreateZipTieCommand` (ties first), then `InsertRerouteCommand` with one `RerouteRequest` per edge whose `WorldPoints` lists the chain, inside the same `Layout` undo batch.
 When a command is unset, or refuses, that suggestion is skipped.
 
 ## Subgraphs
